@@ -1,0 +1,26 @@
+{
+  "name": "Portal SMA Negeri Benlutu",
+  "short_name": "SMAN Benlutu",
+  "description": "Sistem Informasi Akademik, Absensi, Jurnal Mengajar, dan Layanan Sekolah SMA Negeri Benlutu",
+  "start_url": "/signin",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#465fff",
+  "lang": "id-ID",
+  "icons": [
+    {
+      "src": "/uploads/images/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/uploads/images/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -30,7 +30,7 @@ export default (el) => {
             show: false,
         },
         xaxis: {
-            categories: ['Jan', 'Feb', 'Mar', 'Apr', 'May'],
+            categories: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei'],
             min: 0,
             max: 700,
             tickAmount: 7,

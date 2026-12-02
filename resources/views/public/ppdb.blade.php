@@ -1,0 +1,6 @@
+@extends('layouts.public')
+
+@section('content')
+    <section class="public-page-hero public-page-hero-accent"><div class="public-container"><span class="public-eyebrow">Penerimaan peserta didik baru</span><h1>Mulai langkah <em>berikutnya.</em></h1><p>Informasi resmi PPDB SMA Negeri Benlutu.</p><div class="public-breadcrumb"><a href="{{ route('dashboard') }}">Beranda</a><span>/</span><span>PPDB</span></div></div></section>
+    <section class="public-section"><div class="public-container public-ppdb-grid"><div data-aos="fade-right"><span class="public-eyebrow">PPDB SMA Negeri Benlutu</span><h2 class="public-section-title">Informasi pendaftaran <em>belum tersedia.</em></h2><p class="public-body-copy">Jadwal, persyaratan, dan formulir pendaftaran akan ditampilkan setelah informasi PPDB tersedia dari sekolah.</p><a class="public-button public-button-dark" href="{{ route('public.contact') }}">Tanyakan kepada sekolah <span aria-hidden="true">→</span></a></div><div class="public-ppdb-card" data-aos="fade-left"><span class="public-icon">↗</span><h3>Perlu informasi lebih lanjut?</h3><p>Hubungi pihak sekolah untuk menanyakan informasi penerimaan peserta didik baru.</p><a href="mailto:info@smanbenlutu.sch.id">info@smanbenlutu.sch.id <span aria-hidden="true">↗</span></a></div></div></section>
+@endsection

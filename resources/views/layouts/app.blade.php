@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr" class="h-full bg-gray-50 dark:bg-gray-900">
+<html lang="id" dir="ltr" class="h-full bg-gray-50 dark:bg-gray-900">
 
 <head>
     <script>
@@ -8,8 +8,10 @@
         })();
     </script>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#0b3d91">
+    <link rel="apple-touch-icon" href="{{ asset('uploads/images/logo.png') }}">
 
     @include('layouts.head-meta')
 
@@ -64,14 +66,14 @@
             });
 
             Alpine.store('sidebar', {
-                isExpanded: false,
+                isExpanded: true,
                 isMobileOpen: false,
                 isHovered: false,
 
                 init() {
                     const savedState = localStorage.getItem('sidebarExpanded');
-                    if (window.innerWidth >= 1280) {
-                        this.isExpanded = savedState === null ? true : savedState === 'true';
+                    if (window.innerWidth >= 768) {
+                        this.isExpanded = savedState === 'false' ? false : true;
                     } else {
                         this.isExpanded = false;
                     }
@@ -83,14 +85,13 @@
                 },
 
                 handleResize() {
-                    if (window.innerWidth < 1280) {
-                        if (this.isMobileOpen) {
-                             this.isMobileOpen = false;
-                        }
+                    if (window.innerWidth < 768) {
+                        this.isMobileOpen = false;
+                        this.isExpanded = false;
                     } else {
                         this.isMobileOpen = false;
                         const savedState = localStorage.getItem('sidebarExpanded');
-                        this.isExpanded = savedState === null ? true : savedState === 'true';
+                        this.isExpanded = savedState === 'false' ? false : true;
                     }
                 },
 
@@ -98,7 +99,7 @@
                     this.isExpanded = !this.isExpanded;
                     this.isMobileOpen = false;
                     
-                    if (window.innerWidth >= 1280) {
+                    if (window.innerWidth >= 768) {
                         localStorage.setItem('sidebarExpanded', this.isExpanded);
                     }
                 },
@@ -112,7 +113,7 @@
                 },
 
                 setHovered(val) {
-                    if (window.innerWidth >= 1280 && !this.isExpanded) {
+                    if (window.innerWidth >= 768 && !this.isExpanded) {
                         this.isHovered = val;
                     }
                 }
@@ -139,23 +140,110 @@
 <body>
 
 
-
-    <div class="min-h-screen xl:flex sidebar-expanded" x-data :class="{ 'sidebar-expanded': $store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen }">
+    <div class="flex h-screen overflow-hidden" x-data>
         @include('layouts.backdrop')
         @include('layouts.sidebar')
 
-        {{-- transition-all duration-300 ease-in-out --}}
-        <div class="flex-1 min-w-0 ml-0 ltr:xl:ml-[90px] rtl:xl:ml-0 rtl:xl:mr-[90px] [.sidebar-expanded_&]:ltr:xl:ml-[290px] [.sidebar-expanded_&]:rtl:xl:ml-0 [.sidebar-expanded_&]:rtl:xl:mr-[290px] transition-all duration-300 ease-in-out">
+        <div class="relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto min-w-0">
             <!-- app header start -->
             @include('layouts.app-header')
             <!-- app header end -->
-            <div class="p-4 mx-auto max-w-(--breakpoint-2xl) md:p-6">
-                @yield('content')
-            </div>
+            <main id="main-content" class="flex-1 w-full">
+                @if(is_archive_school_year())
+                    @php
+                        $archViewed = active_school_year();
+                        $archOfficial = official_school_year();
+                        $archLocked = is_archive_year_locked();
+                    @endphp
+                    <div class="border-b px-4 py-2.5 text-xs md:px-6 {{ $archLocked ? 'border-warning-200 bg-warning-50/90 text-warning-900 dark:border-warning-500/30 dark:bg-warning-500/15 dark:text-warning-200' : 'border-error-200 bg-error-50/85 text-error-900 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-200' }}">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <x-svg.alert class="size-4 shrink-0 {{ $archLocked ? 'text-warning-600 dark:text-warning-400' : 'text-error-600 dark:text-error-400' }}" />
+                                <span>
+                                    @if($archLocked)
+                                        <strong>Mode Arsip (Terkunci — Hanya Lihat &amp; Cetak):</strong>
+                                    @else
+                                        <strong>Mode Arsip (Kunci Dibuka Sementara oleh Admin):</strong>
+                                    @endif
+                                    T.A. <strong>{{ $archViewed->year ?? '-' }} ({{ $archViewed->semester ?? '-' }})</strong>.
+                                    TA Aktif: <strong>{{ $archOfficial->year ?? '-' }} ({{ $archOfficial->semester ?? '-' }})</strong>.
+                                </span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                @if(auth()->user()?->isAdmin() && $archViewed)
+                                    <form action="{{ route('admin.master.tahun_ajaran.toggleLock', $archViewed->id) }}" method="POST" class="inline">
+                                        @csrf
+                                        <button type="submit" class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer {{ $archLocked ? 'border-warning-300 bg-white text-warning-800 hover:bg-warning-100 dark:border-warning-500/40 dark:bg-gray-900 dark:text-warning-300' : 'border-error-300 bg-white text-error-700 hover:bg-error-100 dark:border-error-500/40 dark:bg-gray-900 dark:text-error-300' }}">
+                                            {{ $archLocked ? 'Buka Kunci Sementara' : 'Kunci Kembali' }}
+                                        </button>
+                                    </form>
+                                @endif
+                                <form action="{{ route('admin.master.tahun_ajaran.switch') }}" method="POST" class="inline">
+                                    @csrf
+                                    <input type="hidden" name="reset" value="1">
+                                    <button type="submit" class="rounded-lg bg-warning-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-warning-700 transition cursor-pointer">
+                                        Kembali ke TA Aktif
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+                @php
+                    $uaStr = (string) request()->userAgent();
+                    $isNativeMobileApp = (str_contains($uaStr, 'SMANBenlutuApp') || str_contains($uaStr, 'SMANBenlutuIOS'))
+                        && auth()->check() && !auth()->user()->isAdmin();
+                @endphp
+                <div class="p-4 w-full md:p-6 {{ $isNativeMobileApp ? 'pb-24' : '' }}">
+                    @yield('content')
+                </div>
+            </main>
         </div>
 
     </div>
 
+    <!-- Native Mobile App Bottom Navigation Bar (Android APK & iOS App Only — Non-Admin) -->
+    @if($isNativeMobileApp)
+        @include('layouts.partials.mobile-bottom-nav')
+    @endif
+
+    <!-- Global TailAdmin Confirmation Modal & Auto-Dismiss Toast -->
+    <x-common.confirm-modal />
+    <x-common.toast />
+
+    <!-- Upgrade any legacy native confirm() forms to TailAdmin Confirmation Modal -->
+    <script>
+        window.__bindConfirmForms = function (root) {
+            (root || document).querySelectorAll('form[onsubmit*="confirm("]').forEach(function (form) {
+                const raw = form.getAttribute('onsubmit') || '';
+                const match = raw.match(/confirm\(['"](.+?)['"]\)/);
+                const message = match ? match[1] : 'Apakah Anda yakin ingin melanjutkan tindakan ini?';
+                const isDestructive = /hapus|delete|bersihkan|kosongkan|timpa/i.test(message);
+                form.removeAttribute('onsubmit');
+                form.addEventListener('submit', function (e) {
+                    if (form.dataset.confirmed === '1') return;
+                    e.preventDefault();
+                    window.dispatchEvent(new CustomEvent('open-confirm-modal', {
+                        detail: {
+                            action: form.getAttribute('action') || window.location.href,
+                            method: (form.querySelector('input[name="_method"]')?.value || form.getAttribute('method') || 'POST').toUpperCase(),
+                            title: isDestructive ? 'Konfirmasi Hapus Data' : 'Konfirmasi Tindakan',
+                            message: message,
+                            variant: isDestructive ? 'destructive' : 'warning',
+                            confirmText: isDestructive ? 'Ya, Hapus' : 'Ya, Lanjutkan',
+                            cancelText: 'Batal',
+                            targetForm: form
+                        }
+                    }));
+                });
+            });
+        };
+        document.addEventListener('DOMContentLoaded', function () {
+            window.__bindConfirmForms(document);
+        });
+    </script>
+    <x-common.responsive-tables />
+    <x-common.soft-nav />
 </body>
 
 @stack('scripts')

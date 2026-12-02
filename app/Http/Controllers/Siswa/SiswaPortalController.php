@@ -1,0 +1,700 @@
+<?php
+
+namespace App\Http\Controllers\Siswa;
+
+use App\Http\Controllers\Concerns\ResolvesPortalContext;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+
+class SiswaPortalController extends Controller
+{
+    use ResolvesPortalContext;
+
+    public function dashboard(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $activeYear = $this->activeYear();
+        $kelas = $siswa && $siswa->id_kelas ? DB::table('kelas')->where('id', $siswa->id_kelas)->first() : null;
+        $wali = $kelas && $kelas->wali_kelas_id ? DB::table('gtk')->where('id', $kelas->wali_kelas_id)->first() : null;
+
+        $hariMap = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+        $hariIni = $hariMap[(int) now()->format('N')] ?? 'Senin';
+
+        $jadwalHariIni = DB::table('jadwal_pelajaran')
+            ->join('guru_mapel', 'guru_mapel.id', '=', 'jadwal_pelajaran.guru_mapel_id')
+            ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
+            ->leftJoin('gtk', 'gtk.id', '=', 'guru_mapel.gtk_id')
+            ->where('guru_mapel.kelas_id', $siswa->id_kelas ?? 0)
+            ->when($activeYear, fn ($q) => $q->where('guru_mapel.tahun_ajaran_id', $activeYear->id))
+            ->where('jadwal_pelajaran.hari', $hariIni)
+            ->select('jadwal_pelajaran.*', 'mata_pelajaran.nama as nama_mapel', 'gtk.nama as nama_guru')
+            ->orderBy('jadwal_pelajaran.jam_mulai')
+            ->get();
+
+        $absensiHariIni = DB::table('absensi')
+            ->where('id_siswa', $siswa->id ?? 0)
+            ->where('tanggal', now()->toDateString())
+            ->orderBy('jam')
+            ->get()
+            ->keyBy('jenis');
+
+        $materiTerbaru = DB::table('materi_belajar')
+            ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'materi_belajar.mata_pelajaran_id')
+            ->where(fn ($q) => $q->whereNull('materi_belajar.kelas_id')->orWhere('materi_belajar.kelas_id', $siswa->id_kelas ?? 0))
+            ->select('materi_belajar.id', 'materi_belajar.judul', 'materi_belajar.created_at', 'mata_pelajaran.nama as nama_mapel')
+            ->orderBy('materi_belajar.id', 'desc')
+            ->limit(5)
+            ->get();
+
+        $stats = [
+            'materi' => DB::table('materi_belajar')
+                ->where(fn ($q) => $q->whereNull('kelas_id')->orWhere('kelas_id', $siswa->id_kelas ?? 0))
+                ->count(),
+            'mapel' => DB::table('guru_mapel')
+                ->where('kelas_id', $siswa->id_kelas ?? 0)
+                ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+                ->count(),
+            'absensi_bulan' => DB::table('absensi')
+                ->where('id_siswa', $siswa->id ?? 0)
+                ->whereMonth('tanggal', now()->month)
+                ->whereYear('tanggal', now()->year)
+                ->count(),
+            'nilai' => DB::table('penilaian_siswa')->where('siswa_id', $siswa->id ?? 0)->count(),
+        ];
+
+        return view('pages.siswa.dashboard', [
+            'title' => 'Dashboard Siswa',
+            'siswa' => $siswa,
+            'kelas' => $kelas,
+            'wali' => $wali,
+            'activeYear' => $activeYear,
+            'stats' => $stats,
+            'hariIni' => $hariIni,
+            'jadwalHariIni' => $jadwalHariIni,
+            'absensiHariIni' => $absensiHariIni,
+            'materiTerbaru' => $materiTerbaru,
+        ]);
+    }
+
+    public function profil(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $kelas = $siswa && $siswa->id_kelas ? DB::table('kelas')->where('id', $siswa->id_kelas)->first() : null;
+        $agamaList = Schema::hasTable('ref_agama') ? DB::table('ref_agama')->orderBy('nama')->pluck('nama')->toArray() : ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'];
+
+        return view('pages.siswa.profil', [
+            'title' => 'Profil Saya (Siswa)',
+            'siswa' => $siswa,
+            'kelas' => $kelas,
+            'agamaList' => $agamaList,
+        ]);
+    }
+
+    public function updateProfil(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        if (!$siswa) return redirect()->back()->with('error', 'Data siswa tidak ditemukan.');
+
+        $allowedCols = [
+            'jk', 'nik', 'no_kk', 'tempat_lahir', 'tanggal_lahir', 'no_registrasi_akta_lahir', 'agama',
+            'alamat', 'rt', 'rw', 'dusun', 'kelurahan', 'kecamatan', 'kode_pos',
+            'jenis_tinggal', 'alat_transportasi', 'telepon', 'hp', 'email',
+            'nama_ayah', 'tahun_lahir_ayah', 'pendidikan_ayah', 'pekerjaan_ayah', 'penghasilan_ayah', 'nik_ayah',
+            'nama_ibu', 'tahun_lahir_ibu', 'pendidikan_ibu', 'pekerjaan_ibu', 'penghasilan_ibu', 'nik_ibu',
+            'nama_wali', 'tahun_lahir_wali', 'pendidikan_wali', 'pekerjaan_wali', 'penghasilan_wali', 'nik_wali',
+            'tinggi_badan', 'berat_badan', 'jarak_rumah', 'waktu_tempuh', 'jumlah_saudara',
+        ];
+
+        $existingCols = Schema::getColumnListing('siswa');
+        $update = [];
+        foreach ($allowedCols as $col) {
+            if (in_array($col, $existingCols, true) && $request->has($col)) {
+                $update[$col] = $request->input($col);
+            }
+        }
+
+        if ($request->hasFile('foto')) {
+            $request->validate(['foto' => 'image|mimes:jpg,jpeg,png,webp|max:2048']);
+            $dir = public_path('uploads/siswa');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $fname = 'siswa_' . $siswa->id . '_' . time() . '.' . $request->file('foto')->getClientOriginalExtension();
+            $request->file('foto')->move($dir, $fname);
+            if (in_array('foto', $existingCols, true)) {
+                $update['foto'] = 'uploads/siswa/' . $fname;
+            }
+        }
+
+        $update['updated_at'] = now();
+        DB::table('siswa')->where('id', $siswa->id)->update($update);
+
+        return redirect()->back()
+            ->with('active_tab', $request->input('active_tab', 'pribadi'))
+            ->with('success', 'Profil biodata siswa berhasil diperbarui.');
+    }
+
+    public function skl(Request $request)
+    {
+        $enabled = Schema::hasTable('settings') && DB::table('settings')->where('setting_key', 'siswa_skl_enabled')->value('value') === '1';
+        if (!$enabled || !is_siswa_kelas_xii()) {
+            return redirect()->route('siswa.dashboard')->with('error', 'Menu SKL hanya tersedia untuk siswa Kelas XII saat diaktifkan oleh Admin.');
+        }
+
+        $siswa = $this->resolveSiswa($request);
+        $kelas = $siswa && $siswa->id_kelas ? DB::table('kelas')->where('id', $siswa->id_kelas)->first() : null;
+        $school = DB::table('school_identity')->first();
+
+        return view('pages.siswa.dokumen', [
+            'title' => 'Surat Keterangan Lulus (SKL)',
+            'docType' => 'SKL',
+            'siswa' => $siswa,
+            'kelas' => $kelas,
+            'school' => $school,
+        ]);
+    }
+
+    public function eIjazah(Request $request)
+    {
+        $enabled = Schema::hasTable('settings') && DB::table('settings')->where('setting_key', 'siswa_e_ijazah_enabled')->value('value') === '1';
+        if (!$enabled || !is_siswa_kelas_xii()) {
+            return redirect()->route('siswa.dashboard')->with('error', 'Menu E-Ijazah hanya tersedia untuk siswa Kelas XII saat diaktifkan oleh Admin.');
+        }
+
+        $siswa = $this->resolveSiswa($request);
+        $kelas = $siswa && $siswa->id_kelas ? DB::table('kelas')->where('id', $siswa->id_kelas)->first() : null;
+        $school = DB::table('school_identity')->first();
+
+        return view('pages.siswa.dokumen', [
+            'title' => 'E-Ijazah Digital',
+            'docType' => 'E-Ijazah',
+            'siswa' => $siswa,
+            'kelas' => $kelas,
+            'school' => $school,
+        ]);
+    }
+
+    public function kelulusan(Request $request)
+    {
+        $enabled = Schema::hasTable('settings')
+            && DB::table('settings')->where('setting_key', 'siswa_kelulusan_enabled')->value('value') === '1';
+        if (!$enabled) {
+            return redirect()->route('siswa.dashboard')->with('error', 'Pengumuman Kelulusan belum dibuka oleh Admin sekolah.');
+        }
+
+        if (!is_siswa_kelas_xii()) {
+            return redirect()->route('siswa.dashboard')->with('error', 'Halaman Info Kelulusan khusus untuk peserta didik Kelas XII.');
+        }
+
+        $siswa = $this->resolveSiswa($request);
+        $kelas = $siswa && $siswa->id_kelas ? DB::table('kelas')->where('id', $siswa->id_kelas)->first() : null;
+        $school = DB::table('school_identity')->first();
+        $activeYear = $this->activeYear();
+        $settings = Schema::hasTable('settings')
+            ? DB::table('settings')->pluck('value', 'setting_key')->toArray()
+            : [];
+
+        $kelulusanRecord = null;
+        if ($siswa && Schema::hasTable('kelulusan_siswa')) {
+            $kelulusanRecord = DB::table('kelulusan_siswa')
+                ->where('siswa_id', $siswa->id)
+                ->when($activeYear, fn ($q) => $q->where(function ($w) use ($activeYear) {
+                    $w->where('school_year_id', $activeYear->id)->orWhereNull('school_year_id');
+                }))
+                ->orderByDesc('id')
+                ->first();
+        }
+
+        $openAtRaw = trim((string) ($settings['siswa_kelulusan_open_at'] ?? ''));
+        $openAt = null;
+        if ($openAtRaw !== '') {
+            try {
+                $openAt = \Carbon\Carbon::parse($openAtRaw);
+            } catch (\Throwable $e) {
+                $openAt = null;
+            }
+        }
+        $isCountdownLocked = $openAt !== null && now()->lt($openAt);
+
+        return view('pages.siswa.kelulusan', [
+            'title' => 'Pengumuman Kelulusan Kelas XII',
+            'siswa' => $siswa,
+            'kelas' => $kelas,
+            'school' => $school,
+            'kelulusanRecord' => $kelulusanRecord,
+            'openAtIso' => $openAt ? $openAt->toIso8601String() : null,
+            'openAtFormatted' => $openAt ? format_tanggal_indo($openAt, true) : null,
+            'isCountdownLocked' => $isCountdownLocked,
+            'nomorSk' => $settings['siswa_kelulusan_sk'] ?? null,
+            'pesanKelulusan' => $settings['siswa_kelulusan_pesan'] ?? 'Selamat atas kelulusan Anda! Semoga sukses meraih cita-cita di jenjang berikutnya.',
+            'sklEnabled' => ($settings['siswa_skl_enabled'] ?? '0') === '1',
+            'eIjazahEnabled' => ($settings['siswa_e_ijazah_enabled'] ?? '0') === '1',
+        ]);
+    }
+
+    public function logCekKelulusan(Request $request)
+    {
+        $enabled = Schema::hasTable('settings')
+            && DB::table('settings')->where('setting_key', 'siswa_kelulusan_enabled')->value('value') === '1';
+        if (!$enabled || !is_siswa_kelas_xii()) {
+            return response()->json(['ok' => false, 'message' => 'Akses ditolak.'], 403);
+        }
+
+        $openAtRaw = trim((string) (DB::table('settings')->where('setting_key', 'siswa_kelulusan_open_at')->value('value') ?? ''));
+        if ($openAtRaw !== '') {
+            try {
+                if (now()->lt(\Carbon\Carbon::parse($openAtRaw))) {
+                    return response()->json(['ok' => false, 'message' => 'Pengumuman belum dibuka.'], 403);
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        $siswa = $this->resolveSiswa($request);
+        if (!$siswa || !Schema::hasTable('kelulusan_siswa')) {
+            return response()->json(['ok' => false], 404);
+        }
+
+        $activeYear = $this->activeYear();
+        $yearId = $activeYear?->id ? (int) $activeYear->id : null;
+        $now = now();
+
+        $existing = DB::table('kelulusan_siswa')
+            ->where('siswa_id', $siswa->id)
+            ->when($yearId, fn ($q) => $q->where('school_year_id', $yearId))
+            ->first();
+
+        if ($existing) {
+            $newCount = ((int) ($existing->check_count ?? 0)) + 1;
+            DB::table('kelulusan_siswa')->where('id', $existing->id)->update([
+                'checked_at' => $existing->checked_at ?: $now,
+                'last_checked_at' => $now,
+                'check_count' => $newCount,
+                'last_ip' => $request->ip(),
+                'updated_at' => $now,
+            ]);
+            $checkedAt = $existing->checked_at ?: $now;
+        } else {
+            $newCount = 1;
+            $checkedAt = $now;
+            DB::table('kelulusan_siswa')->insert([
+                'siswa_id' => $siswa->id,
+                'school_year_id' => $yearId,
+                'status_kelulusan' => 'LULUS',
+                'checked_at' => $now,
+                'last_checked_at' => $now,
+                'check_count' => 1,
+                'last_ip' => $request->ip(),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'checked_at' => format_tanggal_indo($checkedAt, true),
+            'check_count' => $newCount,
+        ]);
+    }
+
+    public function materi(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $query = DB::table('materi_belajar')
+            ->leftJoin('gtk', 'gtk.id', '=', 'materi_belajar.gtk_id')
+            ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'materi_belajar.mata_pelajaran_id')
+            ->where(fn ($q) => $q->whereNull('materi_belajar.kelas_id')->orWhere('materi_belajar.kelas_id', $siswa->id_kelas ?? 0))
+            ->select('materi_belajar.*', 'gtk.nama as nama_guru', 'mata_pelajaran.nama as nama_mapel');
+
+        if ($request->filled('keyword')) {
+            $kw = trim((string) $request->keyword);
+            $query->where(fn ($q) => $q->where('materi_belajar.judul', 'like', "%{$kw}%")->orWhere('mata_pelajaran.nama', 'like', "%{$kw}%")->orWhere('gtk.nama', 'like', "%{$kw}%"));
+        }
+
+        return view('pages.siswa.materi', [
+            'title' => 'Materi Belajar (LMS)',
+            'siswa' => $siswa,
+            'materi' => $query->orderBy('materi_belajar.id', 'desc')->paginate(10)->withQueryString(),
+        ]);
+    }
+
+    public function aksesMateri(Request $request, $id)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $m = DB::table('materi_belajar')->where('id', $id)->first();
+        if (!$m) abort(404);
+
+        if ($siswa) {
+            DB::table('materi_belajar_log')->insert([
+                'materi_id' => $m->id,
+                'siswa_id' => $siswa->id,
+                'accessed_at' => now(),
+            ]);
+        }
+
+        if ($m->file_path) {
+            return redirect(asset($m->file_path));
+        }
+        if ($m->link_url) {
+            return redirect()->away($m->link_url);
+        }
+        return redirect()->back()->with('success', 'Materi "' . $m->judul . '" ditandai sudah diakses.');
+    }
+
+    public function mataPelajaran(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $activeYear = $this->activeYear();
+        $mapel = DB::table('guru_mapel')
+            ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
+            ->leftJoin('gtk', 'gtk.id', '=', 'guru_mapel.gtk_id')
+            ->where('guru_mapel.kelas_id', $siswa->id_kelas ?? 0)
+            ->when($activeYear, fn ($q) => $q->where('guru_mapel.tahun_ajaran_id', $activeYear->id))
+            ->select('guru_mapel.*', 'mata_pelajaran.nama as nama_mapel', 'mata_pelajaran.kode', 'mata_pelajaran.kelompok', 'gtk.nama as nama_guru')
+            ->orderBy('mata_pelajaran.urutan')
+            ->orderBy('mata_pelajaran.nama')
+            ->get();
+
+        return view('pages.siswa.mata_pelajaran', [
+            'title' => 'Mata Pelajaran Kelas',
+            'siswa' => $siswa,
+            'mapel' => $mapel,
+        ]);
+    }
+
+    public function waliKelas(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $kelas = $siswa && $siswa->id_kelas ? DB::table('kelas')->where('id', $siswa->id_kelas)->first() : null;
+        $wali = $kelas && $kelas->wali_kelas_id ? DB::table('gtk')->where('id', $kelas->wali_kelas_id)->first() : null;
+        $guruWali = $siswa && $siswa->guru_wali_id ? DB::table('gtk')->where('id', $siswa->guru_wali_id)->first() : null;
+
+        return view('pages.siswa.wali_kelas', [
+            'title' => 'Informasi Wali Kelas & Guru Wali',
+            'siswa' => $siswa,
+            'kelas' => $kelas,
+            'wali' => $wali,
+            'guruWali' => $guruWali,
+        ]);
+    }
+
+    public function jadwal(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $activeYear = $this->activeYear();
+        $jadwal = DB::table('jadwal_pelajaran')
+            ->join('guru_mapel', 'guru_mapel.id', '=', 'jadwal_pelajaran.guru_mapel_id')
+            ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
+            ->leftJoin('gtk', 'gtk.id', '=', 'guru_mapel.gtk_id')
+            ->where('guru_mapel.kelas_id', $siswa->id_kelas ?? 0)
+            ->when($activeYear, fn ($q) => $q->where('guru_mapel.tahun_ajaran_id', $activeYear->id))
+            ->select('jadwal_pelajaran.*', 'mata_pelajaran.nama as nama_mapel', 'gtk.nama as nama_guru')
+            ->orderByRaw("FIELD(jadwal_pelajaran.hari, 'Senin','Selasa','Rabu','Kamis','Jumat','Sabtu')")
+            ->orderBy('jadwal_pelajaran.jam_mulai')
+            ->get();
+
+        return view('pages.siswa.jadwal', [
+            'title' => 'Jadwal Pelajaran Siswa',
+            'siswa' => $siswa,
+            'jadwal' => $jadwal,
+            'jadwalByDay' => $jadwal->groupBy('hari'),
+            'activeYear' => $activeYear,
+        ]);
+    }
+
+    public function absensi(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $bulan = (int) $request->get('bulan', now()->month);
+        $tahun = (int) $request->get('tahun', now()->year);
+
+        $setting = Schema::hasTable('absensi_settings') ? DB::table('absensi_settings')->first() : null;
+        $todayLogs = DB::table('absensi')
+            ->where('id_siswa', $siswa->id ?? 0)
+            ->where('tanggal', now()->toDateString())
+            ->orderBy('jam', 'asc')
+            ->get();
+
+        $monthLogsAll = DB::table('absensi')
+            ->where('id_siswa', $siswa->id ?? 0)
+            ->whereMonth('tanggal', $bulan)
+            ->whereYear('tanggal', $tahun)
+            ->get();
+
+        $masukMonth = $monthLogsAll->filter(fn ($r) => ($r->jenis ?? 'Masuk') === 'Masuk');
+        $stats = [
+            'hadir' => $masukMonth->filter(fn ($r) => in_array(strtolower((string) $r->status), ['hadir', 'tepat waktu'], true))->count(),
+            'terlambat' => $masukMonth->filter(fn ($r) => str_contains(strtolower((string) $r->status), 'terlambat'))->count(),
+            'izin' => $masukMonth->filter(fn ($r) => strtolower((string) $r->status) === 'izin')->count(),
+            'sakit' => $masukMonth->filter(fn ($r) => strtolower((string) $r->status) === 'sakit')->count(),
+            'dinas_luar' => 0,
+        ];
+
+        $manualMonth = $monthLogsAll->filter(fn ($r) => !in_array(strtolower((string) $r->status), ['hadir', 'tepat waktu'], true));
+        $summary = [
+            'manual_reports' => $manualMonth->count(),
+            'pending' => $monthLogsAll->filter(fn ($r) => ($r->status_konfirmasi ?? '') === 'Pending')->count(),
+            'approved' => $monthLogsAll->filter(fn ($r) => ($r->status_konfirmasi ?? '') === 'Disetujui')->count(),
+            'rejected' => $monthLogsAll->filter(fn ($r) => ($r->status_konfirmasi ?? '') === 'Ditolak')->count(),
+        ];
+
+        $logs = DB::table('absensi')
+            ->where('id_siswa', $siswa->id ?? 0)
+            ->whereMonth('tanggal', $bulan)
+            ->whereYear('tanggal', $tahun)
+            ->orderBy('tanggal', 'desc')
+            ->orderBy('jam', 'desc')
+            ->paginate(10)
+            ->withQueryString();
+
+        $faceService = app(\App\Services\FaceRecognitionService::class);
+        $faceCfg = $faceService->getSettings($setting);
+        $storedVec = $siswa ? $faceService->parseDescriptor($siswa->face_descriptor ?? null) : null;
+
+        return view('pages.siswa.absensi', [
+            'title' => 'Absensi Mandiri Siswa',
+            'siswa' => $siswa,
+            'logs' => $logs,
+            'todayLogs' => $todayLogs,
+            'settings' => $setting,
+            'setting' => $setting,
+            'stats' => $stats,
+            'summary' => $summary,
+            'bulan' => $bulan,
+            'tahun' => $tahun,
+            'faceConfig' => [
+                'enabled' => $faceCfg['enabled'],
+                'liveness' => $faceCfg['liveness'],
+                'threshold' => $faceCfg['threshold'],
+                'enrolled' => $storedVec !== null,
+                'descriptor' => $storedVec,
+            ],
+        ]);
+    }
+
+    public function submitAbsensi(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $isAjax = $request->expectsJson() || $request->ajax();
+        $setting = Schema::hasTable('absensi_settings') ? DB::table('absensi_settings')->first() : null;
+
+        $manualStatus = trim((string) $request->input('manual_status', ''));
+        $forceStatus = trim((string) $request->input('force_status', ''));
+        $jenis = $request->input('jenis', $request->input('type', 'Masuk'));
+        if (!in_array($jenis, ['Masuk', 'Pulang'], true)) {
+            $jenis = 'Masuk';
+        }
+
+        if ($manualStatus !== '') {
+            $status = $manualStatus;
+            $jenis = 'Masuk';
+        } elseif ($forceStatus !== '') {
+            $status = $forceStatus;
+        } else {
+            $status = trim((string) $request->input('status', 'Hadir'));
+            if ($jenis === 'Masuk' && in_array($status, ['Hadir', ''], true)) {
+                $batasMasuk = substr((string) ($setting->jam_masuk_selesai ?? '07:30:00'), 0, 5);
+                $status = now()->format('H:i') > $batasMasuk ? 'Terlambat' : 'Hadir';
+            }
+        }
+
+        $todayExists = DB::table('absensi')
+            ->where('id_siswa', $siswa->id ?? 0)
+            ->where('tanggal', now()->toDateString())
+            ->where('jenis', $jenis)
+            ->exists();
+
+        if ($todayExists) {
+            $msg = "Anda sudah melakukan absensi {$jenis} hari ini.";
+            return $isAjax
+                ? response()->json(['status' => false, 'message' => $msg], 422)
+                : redirect()->back()->with('error', $msg);
+        }
+
+        // Server-side 128-D Face Recognition & Liveness Verification for Siswa Masuk/Pulang
+        $faceVerified = false;
+        $faceScore = null;
+        $livenessVerified = false;
+
+        if ($manualStatus === '' && $forceStatus === '') {
+            $faceService = app(\App\Services\FaceRecognitionService::class);
+            $faceCfg = $faceService->getSettings($setting);
+
+            if ($faceCfg['enabled']) {
+                if ($faceCfg['liveness'] && (int) $request->input('liveness_verified', 0) !== 1) {
+                    $msg = 'Uji kehidupan (anti-foto) belum terpenuhi. Kedipkan mata atau gerakkan kepala sedikit di depan kamera.';
+                    return $isAjax
+                        ? response()->json(['status' => false, 'message' => $msg], 422)
+                        : redirect()->back()->with('error', $msg);
+                }
+                $check = $faceService->verify(
+                    $request->input('live_descriptor'),
+                    $siswa->face_descriptor ?? null,
+                    $faceCfg['threshold']
+                );
+                if (!$check['ok']) {
+                    return $isAjax
+                        ? response()->json(['status' => false, 'message' => $check['message']], 422)
+                        : redirect()->back()->with('error', $check['message']);
+                }
+                $faceVerified = true;
+                $faceScore = $check['similarity'];
+                $livenessVerified = (int) $request->input('liveness_verified', 0) === 1;
+            }
+        }
+
+        $fotoFilename = '';
+        $rawFoto = (string) $request->input('foto', '');
+        if (str_starts_with($rawFoto, 'data:image/')) {
+            $dir = public_path('uploads/absensi');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $parts = explode(',', $rawFoto, 2);
+            if (count($parts) === 2) {
+                $decoded = base64_decode($parts[1]);
+                if ($decoded !== false) {
+                    $fotoFilename = time() . '_siswa_' . ($siswa->id ?? '0') . '_' . Str::random(5) . '.jpg';
+                    file_put_contents($dir . DIRECTORY_SEPARATOR . $fotoFilename, $decoded);
+                }
+            }
+        }
+
+        $lampiranPath = null;
+        if ($request->hasFile('lampiran')) {
+            $dir = public_path('uploads/absensi');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $fname = time() . '_lampiran_siswa_' . Str::random(6) . '.' . $request->file('lampiran')->getClientOriginalExtension();
+            $request->file('lampiran')->move($dir, $fname);
+            $lampiranPath = $fname;
+        }
+
+        $isAutoApproved = in_array($status, ['Hadir', 'Tepat Waktu', 'Terlambat'], true) && $manualStatus === '' && $forceStatus === '';
+
+        $data = [
+            'user_id' => auth()->id(),
+            'id_siswa' => $siswa->id ?? null,
+            'tanggal' => now()->toDateString(),
+            'jam' => now()->format('H:i:s'),
+            'jenis' => $jenis,
+            'status' => $status,
+            'latitude' => (string) ($request->input('latitude') ?? '0'),
+            'longitude' => (string) ($request->input('longitude') ?? '0'),
+            'jarak' => (float) ($request->input('jarak') ?? 0),
+            'foto' => $fotoFilename,
+            'status_konfirmasi' => $isAutoApproved ? 'Disetujui' : 'Pending',
+            'keterangan' => $request->input('keterangan') ?: null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+
+        if ($lampiranPath && Schema::hasColumn('absensi', 'lampiran')) {
+            $data['lampiran'] = $lampiranPath;
+        }
+        if (Schema::hasColumn('absensi', 'face_verified')) {
+            $data['face_verified'] = $faceVerified ? 1 : 0;
+            $data['face_score'] = $faceScore;
+            $data['liveness_verified'] = $livenessVerified ? 1 : 0;
+        }
+
+        DB::table('absensi')->insert($data);
+
+        $msg = "Absensi {$jenis} ({$status}) berhasil dicatat.";
+        return $isAjax
+            ? response()->json(['status' => true, 'message' => $msg])
+            : redirect()->back()->with('success', $msg);
+    }
+
+    private function bulanNama(int $bulan): string
+    {
+        $map = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        return $map[$bulan] ?? (string) $bulan;
+    }
+
+    public function absensiExportExcel(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $bulan = (int) $request->get('bulan', now()->month);
+        $tahun = (int) $request->get('tahun', now()->year);
+        $bulanLabel = $this->bulanNama($bulan);
+        $school = DB::table('school_identity')->first();
+        $kelas = ($siswa && $siswa->id_kelas) ? DB::table('kelas')->where('id', $siswa->id_kelas)->value('nama') : '-';
+
+        $logs = DB::table('absensi')
+            ->where('id_siswa', $siswa->id ?? 0)
+            ->whereMonth('tanggal', $bulan)
+            ->whereYear('tanggal', $tahun)
+            ->orderBy('tanggal', 'asc')
+            ->orderBy('jam', 'asc')
+            ->get();
+
+        $data = $logs->values()->map(fn ($l, $i) => [
+            $i + 1,
+            format_tanggal_indo($l->tanggal),
+            substr((string) $l->jam, 0, 5),
+            $l->jenis,
+            $l->status,
+            (float) ($l->jarak ?? 0) > 0 ? round((float) $l->jarak) . ' m' : '-',
+            $l->status_konfirmasi ?: 'Menunggu',
+            $l->keterangan ?: '-',
+        ])->all();
+
+        $kopLines = array_filter([
+            strtoupper((string) ($school->nama_sekolah ?? 'SMA NEGERI BENLUTU')),
+            trim(($school->alamat ?? '') . (!empty($school->telepon) ? ' | Telp: ' . $school->telepon : '') . (!empty($school->email) ? ' | Email: ' . $school->email : '')),
+            'Nama Siswa: ' . ($siswa->nama ?? '-') . ' | NISN: ' . ($siswa->nisn ?? '-') . ' | Kelas: ' . ($kelas ?: '-'),
+        ]);
+
+        return \App\Support\ExcelHelper::download(
+            "rekap_absensi_siswa_{$tahun}_{$bulan}.xlsx",
+            ['No', 'Tanggal', 'Jam', 'Jenis', 'Status', 'Jarak', 'Konfirmasi', 'Keterangan'],
+            $data,
+            'Rekap Absensi',
+            "REKAPITULASI KEHADIRAN SISWA — {$bulanLabel} {$tahun}",
+            $kopLines
+        );
+    }
+
+    public function absensiExportPdf(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $bulan = (int) $request->get('bulan', now()->month);
+        $tahun = (int) $request->get('tahun', now()->year);
+        $bulanLabel = $this->bulanNama($bulan);
+        $kelas = ($siswa && $siswa->id_kelas) ? DB::table('kelas')->where('id', $siswa->id_kelas)->value('nama') : '-';
+
+        $logs = DB::table('absensi')
+            ->where('id_siswa', $siswa->id ?? 0)
+            ->whereMonth('tanggal', $bulan)
+            ->whereYear('tanggal', $tahun)
+            ->orderBy('tanggal', 'asc')
+            ->orderBy('jam', 'asc')
+            ->get();
+
+        $masuk = $logs->filter(fn ($r) => ($r->jenis ?? 'Masuk') === 'Masuk');
+        $summary = [
+            ['label' => 'Hadir / Tepat Waktu', 'value' => $masuk->filter(fn ($r) => in_array(strtolower((string) $r->status), ['hadir', 'tepat waktu'], true))->count()],
+            ['label' => 'Terlambat', 'value' => $masuk->filter(fn ($r) => str_contains(strtolower((string) $r->status), 'terlambat'))->count()],
+            ['label' => 'Izin', 'value' => $masuk->filter(fn ($r) => strtolower((string) $r->status) === 'izin')->count()],
+            ['label' => 'Sakit', 'value' => $masuk->filter(fn ($r) => strtolower((string) $r->status) === 'sakit')->count()],
+        ];
+
+        return view('pages.shared.print_report', [
+            'title' => 'Rekapitulasi Kehadiran Siswa — ' . ($siswa->nama ?? '-'),
+            'subtitle' => 'NISN: ' . ($siswa->nisn ?? '-') . ' • Kelas: ' . ($kelas ?: '-') . " • Periode: {$bulanLabel} {$tahun}",
+            'summary' => $summary,
+            'rows' => $logs,
+            'columns' => [
+                ['key' => 'tanggal', 'label' => 'Tanggal', 'type' => 'date'],
+                ['key' => 'jam', 'label' => 'Jam'],
+                ['key' => 'jenis', 'label' => 'Jenis', 'align' => 'text-center'],
+                ['key' => 'status', 'label' => 'Status', 'align' => 'text-center'],
+                ['key' => 'status_konfirmasi', 'label' => 'Konfirmasi', 'align' => 'text-center'],
+                ['key' => 'keterangan', 'label' => 'Keterangan'],
+            ],
+        ]);
+    }
+}

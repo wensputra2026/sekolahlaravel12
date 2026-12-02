@@ -1,11 +1,13 @@
 @use('Illuminate\Support\Js')
+@props(['data' => null])
 @php
-    $data = include resource_path('views/components/main/profile/personal-information/data.php');
+    $defaultData = include resource_path('views/components/main/profile/personal-information/data.php');
+    $profile = $data ?? $defaultData['defaultPersonalInfo'];
 @endphp
 
 <x-ui.card
     x-data="{
-        profileData: {{ Js::from($data['defaultPersonalInfo']) }},
+        profileData: {{ Js::from($profile) }},
         get initialLetter() {
             return this.profileData.firstName && this.profileData.firstName.trim() ? this.profileData.firstName.trim()[0].toUpperCase() : 'M';
         },

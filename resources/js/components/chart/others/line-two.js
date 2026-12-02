@@ -99,14 +99,14 @@ export default (el) => {
                 'Feb',
                 'Mar',
                 'Apr',
-                'May',
+                'Mei',
                 'Jun',
                 'Jul',
-                'Aug',
+                'Agu',
                 'Sep',
-                'Oct',
+                'Okt',
                 'Nov',
-                'Dec',
+                'Des',
             ],
             axisBorder: {
                 show: false, // Hide x-axis border

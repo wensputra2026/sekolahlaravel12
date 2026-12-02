@@ -1,7 +1,15 @@
 @php
-    $pageMeta = config('page-meta.' . str_replace('.', '\.', '/' . trim(request()->path(), '/')));
-    $metaTitle = $pageMeta['title'] ?? 'Laravel ' . ($title ?? 'Dashboard') . ' | TailAdmin - Laravel Dashboard Template';
-    $metaDescription = $pageMeta['description'] ?? 'This is Laravel ' . ($title ?? 'Dashboard') . ' page for TailAdmin - Laravel Tailwind CSS Admin Dashboard Template';
+    $schoolName = 'SMA Negeri Benlutu';
+    try {
+        $ident = \Illuminate\Support\Facades\DB::table('school_identity')->first(['nama_sekolah']);
+        if (!empty($ident?->nama_sekolah)) {
+            $schoolName = $ident->nama_sekolah;
+        }
+    } catch (\Throwable $e) {
+    }
+    $pageTitle = $title ?? 'Dashboard';
+    $metaTitle = $pageTitle . ' | ' . $schoolName;
+    $metaDescription = $pageTitle . ' — Sistem Informasi Akademik & Manajemen ' . $schoolName;
 @endphp
 <title>{{ $metaTitle }}</title>
 <meta name="description" content="{{ $metaDescription }}">

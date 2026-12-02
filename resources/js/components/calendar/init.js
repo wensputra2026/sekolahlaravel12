@@ -1,6 +1,7 @@
 import { Calendar } from 'fullcalendar';
 import dayGridPlugin from 'fullcalendar/daygrid';
 import interactionPlugin from 'fullcalendar/interaction';
+import idLocale from 'fullcalendar/locales/id';
 import multiMonthPlugin from 'fullcalendar/multimonth';
 import themePlugin from 'fullcalendar/themes/classic';
 import timeGridPlugin from 'fullcalendar/timegrid';
@@ -20,7 +21,7 @@ export function calendarInit() {
 
     const containerEl = calendarEl.closest('.custom-calendar');
     const isRtl = document.documentElement.dir === 'rtl';
-    const locale = document.documentElement.lang || 'en';
+    const locale = 'id-ID';
     let isMobileState = window.innerWidth < 640;
     const isMobile = () => isMobileState;
     let currentView = 'dayGridMonth';
@@ -89,6 +90,7 @@ export function calendarInit() {
         multiMonthPlugin,
       ],
       initialView: 'dayGridMonth',
+      locale: idLocale,
       direction: isRtl ? 'rtl' : 'ltr',
       height: 'auto',
       borderless: true,
@@ -130,7 +132,7 @@ export function calendarInit() {
             'flex size-9! sm:size-10! p-0! items-center justify-center! rounded-lg! border! bg-transparent! border-gray-200! text-gray-700 hover:border-gray-200 hover:bg-gray-50! focus:shadow-none active:border-gray-200! active:bg-transparent! active:shadow-none! dark:border-gray-800! dark:text-gray-400 dark:hover:border-gray-800 dark:hover:bg-gray-900! dark:active:border-gray-800!',
         },
         addEventButton: {
-          text: 'Add Event +',
+          text: 'Tambah Agenda +',
           click: () => handlers.openAddModal(),
           className:
             'rounded-lg! border-0! bg-brand-500! px-3! sm:px-4! py-2! sm:py-2.5! text-xs! sm:text-sm! font-medium! text-white hover:bg-brand-600! focus:shadow-none! w-auto!',
@@ -220,7 +222,7 @@ export function calendarInit() {
               }
             }
             return {
-              html: `<span class="fc-more-link-badge inline-flex items-center rounded-sm bg-brand-50 px-1 py-0.5 text-[10px] font-medium text-brand-600 transition-colors hover:bg-brand-100 sm:px-1.5 sm:text-xs dark:bg-brand-500/15 dark:text-brand-400 dark:hover:bg-brand-500/25">+${args.num} more</span>`,
+              html: `<span class="fc-more-link-badge inline-flex items-center rounded-sm bg-brand-50 px-1 py-0.5 text-[10px] font-medium text-brand-600 transition-colors hover:bg-brand-100 sm:px-1.5 sm:text-xs dark:bg-brand-500/15 dark:text-brand-400 dark:hover:bg-brand-500/25">+${args.num} lainnya</span>`,
             }
           },
         },

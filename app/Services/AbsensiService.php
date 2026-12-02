@@ -1,0 +1,261 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+class AbsensiService
+{
+    /**
+     * Retrieve or initialize the active absensi_settings row.
+     */
+    public function getSettings(): object
+    {
+        $settings = DB::table('absensi_settings')->first();
+        if (!$settings) {
+            DB::table('absensi_settings')->insert([
+                'latitude' => '-9.892500',
+                'longitude' => '124.217100',
+                'radius' => 100,
+                'fonnte_token' => '',
+                'fonnte_group_target' => '',
+                'allow_outside_siswa' => 0,
+                'jam_masuk_mulai' => '06:00:00',
+                'jam_masuk_selesai' => '07:30:00',
+                'jam_pulang_mulai' => '14:00:00',
+                'jam_pulang_selesai' => '17:00:00',
+                'jam_pulang_jumat_mulai' => '11:00:00',
+                'jam_pulang_jumat_selesai' => '14:00:00',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $settings = DB::table('absensi_settings')->first();
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Normalize HH:MM to HH:MM:00.
+     */
+    public function normalizeTime(?string $val, string $default): string
+    {
+        $v = trim((string) $val);
+        if ($v === '') {
+            return $default;
+        }
+        if (strlen($v) === 5) {
+            return $v . ':00';
+        }
+        return $v;
+    }
+
+    /**
+     * Normalize Indonesian phone number to 62xxx (unless it is a WhatsApp group @g.us).
+     */
+    public function normalizePhone(string $target): string
+    {
+        $target = trim($target);
+        if (str_contains($target, '@g.us')) {
+            return $target;
+        }
+        $clean = preg_replace('/[^0-9]/', '', $target);
+        if (str_starts_with($clean, '0')) {
+            return '62' . substr($clean, 1);
+        }
+        return $clean;
+    }
+
+    /**
+     * Send WhatsApp message via Fonnte API and return structured response array.
+     */
+    public function sendFonnte(string $target, string $message, ?string $tokenOverride = null): array
+    {
+        $settings = $this->getSettings();
+        $token = trim((string) ($tokenOverride ?: ($settings->fonnte_token ?? '')));
+        $normalizedTarget = $this->normalizePhone($target);
+
+        if ($normalizedTarget === '') {
+            return ['status' => false, 'message' => 'Nomor tujuan tidak valid.'];
+        }
+
+        if ($token === '') {
+            return [
+                'status' => false,
+                'message' => 'Token Fonnte belum dikonfigurasi. Silakan isi & simpan API Token Fonnte terlebih dahulu.',
+            ];
+        }
+
+        try {
+            $ch = curl_init();
+            curl_setopt_array($ch, [
+                CURLOPT_URL => 'https://api.fonnte.com/send',
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_ENCODING => '',
+                CURLOPT_MAXREDIRS => 10,
+                CURLOPT_TIMEOUT => 12,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+                CURLOPT_CUSTOMREQUEST => 'POST',
+                CURLOPT_POSTFIELDS => [
+                    'target' => $normalizedTarget,
+                    'message' => $message,
+                    'countryCode' => '62',
+                ],
+                CURLOPT_HTTPHEADER => [
+                    'Authorization: ' . $token,
+                ],
+            ]);
+            $raw = curl_exec($ch);
+            $err = curl_error($ch);
+            curl_close($ch);
+
+            if ($err) {
+                return ['status' => false, 'message' => 'Koneksi gagal: ' . $err];
+            }
+
+            $decoded = json_decode((string) $raw, true) ?: [];
+            $ok = !empty($decoded['status']);
+            return [
+                'status' => $ok,
+                'target' => $normalizedTarget,
+                'detail' => $decoded['detail'] ?? ($decoded['reason'] ?? ($decoded['message'] ?? ($ok ? 'Terkirim' : 'Gagal mengirim pesan'))),
+                'fonnte' => $decoded,
+            ];
+        } catch (\Throwable $e) {
+            return ['status' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Build monthly or daily logs merged with Dinas Luar entries.
+     */
+    public function getMergedLogsForPeriod(string $startDate, string $endDate, ?string $peran = null, ?string $status = null): array
+    {
+        $rows = DB::table('absensi')
+            ->leftJoin('gtk', 'gtk.id', '=', 'absensi.id_gtk')
+            ->leftJoin('siswa', 'siswa.id', '=', 'absensi.id_siswa')
+            ->select(
+                'absensi.*',
+                'gtk.nama as nama_gtk',
+                'gtk.nip as nip_gtk',
+                'siswa.nama as nama_siswa',
+                'siswa.nisn as nisn_siswa',
+                DB::raw('COALESCE(gtk.nama, siswa.nama) as nama_lengkap'),
+                DB::raw('COALESCE(gtk.nip, siswa.nisn) as nomor_induk'),
+                DB::raw('CASE WHEN absensi.id_gtk IS NOT NULL THEN "GTK" ELSE "Siswa" END as peran')
+            )
+            ->whereBetween('absensi.tanggal', [$startDate, $endDate])
+            ->when($peran === 'GTK', fn ($q) => $q->whereNotNull('absensi.id_gtk'))
+            ->when($peran === 'Siswa', fn ($q) => $q->whereNotNull('absensi.id_siswa'))
+            ->when($status, fn ($q) => $q->where('absensi.status', $status))
+            ->orderBy('absensi.tanggal', 'desc')
+            ->orderBy('absensi.jam', 'desc')
+            ->get()
+            ->map(fn ($r) => (array) $r)
+            ->all();
+
+        // Merge Dinas Luar spans when GTK is included
+        if ($peran !== 'Siswa' && (!$status || $status === 'Dinas Luar') && Schema::hasTable('dinas_luar')) {
+            $dinasLuar = DB::table('dinas_luar')
+                ->join('gtk', 'gtk.id', '=', 'dinas_luar.id_gtk')
+                ->select('dinas_luar.*', 'gtk.nama as nama_gtk', 'gtk.nip as nip_gtk')
+                ->where('dinas_luar.tanggal_mulai', '<=', $endDate)
+                ->where('dinas_luar.tanggal_selesai', '>=', $startDate)
+                ->get();
+
+            foreach ($dinasLuar as $dl) {
+                $curr = max(strtotime($startDate), strtotime($dl->tanggal_mulai));
+                $end = min(strtotime($endDate), strtotime($dl->tanggal_selesai));
+                while ($curr <= $end) {
+                    $rows[] = [
+                        'id' => null,
+                        'tanggal' => date('Y-m-d', $curr),
+                        'jam' => '00:00:00',
+                        'id_gtk' => $dl->id_gtk,
+                        'id_siswa' => null,
+                        'nama_gtk' => $dl->nama_gtk,
+                        'nip_gtk' => $dl->nip_gtk,
+                        'nama_siswa' => null,
+                        'nisn_siswa' => null,
+                        'nama_lengkap' => $dl->nama_gtk,
+                        'nomor_induk' => $dl->nip_gtk,
+                        'peran' => 'GTK',
+                        'jenis' => 'Dinas Luar',
+                        'status' => 'Dinas Luar',
+                        'status_konfirmasi' => 'Disetujui',
+                        'jarak' => 0,
+                        'device_info' => 'Surat: ' . ($dl->nomor_surat ?: '-') . ($dl->keterangan ? ' (' . $dl->keterangan . ')' : ''),
+                        'keterangan' => 'Surat: ' . ($dl->nomor_surat ?: '-') . ($dl->keterangan ? ' - ' . $dl->keterangan : ''),
+                        'foto' => null,
+                        'lampiran' => null,
+                    ];
+                    $curr = strtotime('+1 day', $curr);
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Retrieve automated Fonnte WA reminder scheduler preferences from `settings`.
+     */
+    public function getWaReminderSettings(): array
+    {
+        $defaults = [
+            'wa_reminder_schedule_enabled' => '0',
+            'wa_reminder_schedule_minutes' => '15',
+            'wa_reminder_gtk_unattended_enabled' => '0',
+            'wa_reminder_gtk_time' => '07:35',
+            'wa_reminder_siswa_unattended_enabled' => '0',
+            'wa_reminder_siswa_time' => '07:45',
+            'wa_reminder_siswa_mode' => 'wali_kelas',
+        ];
+
+        if (!Schema::hasTable('settings')) {
+            return $defaults;
+        }
+
+        $stored = DB::table('settings')
+            ->whereIn('setting_key', array_keys($defaults))
+            ->pluck('value', 'setting_key')
+            ->toArray();
+
+        return array_merge($defaults, array_map(fn ($v) => (string) $v, $stored));
+    }
+
+    /**
+     * Persist automated Fonnte WA reminder scheduler preferences into `settings`.
+     */
+    public function saveWaReminderSettings(array $values): void
+    {
+        if (!Schema::hasTable('settings')) {
+            return;
+        }
+
+        $allowed = [
+            'wa_reminder_schedule_enabled',
+            'wa_reminder_schedule_minutes',
+            'wa_reminder_gtk_unattended_enabled',
+            'wa_reminder_gtk_time',
+            'wa_reminder_siswa_unattended_enabled',
+            'wa_reminder_siswa_time',
+            'wa_reminder_siswa_mode',
+        ];
+
+        $hasUpdatedAt = Schema::hasColumn('settings', 'updated_at');
+
+        foreach ($allowed as $key) {
+            if (!array_key_exists($key, $values)) {
+                continue;
+            }
+            $payload = ['value' => (string) $values[$key]];
+            if ($hasUpdatedAt) {
+                $payload['updated_at'] = now();
+            }
+            DB::table('settings')->updateOrInsert(['setting_key' => $key], $payload);
+        }
+    }
+}

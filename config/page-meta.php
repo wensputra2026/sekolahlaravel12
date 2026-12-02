@@ -1,6 +1,22 @@
 <?php
 
 return [
+    '/admin' => [
+        'title' => 'Dashboard - Admin | TailAdmin - SMA Negeri Benlutu',
+        'description' => 'Dashboard Admin SMA Negeri Benlutu',
+    ],
+    '/admin/dashboard' => [
+        'title' => 'Dashboard - Admin | TailAdmin - SMA Negeri Benlutu',
+        'description' => 'Dashboard Admin SMA Negeri Benlutu',
+    ],
+    '/admin/master/mata_pelajaran' => [
+        'title' => 'Data Mata Pelajaran | TailAdmin - SMA Negeri Benlutu',
+        'description' => 'Data Mata Pelajaran SMA Negeri Benlutu',
+    ],
+    '/admin/master/jurusan' => [
+        'title' => 'Data Jurusan | TailAdmin - SMA Negeri Benlutu',
+        'description' => 'Data Jurusan dan Kurikulum SMA Negeri Benlutu',
+    ],
     '/alerts' => [
         'title' => 'Laravel Alerts | TailAdmin - Laravel Dashboard Template',
         'description' => 'This is Laravel Alerts page for TailAdmin - Laravel Tailwind CSS Admin Dashboard Template',
@@ -20,6 +36,10 @@ return [
     '/basic-tables' => [
         'title' => 'Laravel Basic Data Table | TailAdmin - Laravel Dashboard Template',
         'description' => 'This is Laravel Basic Data Table page for TailAdmin - Laravel Tailwind CSS Admin Dashboard Template',
+    ],
+    '/data-tables' => [
+        'title' => 'Laravel Data Tables | TailAdmin - Laravel Dashboard Template',
+        'description' => 'This is Laravel Data Tables page for TailAdmin - Laravel Tailwind CSS Admin Dashboard Template',
     ],
     '/blank' => [
         'title' => 'Blank Page | TailAdmin - Laravel Admin Dashboard Template',
@@ -68,5 +88,9 @@ return [
     '/videos' => [
         'title' => 'Laravel Videos | TailAdmin - Laravel Dashboard Template',
         'description' => 'This is Laravel Videos page for TailAdmin - Laravel Tailwind CSS Admin Dashboard Template',
+    ],
+    '/spinners' => [
+        'title' => 'Laravel Spinners | TailAdmin - Laravel Dashboard Template',
+        'description' => 'This is Laravel Spinners page for TailAdmin - Laravel Tailwind CSS Admin Dashboard Template',
     ],
 ];

@@ -70,7 +70,7 @@
 
                 init() {
                     const savedState = localStorage.getItem('sidebarExpanded');
-                    if (window.innerWidth >= 1280) {
+                    if (window.innerWidth >= 768) {
                         this.isExpanded = savedState === null ? true : savedState === 'true';
                     } else {
                         this.isExpanded = false;
@@ -83,7 +83,7 @@
                 },
 
                 handleResize() {
-                    if (window.innerWidth < 1280) {
+                    if (window.innerWidth < 768) {
                         if (this.isMobileOpen) {
                              this.isMobileOpen = false;
                         }
@@ -98,7 +98,7 @@
                     this.isExpanded = !this.isExpanded;
                     this.isMobileOpen = false;
                     
-                    if (window.innerWidth >= 1280) {
+                    if (window.innerWidth >= 768) {
                         localStorage.setItem('sidebarExpanded', this.isExpanded);
                     }
                 },
@@ -121,23 +121,23 @@
     </script>
 
     <!-- Apply dark mode immediately to prevent flash -->
-
-</head>
-
-<body x-data>
-
-    <!-- Apply dark mode immediately to prevent flash -->
     <script>
         (function() {
             const savedTheme = localStorage.getItem('theme');
             const isDark = savedTheme === 'dark';
             if (isDark) {
                 document.documentElement.classList.add('dark');
+                document.documentElement.setAttribute('data-color-scheme', 'dark');
             } else {
                 document.documentElement.classList.remove('dark');
+                document.documentElement.setAttribute('data-color-scheme', 'light');
             }
         })();
     </script>
+</head>
+
+<body x-data>
+
 
     @yield('content')
 

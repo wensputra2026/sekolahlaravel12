@@ -1,0 +1,968 @@
+<?php
+
+namespace App\Http\Controllers\Gtk;
+
+use App\Http\Controllers\Controller;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class TataUsahaController extends Controller
+{
+    public function index()
+    {
+        $today = now()->toDateString();
+
+        return view('pages.gtk.shared.dashboard', [
+            'title' => 'Dashboard Tata Usaha',
+            'subtitle' => 'Administrasi persuratan, notulen rapat, masa kerja kepegawaian, kartu pelajar, dan rekapitulasi presensi sekolah.',
+            'cards' => [
+                ['label' => 'Surat Masuk', 'value' => DB::table('surat_masuk')->count(), 'url' => url('gtk/tata-usaha/surat-masuk'), 'hint' => 'Agenda Surat Masuk'],
+                ['label' => 'Surat Keluar', 'value' => DB::table('surat_keluar')->count(), 'url' => url('gtk/tata-usaha/surat-keluar'), 'hint' => 'Agenda Surat Keluar'],
+                ['label' => 'Notulen Rapat', 'value' => DB::table('notulen_rapat')->count(), 'url' => url('gtk/tata-usaha/notulen-rapat'), 'hint' => 'Risalah & Daftar Hadir'],
+                ['label' => 'Masa Kerja GTK', 'value' => DB::table('gtk')->count(), 'url' => url('gtk/tata-usaha/masa-kerja'), 'color' => 'text-brand-600', 'hint' => 'Lihat Masa Kerja'],
+                ['label' => 'Absensi Siswa Hari Ini', 'value' => DB::table('absensi')->whereNotNull('id_siswa')->where('tanggal', $today)->count(), 'url' => url('gtk/tata-usaha/rekap-absen-siswa'), 'color' => 'text-success-600', 'hint' => 'Rekap Absen Siswa'],
+                ['label' => 'Absensi GTK Hari Ini', 'value' => DB::table('absensi')->whereNotNull('id_gtk')->where('tanggal', $today)->count(), 'url' => url('gtk/tata-usaha/rekap-absen-gtk'), 'color' => 'text-success-600', 'hint' => 'Rekap Absen GTK'],
+                ['label' => 'Master Data GTK', 'value' => DB::table('gtk')->count(), 'url' => url('gtk/tata-usaha/gtk'), 'hint' => 'Kelola Data GTK'],
+                ['label' => 'Master Data Siswa', 'value' => DB::table('siswa')->where('status', 'Aktif')->count(), 'url' => url('gtk/tata-usaha/siswa'), 'hint' => 'Kelola Data Siswa'],
+                ['label' => 'Permintaan Perubahan Data', 'value' => DB::table('perubahan_identitas_siswa')->whereIn('status', ['Pending', 'Menunggu'])->count(), 'url' => url('gtk/tata-usaha/perubahan-data'), 'color' => 'text-amber-600', 'hint' => 'Verifikasi Pengajuan'],
+                ['label' => 'Log & Pengaturan Absensi', 'value' => DB::table('absensi')->where('tanggal', $today)->count(), 'url' => url('admin/absensi/logs'), 'hint' => 'Buka Log Absensi'],
+            ],
+            'quickLinks' => [
+                ['label' => 'Agenda Surat Masuk', 'desc' => 'Catat & disposisi surat masuk resmi', 'url' => url('gtk/tata-usaha/surat-masuk')],
+                ['label' => 'Agenda Surat Keluar', 'desc' => 'Penomoran & arsip surat keluar sekolah', 'url' => url('gtk/tata-usaha/surat-keluar')],
+                ['label' => 'Notulen & Daftar Hadir Rapat', 'desc' => 'Dokumentasi risalah & absensi rapat dinas', 'url' => url('gtk/tata-usaha/notulen-rapat')],
+                ['label' => 'Cetak Kartu Pelajar CR80', 'desc' => 'Kartu pelajar 2 sisi lipat dengan QR & foto', 'url' => url('gtk/tata-usaha/kartu-pelajar')],
+                ['label' => 'Masa Kerja Kepegawaian GTK', 'desc' => 'Perhitungan otomatis masa kerja dari TMT', 'url' => url('gtk/tata-usaha/masa-kerja')],
+                ['label' => 'Rekap Absensi Siswa', 'desc' => 'Laporan kehadiran bulanan peserta didik', 'url' => url('gtk/tata-usaha/rekap-absen-siswa')],
+                ['label' => 'Rekap Absensi GTK & Durasi Kerja', 'desc' => 'Laporan jam masuk, pulang & durasi kerja GTK', 'url' => url('gtk/tata-usaha/rekap-absen-gtk')],
+                ['label' => 'Log Absensi Harian', 'desc' => 'Konfirmasi izin/sakit & input absensi manual', 'url' => url('admin/absensi/logs')],
+                ['label' => 'Pengaturan Geofencing Absensi', 'desc' => 'Koordinat GPS, radius & jam kerja sekolah', 'url' => url('admin/absensi/settings')],
+            ],
+            'recentTable' => [
+                'title' => 'Surat Masuk Terbaru',
+                'columns' => [
+                    ['key' => 'tanggal_diterima', 'label' => 'Tgl Diterima', 'type' => 'date'],
+                    ['key' => 'nomor_surat', 'label' => 'No. Surat', 'class' => 'font-mono text-xs'],
+                    ['key' => 'pengirim', 'label' => 'Pengirim', 'class' => 'font-semibold'],
+                    ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
+                ],
+                'rows' => DB::table('surat_masuk')
+                    ->orderBy('tanggal_diterima', 'desc')
+                    ->orderBy('id', 'desc')
+                    ->limit(8)
+                    ->get(),
+            ],
+            'secondaryTable' => [
+                'title' => 'Surat Keluar Terbaru',
+                'columns' => [
+                    ['key' => 'tanggal_surat', 'label' => 'Tgl Surat', 'type' => 'date'],
+                    ['key' => 'nomor_surat', 'label' => 'No. Surat', 'class' => 'font-mono text-xs'],
+                    ['key' => 'tujuan', 'label' => 'Tujuan', 'class' => 'font-semibold'],
+                    ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
+                ],
+                'rows' => DB::table('surat_keluar')
+                    ->orderBy('tanggal_surat', 'desc')
+                    ->orderBy('id', 'desc')
+                    ->limit(8)
+                    ->get(),
+            ],
+        ]);
+    }
+
+    private function suratMasukQuery(Request $request)
+    {
+        $query = DB::table('surat_masuk');
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+        if ($request->filled('keyword')) {
+            $kw = trim((string) $request->keyword);
+            $query->where(fn ($q) => $q->where('nomor_surat', 'like', "%{$kw}%")->orWhere('pengirim', 'like', "%{$kw}%")->orWhere('perihal', 'like', "%{$kw}%"));
+        }
+        if ($request->filled('tgl_awal')) {
+            $query->whereDate('tanggal_diterima', '>=', $request->tgl_awal);
+        }
+        if ($request->filled('tgl_akhir')) {
+            $query->whereDate('tanggal_diterima', '<=', $request->tgl_akhir);
+        }
+
+        return $query;
+    }
+
+    public function suratMasuk(Request $request)
+    {
+        $query = $this->suratMasukQuery($request);
+        $qs = http_build_query(array_filter($request->only(['status', 'keyword', 'tgl_awal', 'tgl_akhir']), fn ($v) => $v !== null && $v !== ''));
+        $suffix = $qs ? '?' . $qs : '';
+
+        return view('pages.gtk.shared.crud_table', [
+            'title' => 'Agenda Surat Masuk',
+            'subtitle' => 'Pencatatan surat masuk, status disposisi, dan arsip digital.',
+            'searchable' => true,
+            'dateRangeFilter' => true,
+            'filters' => [
+                ['name' => 'status', 'placeholder' => 'Semua Status', 'options' => ['Baru' => 'Baru', 'Didisposisi' => 'Didisposisi', 'Selesai' => 'Selesai']],
+            ],
+            'headerActions' => [
+                ['label' => 'Export Excel', 'url' => url('gtk/tata-usaha/surat-masuk/excel') . $suffix],
+                ['label' => 'Cetak PDF', 'url' => url('gtk/tata-usaha/surat-masuk/print') . $suffix, 'target' => '_blank'],
+            ],
+            'rows' => $query->orderBy('tanggal_diterima', 'desc')->orderBy('id', 'desc')->paginate(10)->withQueryString(),
+            'columns' => [
+                ['key' => 'nomor_surat', 'label' => 'Nomor Surat', 'class' => 'font-mono text-xs font-semibold'],
+                ['key' => 'tanggal_surat', 'label' => 'Tgl Surat', 'type' => 'date'],
+                ['key' => 'tanggal_diterima', 'label' => 'Tgl Diterima', 'type' => 'date'],
+                ['key' => 'pengirim', 'label' => 'Pengirim', 'class' => 'font-semibold text-gray-800 dark:text-white'],
+                ['key' => 'perihal', 'label' => 'Perihal'],
+                ['key' => 'sifat', 'label' => 'Sifat', 'type' => 'badge'],
+                ['key' => 'disposisi_ke', 'label' => 'Disposisi'],
+                ['key' => 'status', 'label' => 'Status', 'type' => 'badge', 'align' => 'text-center'],
+                ['key' => 'file_surat', 'label' => 'Berkas', 'type' => 'file', 'folder' => 'uploads/tata_usaha/surat_masuk', 'align' => 'text-center'],
+            ],
+            'storeUrl' => url('gtk/tata-usaha/surat-masuk/store'),
+            'updateUrlBase' => url('gtk/tata-usaha/surat-masuk/update'),
+            'deleteUrlBase' => url('gtk/tata-usaha/surat-masuk/delete'),
+            'addLabel' => 'Catat Surat Masuk',
+            'fields' => [
+                ['name' => 'nomor_surat', 'label' => 'Nomor Surat', 'required' => true],
+                ['name' => 'tanggal_surat', 'label' => 'Tanggal Surat', 'type' => 'date', 'default' => date('Y-m-d'), 'required' => true],
+                ['name' => 'tanggal_diterima', 'label' => 'Tanggal Diterima', 'type' => 'date', 'default' => date('Y-m-d'), 'required' => true],
+                ['name' => 'pengirim', 'label' => 'Pengirim / Instansi', 'required' => true],
+                ['name' => 'perihal', 'label' => 'Perihal', 'required' => true],
+                ['name' => 'sifat', 'label' => 'Sifat Surat', 'type' => 'select', 'default' => 'Biasa', 'options' => ['Biasa' => 'Biasa', 'Penting' => 'Penting', 'Segera' => 'Segera', 'Rahasia' => 'Rahasia']],
+                ['name' => 'status', 'label' => 'Status Disposisi', 'type' => 'select', 'default' => 'Baru', 'options' => ['Baru' => 'Baru', 'Didisposisi' => 'Didisposisi', 'Selesai' => 'Selesai']],
+                ['name' => 'disposisi_ke', 'label' => 'Disposisi Kepada'],
+                ['name' => 'catatan_disposisi', 'label' => 'Catatan Disposisi', 'type' => 'textarea'],
+                ['name' => 'file_surat', 'label' => 'Scan Surat (PDF/Gambar)', 'type' => 'file', 'accept' => '.pdf,.jpg,.jpeg,.png'],
+            ],
+        ]);
+    }
+
+    public function storeSuratMasuk(Request $request)
+    {
+        $request->validate(['nomor_surat' => 'required', 'pengirim' => 'required', 'perihal' => 'required']);
+        $filePath = null;
+        if ($request->hasFile('file_surat')) {
+            $dir = public_path('uploads/surat');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $name = time() . '_sm_' . Str::random(6) . '.' . $request->file('file_surat')->getClientOriginalExtension();
+            $request->file('file_surat')->move($dir, $name);
+            $filePath = 'uploads/surat/' . $name;
+        }
+        $status = in_array($request->status, ['Baru', 'Didisposisi', 'Selesai'], true) ? $request->status : 'Baru';
+
+        DB::table('surat_masuk')->insert([
+            'nomor_surat' => $request->nomor_surat,
+            'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
+            'tanggal_diterima' => $request->tanggal_diterima ?? now()->toDateString(),
+            'pengirim' => $request->pengirim,
+            'perihal' => $request->perihal,
+            'sifat' => in_array($request->sifat, ['Biasa', 'Penting', 'Segera', 'Rahasia'], true) ? $request->sifat : 'Biasa',
+            'disposisi_ke' => $request->disposisi_ke,
+            'catatan_disposisi' => $request->catatan_disposisi,
+            'file_surat' => $filePath,
+            'status' => $status,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        return redirect()->back()->with('success', 'Surat masuk berhasil dicatat.');
+    }
+
+    public function updateSuratMasuk(Request $request, $id)
+    {
+        $request->validate(['nomor_surat' => 'required', 'pengirim' => 'required', 'perihal' => 'required']);
+        $status = in_array($request->status, ['Baru', 'Didisposisi', 'Selesai'], true) ? $request->status : 'Baru';
+        $data = [
+            'nomor_surat' => $request->nomor_surat,
+            'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
+            'tanggal_diterima' => $request->tanggal_diterima ?? now()->toDateString(),
+            'pengirim' => $request->pengirim,
+            'perihal' => $request->perihal,
+            'sifat' => in_array($request->sifat, ['Biasa', 'Penting', 'Segera', 'Rahasia'], true) ? $request->sifat : 'Biasa',
+            'status' => $status,
+            'disposisi_ke' => $request->disposisi_ke,
+            'catatan_disposisi' => $request->catatan_disposisi,
+            'updated_at' => now(),
+        ];
+        if ($request->hasFile('file_surat')) {
+            $dir = public_path('uploads/surat');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $name = time() . '_sm_' . Str::random(6) . '.' . $request->file('file_surat')->getClientOriginalExtension();
+            $request->file('file_surat')->move($dir, $name);
+            $data['file_surat'] = 'uploads/surat/' . $name;
+        }
+        DB::table('surat_masuk')->where('id', $id)->update($data);
+        return redirect()->back()->with('success', 'Surat masuk berhasil diperbarui.');
+    }
+
+    public function deleteSuratMasuk($id)
+    {
+        DB::table('surat_masuk')->where('id', $id)->delete();
+        return redirect()->back()->with('success', 'Surat masuk dihapus.');
+    }
+
+    public function printSuratMasuk(Request $request)
+    {
+        return view('pages.shared.print_report', [
+            'title' => 'Buku Agenda Surat Masuk',
+            'subtitle' => 'Rekapitulasi Surat Masuk & Disposisi',
+            'rows' => $this->suratMasukQuery($request)->orderBy('tanggal_diterima', 'desc')->get(),
+            'columns' => [
+                ['key' => 'nomor_surat', 'label' => 'Nomor Surat'],
+                ['key' => 'tanggal_surat', 'label' => 'Tanggal Surat', 'type' => 'date'],
+                ['key' => 'tanggal_diterima', 'label' => 'Tanggal Diterima', 'type' => 'date'],
+                ['key' => 'pengirim', 'label' => 'Pengirim'],
+                ['key' => 'perihal', 'label' => 'Perihal'],
+                ['key' => 'sifat', 'label' => 'Sifat', 'align' => 'text-center'],
+                ['key' => 'disposisi_ke', 'label' => 'Disposisi Ke'],
+                ['key' => 'status', 'label' => 'Status', 'align' => 'text-center'],
+            ],
+        ]);
+    }
+
+    private function suratKeluarQuery(Request $request)
+    {
+        $query = DB::table('surat_keluar');
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+        if ($request->filled('keyword')) {
+            $kw = trim((string) $request->keyword);
+            $query->where(fn ($q) => $q->where('nomor_surat', 'like', "%{$kw}%")->orWhere('tujuan', 'like', "%{$kw}%")->orWhere('perihal', 'like', "%{$kw}%"));
+        }
+        if ($request->filled('tgl_awal')) {
+            $query->whereDate('tanggal_surat', '>=', $request->tgl_awal);
+        }
+        if ($request->filled('tgl_akhir')) {
+            $query->whereDate('tanggal_surat', '<=', $request->tgl_akhir);
+        }
+
+        return $query;
+    }
+
+    public function suratKeluar(Request $request)
+    {
+        $query = $this->suratKeluarQuery($request);
+        $qs = http_build_query(array_filter($request->only(['status', 'keyword', 'tgl_awal', 'tgl_akhir']), fn ($v) => $v !== null && $v !== ''));
+        $suffix = $qs ? '?' . $qs : '';
+
+        $nextNo = str_pad((string) (DB::table('surat_keluar')->count() + 1), 3, '0', STR_PAD_LEFT) . '/SMANBEN/OUT/' . date('Y');
+
+        return view('pages.gtk.shared.crud_table', [
+            'title' => 'Agenda Surat Keluar',
+            'subtitle' => 'Penomoran otomatis dan pengarsipan surat keluar resmi sekolah.',
+            'searchable' => true,
+            'dateRangeFilter' => true,
+            'filters' => [
+                ['name' => 'status', 'placeholder' => 'Semua Status', 'options' => ['Draft' => 'Draft', 'Disetujui' => 'Disetujui', 'Dikirim' => 'Dikirim']],
+            ],
+            'headerActions' => [
+                ['label' => 'Export Excel', 'url' => url('gtk/tata-usaha/surat-keluar/excel') . $suffix],
+                ['label' => 'Cetak PDF', 'url' => url('gtk/tata-usaha/surat-keluar/print') . $suffix, 'target' => '_blank'],
+            ],
+            'rows' => $query->orderBy('tanggal_surat', 'desc')->orderBy('id', 'desc')->paginate(10)->withQueryString(),
+            'columns' => [
+                ['key' => 'nomor_surat', 'label' => 'Nomor Surat', 'class' => 'font-mono text-xs font-semibold'],
+                ['key' => 'tanggal_surat', 'label' => 'Tgl Surat', 'type' => 'date'],
+                ['key' => 'tujuan', 'label' => 'Tujuan', 'class' => 'font-semibold text-gray-800 dark:text-white'],
+                ['key' => 'perihal', 'label' => 'Perihal'],
+                ['key' => 'penandatangan', 'label' => 'Penandatangan'],
+                ['key' => 'status', 'label' => 'Status', 'type' => 'badge', 'align' => 'text-center'],
+                ['key' => 'catatan', 'label' => 'Catatan'],
+                ['key' => 'file_surat', 'label' => 'Berkas', 'type' => 'file', 'folder' => 'uploads/tata_usaha/surat_keluar', 'align' => 'text-center'],
+            ],
+            'storeUrl' => url('gtk/tata-usaha/surat-keluar/store'),
+            'updateUrlBase' => url('gtk/tata-usaha/surat-keluar/update'),
+            'deleteUrlBase' => url('gtk/tata-usaha/surat-keluar/delete'),
+            'addLabel' => 'Catat Surat Keluar',
+            'fields' => [
+                ['name' => 'nomor_surat', 'label' => 'Nomor Surat (Otomatis)', 'default' => $nextNo, 'required' => true],
+                ['name' => 'tanggal_surat', 'label' => 'Tanggal Surat', 'type' => 'date', 'default' => date('Y-m-d'), 'required' => true],
+                ['name' => 'tujuan', 'label' => 'Tujuan Surat', 'required' => true],
+                ['name' => 'perihal', 'label' => 'Perihal', 'required' => true],
+                ['name' => 'penandatangan', 'label' => 'Penandatangan', 'default' => 'Kepala Sekolah', 'required' => true],
+                ['name' => 'status', 'label' => 'Status Surat', 'type' => 'select', 'default' => 'Draft', 'options' => ['Draft' => 'Draft', 'Disetujui' => 'Disetujui', 'Dikirim' => 'Dikirim']],
+                ['name' => 'catatan', 'label' => 'Catatan Tambahan', 'type' => 'textarea'],
+                ['name' => 'file_surat', 'label' => 'Arsip Surat (PDF/Gambar)', 'type' => 'file', 'accept' => '.pdf,.jpg,.jpeg,.png'],
+            ],
+        ]);
+    }
+
+    public function storeSuratKeluar(Request $request)
+    {
+        $request->validate(['nomor_surat' => 'required', 'tujuan' => 'required', 'perihal' => 'required']);
+        $filePath = null;
+        if ($request->hasFile('file_surat')) {
+            $dir = public_path('uploads/surat');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $name = time() . '_sk_' . Str::random(6) . '.' . $request->file('file_surat')->getClientOriginalExtension();
+            $request->file('file_surat')->move($dir, $name);
+            $filePath = 'uploads/surat/' . $name;
+        }
+        $status = in_array($request->status, ['Draft', 'Disetujui', 'Dikirim'], true) ? $request->status : 'Draft';
+
+        DB::table('surat_keluar')->insert([
+            'nomor_surat' => $request->nomor_surat,
+            'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
+            'tujuan' => $request->tujuan,
+            'perihal' => $request->perihal,
+            'penandatangan' => $request->penandatangan ?? 'Kepala Sekolah',
+            'file_surat' => $filePath,
+            'status' => $status,
+            'catatan' => $request->catatan,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        return redirect()->back()->with('success', 'Surat keluar berhasil dicatat.');
+    }
+
+    public function updateSuratKeluar(Request $request, $id)
+    {
+        $request->validate(['nomor_surat' => 'required', 'tujuan' => 'required', 'perihal' => 'required']);
+        $status = in_array($request->status, ['Draft', 'Disetujui', 'Dikirim'], true) ? $request->status : 'Draft';
+        $data = [
+            'nomor_surat' => $request->nomor_surat,
+            'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
+            'tujuan' => $request->tujuan,
+            'perihal' => $request->perihal,
+            'penandatangan' => $request->penandatangan ?? 'Kepala Sekolah',
+            'status' => $status,
+            'catatan' => $request->catatan,
+            'updated_at' => now(),
+        ];
+        if ($request->hasFile('file_surat')) {
+            $dir = public_path('uploads/surat');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $name = time() . '_sk_' . Str::random(6) . '.' . $request->file('file_surat')->getClientOriginalExtension();
+            $request->file('file_surat')->move($dir, $name);
+            $data['file_surat'] = 'uploads/surat/' . $name;
+        }
+        DB::table('surat_keluar')->where('id', $id)->update($data);
+        return redirect()->back()->with('success', 'Surat keluar berhasil diperbarui.');
+    }
+
+    public function deleteSuratKeluar($id)
+    {
+        DB::table('surat_keluar')->where('id', $id)->delete();
+        return redirect()->back()->with('success', 'Surat keluar dihapus.');
+    }
+
+    public function printSuratKeluar(Request $request)
+    {
+        return view('pages.shared.print_report', [
+            'title' => 'Buku Agenda Surat Keluar',
+            'subtitle' => 'Rekapitulasi Surat Keluar Resmi Sekolah',
+            'rows' => $this->suratKeluarQuery($request)->orderBy('tanggal_surat', 'desc')->get(),
+            'columns' => [
+                ['key' => 'nomor_surat', 'label' => 'Nomor Surat'],
+                ['key' => 'tanggal_surat', 'label' => 'Tanggal Surat', 'type' => 'date'],
+                ['key' => 'tujuan', 'label' => 'Tujuan'],
+                ['key' => 'perihal', 'label' => 'Perihal'],
+                ['key' => 'penandatangan', 'label' => 'Penandatangan'],
+                ['key' => 'status', 'label' => 'Status', 'align' => 'text-center'],
+                ['key' => 'catatan', 'label' => 'Catatan'],
+            ],
+        ]);
+    }
+
+    public function notulenRapat(Request $request)
+    {
+        $query = DB::table('notulen_rapat');
+        if ($request->filled('keyword')) {
+            $kw = trim((string) $request->keyword);
+            $query->where(fn ($q) => $q->where('judul', 'like', "%{$kw}%")->orWhere('tempat', 'like', "%{$kw}%")->orWhere('pimpinan_rapat', 'like', "%{$kw}%"));
+        }
+        if ($request->filled('tgl_awal')) {
+            $query->whereDate('tanggal', '>=', $request->tgl_awal);
+        }
+        if ($request->filled('tgl_akhir')) {
+            $query->whereDate('tanggal', '<=', $request->tgl_akhir);
+        }
+
+        $gtkNames = DB::table('gtk')->orderBy('nama')->pluck('nama', 'nama')->toArray();
+
+        return view('pages.gtk.shared.crud_table', [
+            'title' => 'Notulen & Daftar Hadir Rapat Sekolah',
+            'subtitle' => 'Dokumentasi risalah rapat dinas, waktu pelaksanaan, daftar peserta hadir, dan rencana tindak lanjut.',
+            'searchable' => true,
+            'dateRangeFilter' => true,
+            'headerActions' => [
+                ['label' => 'Export Excel', 'url' => url('gtk/tata-usaha/notulen-rapat/excel')],
+            ],
+            'rows' => $query->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->paginate(10)->withQueryString(),
+            'columns' => [
+                ['key' => 'tanggal', 'label' => 'Tanggal', 'type' => 'date'],
+                ['key' => 'waktu_mulai', 'label' => 'Mulai'],
+                ['key' => 'judul', 'label' => 'Judul Rapat', 'class' => 'font-semibold text-gray-800 dark:text-white'],
+                ['key' => 'tempat', 'label' => 'Tempat'],
+                ['key' => 'pimpinan_rapat', 'label' => 'Pimpinan'],
+                ['key' => 'notulis', 'label' => 'Notulis'],
+                ['key' => 'dokumentasi', 'label' => 'Foto', 'type' => 'file', 'folder' => 'uploads/tata_usaha/notulen', 'align' => 'text-center'],
+            ],
+            'storeUrl' => url('gtk/tata-usaha/notulen-rapat/store'),
+            'updateUrlBase' => url('gtk/tata-usaha/notulen-rapat/update'),
+            'deleteUrlBase' => url('gtk/tata-usaha/notulen-rapat/delete'),
+            'rowActions' => [
+                ['label' => 'Cetak Notulen', 'urlBase' => url('gtk/tata-usaha/notulen-rapat/print'), 'target' => '_blank'],
+                ['label' => 'Daftar Hadir', 'urlBase' => url('gtk/tata-usaha/notulen-rapat/print-absensi'), 'target' => '_blank', 'class' => 'bg-success-50 text-success-700 hover:bg-success-100 dark:bg-success-500/15 dark:text-success-400'],
+            ],
+            'addLabel' => 'Tambah Notulen',
+            'fields' => [
+                ['name' => 'judul', 'label' => 'Judul / Acara Rapat', 'required' => true],
+                ['name' => 'tanggal', 'label' => 'Tanggal Rapat', 'type' => 'date', 'default' => date('Y-m-d'), 'required' => true],
+                ['name' => 'waktu_mulai', 'label' => 'Waktu Mulai', 'type' => 'time', 'default' => '08:00'],
+                ['name' => 'waktu_selesai', 'label' => 'Waktu Selesai', 'type' => 'time', 'default' => '11:00'],
+                ['name' => 'tempat', 'label' => 'Tempat Rapat', 'default' => 'Ruang Guru'],
+                ['name' => 'pimpinan_rapat', 'label' => 'Pimpinan Rapat', 'type' => 'datalist', 'options' => $gtkNames],
+                ['name' => 'notulis', 'label' => 'Notulis Rapat', 'type' => 'datalist', 'options' => $gtkNames],
+                ['name' => 'peserta_hadir', 'label' => 'Daftar Peserta Hadir (Pisahkan dengan koma)', 'type' => 'textarea', 'placeholder' => 'Contoh: Drs. Yohanes, Maria S.Pd, ...'],
+                ['name' => 'agenda', 'label' => 'Agenda Rapat', 'type' => 'textarea'],
+                ['name' => 'isi_rapat', 'label' => 'Hasil Pembahasan / Keputusan Rapat', 'type' => 'textarea', 'required' => true],
+                ['name' => 'tindak_lanjut', 'label' => 'Rencana Tindak Lanjut', 'type' => 'textarea'],
+                ['name' => 'dokumentasi', 'label' => 'Foto Dokumentasi Rapat', 'type' => 'file', 'accept' => 'image/*'],
+            ],
+        ]);
+    }
+
+    public function storeNotulen(Request $request)
+    {
+        $request->validate(['judul' => 'required', 'tanggal' => 'required|date']);
+        $docPath = null;
+        if ($request->hasFile('dokumentasi')) {
+            $dir = public_path('uploads/tata_usaha/notulen');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $name = time() . '_notulen_' . Str::random(6) . '.' . $request->file('dokumentasi')->getClientOriginalExtension();
+            $request->file('dokumentasi')->move($dir, $name);
+            $docPath = 'uploads/tata_usaha/notulen/' . $name;
+        }
+        $peserta = $request->peserta_hadir;
+        if (is_array($peserta)) {
+            $peserta = implode(', ', $peserta);
+        }
+
+        DB::table('notulen_rapat')->insert([
+            'judul' => $request->judul,
+            'tanggal' => $request->tanggal,
+            'waktu_mulai' => $request->waktu_mulai ?: '08:00',
+            'waktu_selesai' => $request->waktu_selesai ?: '11:00',
+            'tempat' => $request->tempat ?: 'Ruang Guru',
+            'pimpinan_rapat' => $request->pimpinan_rapat,
+            'notulis' => $request->notulis,
+            'peserta_hadir' => $peserta,
+            'agenda' => $request->agenda,
+            'isi_rapat' => $request->isi_rapat,
+            'tindak_lanjut' => $request->tindak_lanjut,
+            'dokumentasi' => $docPath,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        return redirect()->back()->with('success', 'Notulen rapat berhasil disimpan.');
+    }
+
+    public function updateNotulen(Request $request, $id)
+    {
+        $request->validate(['judul' => 'required', 'tanggal' => 'required|date']);
+        $peserta = $request->peserta_hadir;
+        if (is_array($peserta)) {
+            $peserta = implode(', ', $peserta);
+        }
+        $data = [
+            'judul' => $request->judul,
+            'tanggal' => $request->tanggal,
+            'waktu_mulai' => $request->waktu_mulai,
+            'waktu_selesai' => $request->waktu_selesai,
+            'tempat' => $request->tempat,
+            'pimpinan_rapat' => $request->pimpinan_rapat,
+            'notulis' => $request->notulis,
+            'peserta_hadir' => $peserta,
+            'agenda' => $request->agenda,
+            'isi_rapat' => $request->isi_rapat,
+            'tindak_lanjut' => $request->tindak_lanjut,
+            'updated_at' => now(),
+        ];
+        if ($request->hasFile('dokumentasi')) {
+            $dir = public_path('uploads/tata_usaha/notulen');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $name = time() . '_notulen_' . Str::random(6) . '.' . $request->file('dokumentasi')->getClientOriginalExtension();
+            $request->file('dokumentasi')->move($dir, $name);
+            $data['dokumentasi'] = 'uploads/tata_usaha/notulen/' . $name;
+        }
+        DB::table('notulen_rapat')->where('id', $id)->update($data);
+        return redirect()->back()->with('success', 'Notulen rapat berhasil diperbarui.');
+    }
+
+    public function deleteNotulen($id)
+    {
+        DB::table('notulen_rapat')->where('id', $id)->delete();
+        return redirect()->back()->with('success', 'Notulen rapat dihapus.');
+    }
+
+    public function exportNotulenExcel()
+    {
+        $rows = DB::table('notulen_rapat')->orderBy('tanggal', 'desc')->get();
+        $data = $rows->map(function ($n) {
+            $peserta = array_filter(array_map('trim', explode(',', (string) ($n->peserta_hadir ?? ''))));
+            return [
+                format_tanggal_indo($n->tanggal),
+                ($n->waktu_mulai ? substr($n->waktu_mulai, 0, 5) : '-') . ' - ' . ($n->waktu_selesai ? substr($n->waktu_selesai, 0, 5) : '-'),
+                $n->judul,
+                $n->tempat ?: '-',
+                $n->pimpinan_rapat ?: '-',
+                count($peserta) . ' Orang',
+                $n->notulis ?: '-',
+            ];
+        })->all();
+
+        return \App\Support\ExcelHelper::download(
+            'data_notulen_rapat_' . date('Ymd') . '.xlsx',
+            ['Tanggal', 'Waktu', 'Judul Rapat', 'Tempat', 'Pimpinan Rapat', 'Jumlah Peserta', 'Notulis'],
+            $data,
+            'Notulen Rapat',
+            'Data Notulen Rapat Sekolah'
+        );
+    }
+
+    public function printNotulen($id)
+    {
+        $item = DB::table('notulen_rapat')->where('id', $id)->first();
+        if (!$item) abort(404);
+        return view('pages.gtk.tata_usaha.notulen_print', [
+            'item' => $item,
+            'school' => DB::table('school_identity')->first(),
+        ]);
+    }
+
+    public function printNotulenAbsensi($id)
+    {
+        $item = DB::table('notulen_rapat')->where('id', $id)->first();
+        if (!$item) abort(404);
+        return view('pages.gtk.tata_usaha.notulen_absensi_print', [
+            'item' => $item,
+            'school' => DB::table('school_identity')->first(),
+            'gtks' => DB::table('gtk')->orderBy('nama')->get(['id', 'nama', 'nip', 'jenis_ptk']),
+        ]);
+    }
+
+    private function computeGtkTenure(object $row): object
+    {
+        $rawTmt = !empty($row->tmt_pengangkatan) ? trim((string) $row->tmt_pengangkatan) : (!empty($row->tanggal_cpns) ? trim((string) $row->tanggal_cpns) : null);
+        $normalized = null;
+
+        if ($rawTmt && $rawTmt !== '0000-00-00') {
+            if (preg_match('/^(\d{8})$/', $rawTmt)) {
+                if (preg_match('/^(19|20)\d{2}/', $rawTmt)) {
+                    $normalized = substr($rawTmt, 0, 4) . '-' . substr($rawTmt, 4, 2) . '-' . substr($rawTmt, 6, 2);
+                } else {
+                    $normalized = substr($rawTmt, 4, 4) . '-' . substr($rawTmt, 2, 2) . '-' . substr($rawTmt, 0, 2);
+                }
+            } else {
+                $normalized = $rawTmt;
+            }
+        }
+
+        $row->tmt_awal = $normalized;
+        $row->tanggal_akhir = now()->toDateString();
+        $row->masa_kerja = '-';
+
+        if ($normalized) {
+            try {
+                $start = Carbon::parse($normalized);
+                $end = Carbon::now();
+                $diff = $start->diff($end);
+                $row->tmt_awal = $start->toDateString();
+                $row->masa_kerja = "{$diff->y} Tahun, {$diff->m} Bulan, {$diff->d} Hari";
+            } catch (\Throwable $e) {
+                $row->tmt_awal = null;
+                $row->masa_kerja = 'Format TMT Salah';
+            }
+        }
+
+        $row->nip_nuptk = $row->nip ?: ($row->nuptk ?: '-');
+        return $row;
+    }
+
+    public function masaKerja(Request $request)
+    {
+        $query = DB::table('gtk');
+        if ($request->filled('keyword')) {
+            $kw = $request->keyword;
+            $query->where(fn ($q) => $q->where('nama', 'like', "%{$kw}%")->orWhere('nip', 'like', "%{$kw}%")->orWhere('nuptk', 'like', "%{$kw}%"));
+        }
+
+        $paginator = $query->orderBy('nama')->paginate(10)->withQueryString();
+        $paginator->getCollection()->transform(fn ($r) => $this->computeGtkTenure($r));
+
+        return view('pages.gtk.shared.crud_table', [
+            'title' => 'Rekap Masa Kerja GTK',
+            'subtitle' => 'Perhitungan otomatis masa kerja kepegawaian dari TMT Pengangkatan / CPNS hingga hari ini.',
+            'searchable' => true,
+            'headerActions' => [
+                ['label' => 'Export Excel', 'url' => url('gtk/tata-usaha/masa-kerja/excel')],
+                ['label' => 'Cetak PDF', 'url' => url('gtk/tata-usaha/masa-kerja/print'), 'target' => '_blank'],
+            ],
+            'rows' => $paginator,
+            'columns' => [
+                ['key' => 'nama', 'label' => 'Nama Lengkap', 'class' => 'font-semibold text-gray-800 dark:text-white'],
+                ['key' => 'nip_nuptk', 'label' => 'NIP / NUPTK', 'class' => 'font-mono text-xs'],
+                ['key' => 'status_kepegawaian', 'label' => 'Status', 'type' => 'badge'],
+                ['key' => 'tmt_awal', 'label' => 'TMT Tugas', 'type' => 'date'],
+                ['key' => 'tanggal_akhir', 'label' => 'Tanggal Akhir', 'type' => 'date'],
+                ['key' => 'masa_kerja', 'label' => 'Masa Kerja', 'type' => 'badge'],
+            ],
+        ]);
+    }
+
+    public function printMasaKerja()
+    {
+        $rows = DB::table('gtk')->orderBy('nama')->get()->map(fn ($r) => $this->computeGtkTenure($r));
+
+        return view('pages.shared.print_report', [
+            'title' => 'Laporan Masa Kerja GTK',
+            'subtitle' => 'Per Tanggal: ' . format_tanggal_indo(now()),
+            'rows' => $rows,
+            'columns' => [
+                ['key' => 'nama', 'label' => 'Nama Lengkap'],
+                ['key' => 'nip_nuptk', 'label' => 'NIP / NUPTK'],
+                ['key' => 'status_kepegawaian', 'label' => 'Status Kepegawaian'],
+                ['key' => 'tmt_awal', 'label' => 'TMT Tugas', 'type' => 'date'],
+                ['key' => 'tanggal_akhir', 'label' => 'Tanggal Akhir', 'type' => 'date'],
+                ['key' => 'masa_kerja', 'label' => 'Masa Kerja'],
+            ],
+        ]);
+    }
+
+    public function exportMasaKerjaExcel()
+    {
+        $rows = DB::table('gtk')->orderBy('nama')->get()->map(fn ($r) => $this->computeGtkTenure($r));
+        $data = $rows->map(fn ($r) => [
+            $r->nama,
+            (string) $r->nip_nuptk,
+            $r->status_kepegawaian ?: '-',
+            $r->tmt_awal ? format_tanggal_indo($r->tmt_awal) : '-',
+            format_tanggal_indo($r->tanggal_akhir),
+            $r->masa_kerja,
+        ])->all();
+
+        return \App\Support\ExcelHelper::download(
+            'Laporan_Masa_Kerja_GTK_' . date('Ymd_Hi') . '.xlsx',
+            ['Nama Lengkap', 'NIP / NUPTK', 'Status Kepegawaian', 'TMT Tugas', 'Tanggal Akhir', 'Masa Kerja'],
+            $data,
+            'Masa Kerja GTK',
+            'Laporan Masa Kerja GTK Per Tanggal ' . format_tanggal_indo(now())
+        );
+    }
+
+    public function kartuPelajar(Request $request)
+    {
+        $query = DB::table('siswa')
+            ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+            ->where('siswa.status', 'Aktif')
+            ->select('siswa.*', 'kelas.nama as nama_kelas');
+
+        if ($request->filled('kelas_id')) {
+            $query->where('siswa.id_kelas', $request->kelas_id);
+        }
+        if ($request->filled('keyword')) {
+            $kw = $request->keyword;
+            $query->where(fn ($q) => $q->where('siswa.nama', 'like', "%{$kw}%")->orWhere('siswa.nisn', 'like', "%{$kw}%")->orWhere('siswa.nipd', 'like', "%{$kw}%"));
+        }
+
+        $kelasOpts = DB::table('kelas')->orderBy('nama')->pluck('nama', 'id')->toArray();
+        $school = DB::table('school_identity')->first();
+        $bgDepan = file_exists(public_path('uploads/kartu/kartu_pelajar_depan.png')) ? 'uploads/kartu/kartu_pelajar_depan.png' : null;
+        $bgBelakang = file_exists(public_path('uploads/kartu/kartu_pelajar_belakang.png')) ? 'uploads/kartu/kartu_pelajar_belakang.png' : null;
+
+        $extraCardHtml = view('components.main.tu.kartu-template-card', [
+            'school' => $school,
+            'bgDepan' => $bgDepan,
+            'bgBelakang' => $bgBelakang,
+        ])->render();
+
+        $printAllUrl = url('gtk/tata-usaha/kartu-pelajar/print') . ($request->filled('kelas_id') ? '?kelas_id=' . urlencode($request->kelas_id) : '');
+
+        return view('pages.gtk.shared.crud_table', [
+            'title' => 'Data & Cetak Kartu Pelajar Siswa (CR80 2 Sisi)',
+            'subtitle' => 'Pilih kelas atau centang siswa tertentu untuk mencetak Kartu Pelajar CR80 (85.6mm Ã— 53.98mm) 2 sisi.',
+            'searchable' => true,
+            'selectable' => true,
+            'bulkActionUrl' => url('gtk/tata-usaha/kartu-pelajar/print'),
+            'bulkActionLabel' => 'Cetak Siswa Terpilih',
+            'bulkInputName' => 'siswa_ids[]',
+            'extraCardHtml' => $extraCardHtml,
+            'filters' => [
+                ['name' => 'kelas_id', 'placeholder' => '-- Semua Kelas --', 'options' => $kelasOpts],
+            ],
+            'headerActions' => [
+                ['label' => 'Cetak Semua / Kelas Ini', 'url' => $printAllUrl, 'target' => '_blank'],
+            ],
+            'rows' => $query->orderBy('kelas.nama')->orderBy('siswa.nama')->paginate(10)->withQueryString(),
+            'columns' => [
+                ['key' => 'foto', 'label' => 'Foto', 'type' => 'image', 'folder' => 'uploads/siswa', 'align' => 'text-center'],
+                ['key' => 'nama', 'label' => 'Nama Siswa', 'class' => 'font-semibold text-gray-800 dark:text-white'],
+                ['key' => 'nisn', 'label' => 'NISN', 'class' => 'font-mono text-xs'],
+                ['key' => 'nipd', 'label' => 'NIPD', 'class' => 'font-mono text-xs'],
+                ['key' => 'nama_kelas', 'label' => 'Kelas', 'type' => 'badge'],
+                ['key' => 'jk', 'label' => 'JK', 'align' => 'text-center'],
+            ],
+            'rowActions' => [
+                ['label' => 'Cetak Kartu', 'urlBase' => url('gtk/tata-usaha/kartu-pelajar/print?siswa_id='), 'target' => '_blank'],
+            ],
+        ]);
+    }
+
+    public function updateTemplateKartuPelajar(Request $request)
+    {
+        $dir = public_path('uploads/kartu');
+        if (!is_dir($dir)) mkdir($dir, 0755, true);
+
+        if ($request->hasFile('bg_depan')) {
+            $request->file('bg_depan')->move($dir, 'kartu_pelajar_depan.png');
+        }
+        if ($request->hasFile('bg_belakang')) {
+            $request->file('bg_belakang')->move($dir, 'kartu_pelajar_belakang.png');
+        }
+
+        return redirect()->back()->with('success', 'Desain background Kartu Pelajar berhasil diperbarui.');
+    }
+
+    public function printKartuPelajar(Request $request)
+    {
+        $query = DB::table('siswa')
+            ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+            ->where('siswa.status', 'Aktif')
+            ->select('siswa.*', 'kelas.nama as nama_kelas');
+
+        $ids = $request->input('siswa_ids', []);
+        if ($request->filled('siswa_id')) {
+            $ids = array_merge((array) $ids, [(int) $request->input('siswa_id')]);
+        }
+        if (!empty($ids)) {
+            $query->whereIn('siswa.id', array_map('intval', (array) $ids));
+        } elseif ($request->filled('kelas_id')) {
+            $query->where('siswa.id_kelas', $request->kelas_id);
+        } else {
+            $query->limit(60);
+        }
+
+        $students = $query->orderBy('kelas.nama')->orderBy('siswa.nama')->get();
+        $kepsek = DB::table('gtk')
+            ->where('jenis_ptk', 'like', '%Kepala Sekolah%')
+            ->first();
+
+        return view('pages.gtk.tata_usaha.kartu_pelajar_print', [
+            'students' => $students,
+            'school' => DB::table('school_identity')->first(),
+            'kepsek' => $kepsek,
+            'bgDepan' => file_exists(public_path('uploads/kartu/kartu_pelajar_depan.png')) ? 'uploads/kartu/kartu_pelajar_depan.png' : null,
+            'bgBelakang' => file_exists(public_path('uploads/kartu/kartu_pelajar_belakang.png')) ? 'uploads/kartu/kartu_pelajar_belakang.png' : null,
+        ]);
+    }
+
+    private function buildAttendanceQuery(Request $request, string $target)
+    {
+        $bulan = (int) ($request->input('bulan', $request->input('month', date('n'))));
+        $tahun = (int) ($request->input('tahun', $request->input('year', date('Y'))));
+        $startDate = sprintf('%04d-%02d-01', $tahun, $bulan);
+        $endDate = date('Y-m-t', strtotime($startDate));
+
+        $query = DB::table('absensi')
+            ->whereBetween('absensi.tanggal', [$startDate, $endDate]);
+
+        if ($target === 'gtk') {
+            $query->join('gtk', 'gtk.id', '=', 'absensi.id_gtk')
+                ->select('absensi.*', 'gtk.nama as nama_orang', 'gtk.nip as nomor_induk');
+            if ($request->filled('keyword')) {
+                $kw = $request->keyword;
+                $query->where(fn ($q) => $q->where('gtk.nama', 'like', "%{$kw}%")->orWhere('gtk.nip', 'like', "%{$kw}%"));
+            }
+        } else {
+            $query->join('siswa', 'siswa.id', '=', 'absensi.id_siswa')
+                ->select('absensi.*', 'siswa.nama as nama_orang', 'siswa.nisn as nomor_induk');
+            if ($request->filled('keyword')) {
+                $kw = $request->keyword;
+                $query->where(fn ($q) => $q->where('siswa.nama', 'like', "%{$kw}%")->orWhere('siswa.nisn', 'like', "%{$kw}%"));
+            }
+        }
+
+        return [$query, $bulan, $tahun];
+    }
+
+    private function attachWorkDuration($rows, string $target)
+    {
+        $pairs = [];
+        foreach ($rows as $r) {
+            $personId = $target === 'gtk' ? ($r->id_gtk ?? 0) : ($r->id_siswa ?? 0);
+            $k = $r->tanggal . '_' . $personId;
+            if (!isset($pairs[$k])) {
+                $pairs[$k] = ['masuk' => null, 'pulang' => null];
+            }
+            if ($r->jenis === 'Masuk' && !$pairs[$k]['masuk']) {
+                $pairs[$k]['masuk'] = $r->jam;
+            } elseif (in_array($r->jenis, ['Pulang', 'Keluar'], true)) {
+                $pairs[$k]['pulang'] = $r->jam;
+            }
+        }
+
+        foreach ($rows as $r) {
+            $personId = $target === 'gtk' ? ($r->id_gtk ?? 0) : ($r->id_siswa ?? 0);
+            $k = $r->tanggal . '_' . $personId;
+            $r->jam_kerja = '-';
+            if (!empty($pairs[$k]['masuk']) && !empty($pairs[$k]['pulang'])) {
+                try {
+                    $m = Carbon::parse($r->tanggal . ' ' . $pairs[$k]['masuk']);
+                    $p = Carbon::parse($r->tanggal . ' ' . $pairs[$k]['pulang']);
+                    if ($p->greaterThan($m)) {
+                        $diff = $m->diff($p);
+                        $r->jam_kerja = $diff->h . ' j ' . $diff->i . ' m';
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+            $r->jarak_formatted = isset($r->jarak) && (float) $r->jarak > 0 ? round((float) $r->jarak, 1) . ' m' : '-';
+            $r->bukti_file = (!empty($r->foto) && $r->foto !== '-') ? $r->foto : (!empty($r->lampiran) ? $r->lampiran : null);
+        }
+
+        return $rows;
+    }
+
+    public function rekapAbsen(Request $request, string $target = 'siswa')
+    {
+        [$query, $bulan, $tahun] = $this->buildAttendanceQuery($request, $target);
+        $paginator = $query->orderBy('absensi.tanggal', 'desc')->orderBy('absensi.jam', 'desc')->paginate(10)->withQueryString();
+        $this->attachWorkDuration($paginator->getCollection(), $target);
+
+        $bulanOpts = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        $tahunOpts = [];
+        for ($y = (int) date('Y'); $y >= (int) date('Y') - 4; $y--) {
+            $tahunOpts[$y] = (string) $y;
+        }
+
+        $qs = http_build_query(['bulan' => $bulan, 'tahun' => $tahun]);
+
+        return view('pages.gtk.shared.crud_table', [
+            'title' => $target === 'gtk' ? 'Rekap Absensi & Jam Kerja GTK' : 'Rekap Absensi Siswa',
+            'subtitle' => 'Periode: ' . ($bulanOpts[$bulan] ?? '') . ' ' . $tahun,
+            'searchable' => true,
+            'filters' => [
+                ['name' => 'bulan', 'options' => $bulanOpts, 'value' => $bulan],
+                ['name' => 'tahun', 'options' => $tahunOpts, 'value' => $tahun],
+            ],
+            'headerActions' => [
+                ['label' => 'Export Excel', 'url' => url('gtk/tata-usaha/rekap-absen-' . $target . '/excel') . '?' . $qs],
+                ['label' => 'Cetak PDF', 'url' => url('gtk/tata-usaha/rekap-absen-' . $target . '/print') . '?' . $qs, 'target' => '_blank'],
+            ],
+            'rows' => $paginator,
+            'columns' => [
+                ['key' => 'tanggal', 'label' => 'Tanggal', 'type' => 'date'],
+                ['key' => 'jam', 'label' => 'Jam'],
+                ['key' => 'nama_orang', 'label' => 'Nama', 'class' => 'font-semibold text-gray-800 dark:text-white'],
+                ['key' => 'nomor_induk', 'label' => $target === 'gtk' ? 'NIP' : 'NISN', 'class' => 'font-mono text-xs'],
+                ['key' => 'jenis', 'label' => 'Jenis'],
+                ['key' => 'status', 'label' => 'Status', 'type' => 'badge', 'align' => 'text-center'],
+                ['key' => 'jam_kerja', 'label' => 'Durasi Kerja', 'align' => 'text-center'],
+                ['key' => 'jarak_formatted', 'label' => 'Jarak GPS', 'align' => 'text-center'],
+                ['key' => 'bukti_file', 'label' => 'Foto/Lampiran', 'type' => 'file', 'folder' => 'uploads/absensi', 'align' => 'text-center'],
+            ],
+        ]);
+    }
+
+    public function printRekapAbsen(Request $request, string $target = 'siswa')
+    {
+        [$query, $bulan, $tahun] = $this->buildAttendanceQuery($request, $target);
+        $rows = $this->attachWorkDuration($query->orderBy('absensi.tanggal', 'desc')->orderBy('absensi.jam', 'desc')->get(), $target);
+
+        return view('pages.shared.print_report', [
+            'title' => $target === 'gtk' ? 'Rekapitulasi Absensi GTK' : 'Rekapitulasi Absensi Siswa',
+            'subtitle' => "Periode Bulan {$bulan} Tahun {$tahun}",
+            'rows' => $rows,
+            'columns' => [
+                ['key' => 'tanggal', 'label' => 'Tanggal', 'type' => 'date'],
+                ['key' => 'jam', 'label' => 'Jam'],
+                ['key' => 'nama_orang', 'label' => 'Nama Lengkap'],
+                ['key' => 'nomor_induk', 'label' => $target === 'gtk' ? 'NIP' : 'NISN'],
+                ['key' => 'jenis', 'label' => 'Jenis', 'align' => 'text-center'],
+                ['key' => 'status', 'label' => 'Status', 'align' => 'text-center'],
+                ['key' => 'jam_kerja', 'label' => 'Durasi Kerja', 'align' => 'text-center'],
+                ['key' => 'keterangan', 'label' => 'Keterangan'],
+            ],
+        ]);
+    }
+
+    public function exportRekapAbsenExcel(Request $request, string $target = 'siswa')
+    {
+        [$query, $bulan, $tahun] = $this->buildAttendanceQuery($request, $target);
+        $rows = $this->attachWorkDuration($query->orderBy('absensi.tanggal', 'desc')->orderBy('absensi.jam', 'desc')->get(), $target);
+
+        $data = $rows->map(fn ($r) => [
+            format_tanggal_indo($r->tanggal),
+            $r->jam,
+            $r->nama_orang,
+            (string) ($r->nomor_induk ?: '-'),
+            $r->jenis,
+            $r->status,
+            $r->jam_kerja ?: '-',
+            $r->jarak_formatted ?: '-',
+            $r->keterangan ?: '-',
+        ])->all();
+
+        return \App\Support\ExcelHelper::download(
+            "rekap_absen_{$target}_{$tahun}_{$bulan}.xlsx",
+            ['Tanggal', 'Jam', 'Nama', $target === 'gtk' ? 'NIP' : 'NISN', 'Jenis', 'Status', 'Durasi Kerja', 'Jarak GPS', 'Keterangan'],
+            $data,
+            'Rekap Absen',
+            ($target === 'gtk' ? 'Rekap Absensi GTK' : 'Rekap Absensi Siswa') . " ({$bulan}/{$tahun})"
+        );
+    }
+
+    public function exportSuratMasukExcel(Request $request)
+    {
+        $rows = $this->suratMasukQuery($request)->orderBy('tanggal_diterima', 'desc')->get();
+        $data = $rows->map(fn ($r) => [
+            $r->nomor_surat,
+            format_tanggal_indo($r->tanggal_surat),
+            format_tanggal_indo($r->tanggal_diterima),
+            $r->pengirim,
+            $r->perihal,
+            $r->sifat ?: '-',
+            $r->status ?: 'Baru',
+            $r->disposisi_ke ?: '-',
+            $r->catatan_disposisi ?: '-',
+        ])->all();
+
+        return \App\Support\ExcelHelper::download(
+            'agenda_surat_masuk.xlsx',
+            ['Nomor Surat', 'Tanggal Surat', 'Tanggal Diterima', 'Pengirim', 'Perihal', 'Sifat', 'Status', 'Disposisi Ke', 'Catatan Disposisi'],
+            $data,
+            'Surat Masuk',
+            'Buku Agenda Surat Masuk'
+        );
+    }
+
+    public function exportSuratKeluarExcel(Request $request)
+    {
+        $rows = $this->suratKeluarQuery($request)->orderBy('tanggal_surat', 'desc')->get();
+        $data = $rows->map(fn ($r) => [
+            $r->nomor_surat,
+            format_tanggal_indo($r->tanggal_surat),
+            $r->tujuan,
+            $r->perihal,
+            $r->penandatangan ?: '-',
+            $r->status ?: 'Draft',
+            $r->catatan ?: '-',
+        ])->all();
+
+        return \App\Support\ExcelHelper::download(
+            'agenda_surat_keluar.xlsx',
+            ['Nomor Surat', 'Tanggal Surat', 'Tujuan', 'Perihal', 'Penandatangan', 'Status', 'Catatan'],
+            $data,
+            'Surat Keluar',
+            'Buku Agenda Surat Keluar'
+        );
+    }
+}

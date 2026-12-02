@@ -1,570 +1,181 @@
-# TailAdmin Laravel - Tailwind CSS Free Laravel Dashboard
+# Sistem Informasi Manajemen & Portal Sekolah Terpadu (Laravel 12)
 
-**TailAdmin Laravel** is a modern, production-ready admin dashboard template powered by **Laravel 12**, **Tailwind CSS v4**, **Alpine.js**, and a clean, modular architecture. TailAdmin is one of the most popular Tailwind CSS dashboard now also available for Larvael. It’s designed for building fast, scalable admin panels, CRM dashboards, SaaS backends, and any data-driven application where clarity and performance matter.
-![TailAdmin - Next.js Dashboard Preview](./tailadmin-laravel.png)
-
-
-## Quick Links
-
-* [✨ Get TailAdmin Laravel](https://tailadmin.com/laravel)
-* [📄 Documentation](https://tailadmin.com/docs)
-* [⬇️ Download](https://tailadmin.com/download)
-* [🌐 Live Demo](https://laravel-demo.tailadmin.com)
-
-Here’s a tighter, more search-friendly version that highlights value and avoids fluff while keeping your structure intact.
-
-## ✨ Key Features
-
-* 🚀 **Laravel 12 Core** - Built on the latest Laravel release with improved routing, security, and Blade templating
-* 🎨 **Tailwind CSS v4** - Utility-first styling for rapid, consistent UI development
-* ⚡ **Alpine.js Interactivity** - Lightweight reactivity without a heavy JavaScript framework
-* 📦 **Vite Build System** - Fast dev server, instant HMR, and optimized production builds
-* 📱 **Fully Responsive Layouts** - Smooth, mobile-first design that adapts across all screen sizes
-* 🌙 **Built-in Dark Mode** - Ready-to-use modern dark theme for better usability and aesthetics
-* 📊 **Advanced UI Components** - Charts, data tables, forms, calendars, modals, and reusable blocks for complex dashboards
-* 🎯 **Production-Ready Dashboard UI** - Clean, modern interface crafted for real apps, not placeholder demos
-
-### Other Versions
-
-- [Next.js Version](https://github.com/TailAdmin/free-nextjs-admin-dashboard)
-- [React.js Version](https://github.com/TailAdmin/free-react-tailwind-admin-dashboard)
-- [Vue.js Version](https://github.com/TailAdmin/vue-tailwind-admin-dashboard)
-- [Angular Version](https://github.com/TailAdmin/free-angular-tailwind-dashboard)
-- [Laravel Version](https://github.com/TailAdmin/tailadmin-laravel)
-
-## 📋 Requirements
-To set up TailAdmin Laravel, make sure your environment includes:
-
-* **PHP 8.2+**
-* **Composer** (PHP dependency manager)
-* **Node.js 18+** and **npm** (for compiling frontend assets)
-* **Database** - Works with SQLite (default), MySQL, or PostgreSQL
-
-### Tailwind CSS Laravel Dashboard
-
-TailAdmin delivers a refined Tailwind CSS Laravel Dashboard experience, combining Laravel’s robust backend with Tailwind’s flexible utility classes. The result is a clean, fast, and customizable dashboard that helps developers build modern admin interfaces without the usual front-end complexity. It’s ideal for teams looking for a Tailwind-powered Laravel starter that stays lightweight and easy to scale.
-
-### Laravel Admin Dashboard
-
-If you’re searching for a dependable Laravel Admin Dashboard template that’s easy to set up and ready for production, TailAdmin fits the job. It offers a polished UI, reusable components, optimized performance, and all the essentials needed to launch dashboards, CRM systems, and internal tools quickly. It gives developers a solid foundation, so projects move faster with fewer decisions to worry about.
-
-### Check Your Environment
-
-Verify your installations:
-
-```bash
-php -v
-composer -V
-node -v
-npm -v
-```
-
-## 🐳 Docker & Laravel Sail Setup (Official)
-
-TailAdmin Laravel includes pre-configured, official support for **Docker** powered by **Laravel Sail** (PHP 8.4, MySQL 8.0, Redis, and Mailpit).
-
-### Prerequisites
-Make sure [Docker Desktop](https://www.docker.com/products/docker-desktop/) is installed and running on your machine.
-
-### Quick Start with Docker & Sail
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/TailAdmin/tailadmin-laravel.git
-   cd tailadmin-laravel
-   ```
-
-2. **Configure environment:**
-   ```bash
-   cp .env.example .env
-   ```
-   In your `.env` file, ensure container networking is set:
-   ```env
-   DB_HOST=mysql
-   DB_USERNAME=sail
-   DB_PASSWORD=password
-   REDIS_HOST=redis
-   ```
-
-3. **Install Composer dependencies (if PHP is not installed locally):**
-   ```bash
-   docker run --rm \
-       -u "$(id -u):$(id -g)" \
-       -v "$(pwd):/var/www/html" \
-       -w /var/www/html \
-       laravelsail/php84-composer:latest \
-       composer install --ignore-platform-reqs
-   ```
-   *(Or simply run `composer install` if you have PHP and Composer locally).*
-
-4. **Start Docker containers:**
-   ```bash
-   ./vendor/bin/sail up -d
-   ```
-
-5. **Generate application key & run migrations:**
-   ```bash
-   ./vendor/bin/sail artisan key:generate
-   ./vendor/bin/sail artisan migrate
-   ```
-
-6. **Install frontend dependencies & start Vite dev server:**
-   ```bash
-   ./vendor/bin/sail npm install
-   ./vendor/bin/sail npm run dev
-   ```
-
-7. **Access the application:**
-   - **TailAdmin Dashboard:** [http://localhost](http://localhost) (or [http://localhost:8000](http://localhost:8000) if `APP_PORT=8000`)
-   - **Vite Dev Server:** [http://localhost:5173](http://localhost:5173) (auto-proxied with HMR)
-   - **Mailpit Web UI:** [http://localhost:8025](http://localhost:8025)
-
-### Convenient Sail Shell Alias
-To avoid typing `./vendor/bin/sail` repeatedly, add an alias to your shell profile (`~/.zshrc` or `~/.bashrc`):
-```bash
-alias sail='[ -f sail ] && sh sail || sh vendor/bin/sail'
-```
-Now you can run:
-```bash
-sail up -d
-sail artisan migrate
-sail npm run dev
-sail down
-```
-
-### Container Networking & Vite Architecture
-- **Vite Dev Server (Port 5173)**: Pre-configured in `vite.config.js` with `server.host: "0.0.0.0"` and `server.hmr.host: "localhost"`. This ensures the host browser can access assets directly without `ERR_EMPTY_RESPONSE` connection errors.
-- **Volume File Watcher**: File polling (`usePolling: true`) is enabled in `vite.config.js` to guarantee instant hot reload when editing code on macOS, Windows, or Linux host filesystems.
-- **Container Database Host**: Inside the Docker bridge network, services communicate via container names. Set `DB_HOST=mysql` and `REDIS_HOST=redis` inside Docker.
-- **Tailwind CSS v4**: Seamlessly compiled inside containers via `@tailwindcss/vite` without legacy v3 config conflicts.
+Aplikasi manajemen sekolah modern berbasis **Laravel 12**, **Tailwind CSS v4**, **Alpine.js v3**, **Vite 7**, serta paket **Aplikasi Mobile Native Android (Kotlin)** dan **iOS (SwiftUI)**. Dirancang ringan, modular, aman, dan siap diinstal oleh SMA/SMK/MA/SMP di seluruh Indonesia.
 
 ---
 
-## 🚀 Quick Start Installation (Local / Native)
+## Fitur Utama
 
-### Step 1: Clone the Repository
+### 1. Website Publik Sekolah
+- Beranda interaktif (Slider, Sambutan Kepala Sekolah, Berita/Artikel/Pengumuman, Agenda, Ekstrakurikuler, Fasilitas, Prestasi, Galeri Foto & Video, Direktori GTK/Siswa/Alumni, Polling, Buku Tamu, dan Statistik Pengunjung).
+- **Pusat Unduhan (`/unduhan`)** lengkap dengan ukuran file, tanggal unggah, jumlah unduhan real-time, dan pencarian cepat.
+- **PPDB Online (`/ppdb`)** (pendaftaran, cek status seleksi, cetak bukti, gelombang & kuota).
+- **Halaman Unduh APK Resmi (`/download-apk`)** dengan deteksi versi otomatis.
 
+### 2. Portal Administrator (`/admin`)
+- **Master Data Berbasis Modal:** Mata Pelajaran, Jurusan, Tahun Ajaran, Kelas, Guru Wali, Data GTK, Data Siswa, Alumni, dan Leger Rapor Semester 1–6.
+- **Manajemen Jadwal Pelajaran Cerdas:** Mode Tabel & Grid Mingguan, Auto-Plotting relasi Guru-Mapel-Kelas, Preset Jam Pelajaran, *Live Cek Bentrok* guru/kelas, Salin Jadwal antar Tahun Ajaran, dan Import Excel anti-bentrok.
+- **Sistem Kunci Arsip Tahun Ajaran (*Archive Lock*):** Tahun ajaran non-aktif otomatis terkunci *read-only* agar data historis aman (Admin dapat membuka kunci sementara bila perlu).
+- **Sinkronisasi Dapodik Aman:** Import Excel Dapodik untuk Siswa, GTK, Formulir PTK, dan Alumni dengan **Auto-Arsip Riwayat Pangkat & KGB** (tidak menimpa riwayat karier lama).
+- **Absensi GPS + Pengenalan Wajah (*Face Recognition*):** Validasi radius koordinat sekolah, uji kehidupan (*liveness*), izin luar lokasi, Dinas Luar, dan **Scheduler Pengingat WA Fonnte** otomatis (jadwal mengajar & GTK/Siswa belum absen).
+- **Manajemen Aplikasi Mobile (APK):** Unggah rilis `.apk` baru langsung dari menu *Utility & Settings → Aplikasi Mobile (APK)* dengan sistem **Auto-Update** otomatis ke seluruh HP GTK & Siswa.
+
+### 3. Portal GTK & 11 Tugas Tambahan (`/gtk`)
+- **Guru / GTK:** Absensi GPS + Wajah, Daftar Wajah Mandiri (1× daftar lalu terkunci), Rekap Absensi, Jadwal Mengajar, Jurnal Mengajar KBM (dengan pemilih jam 24 jam digital+analog), Asesmen & Nilai, Remedial & Pengayaan, Materi LMS, Perangkat Ajar, dan Guru Wali (modal catatan + mini editor).
+- **Multi-Peran Tugas Tambahan:** Kepala Sekolah, Wali Kelas, Kurikulum, Perpustakaan (Scan Barcode + Kartu Anggota + Sirkulasi + Stock Opname), Tata Usaha (Surat Masuk/Keluar, Notulen Rapat, Kartu Pelajar CR80, Masa Kerja, Kelulusan), Sarpras, Bimbingan Konseling (BK), Humas, Kesiswaan, dan Bendahara BOS.
+
+### 4. Portal Siswa (`/siswa`)
+- Absensi GPS & Pengenalan Wajah, Jadwal Pelajaran, Mata Pelajaran, Materi LMS, Informasi Wali Kelas, Cek Kelulusan, SKL, e-Ijazah, dan Profil Siswa.
+
+### 5. Aplikasi Mobile Native Android (`mobile-android/`) & iOS (`mobile-ios/`)
+- Antarmuka mobile khusus (`/app`) dengan 4 tab utama (**Beranda**, **Informasi**, **Pesan**, **Profil**) dan menu otomatis adaptif sesuai level (khusus GTK & Siswa; Admin tetap di Web).
+- **Login Permanen:** Sekali login tersimpan otomatis (Remember Me + flush cookie disk).
+- **Notifikasi Real-Time Bersuara Jelas:** Channel prioritas tinggi (`IMPORTANCE_HIGH`) + getar + banner *heads-up* (cek tiap 30 detik saat aktif & background worker tiap 15 menit).
+- **Auto-Update APK Otomatis** via `GET /api/mobile/version` + GitHub Actions auto-build di `.github/workflows/build-apk.yml`.
+
+---
+
+## Spesifikasi Server & VPS
+
+| Kebutuhan | Minimum (≤ 300 User) | Rekomendasi (500–1.500 User) | Optimal / Skala Besar |
+|---|---|---|---|
+| **CPU** | 2 vCPU | 4 vCPU | 6+ vCPU |
+| **RAM** | 2 GB | 4–8 GB | 16 GB |
+| **Storage** | 25 GB SSD | 50 GB SSD / NVMe | 75+ GB SSD / NVMe |
+| **OS** | Ubuntu 22.04 / 24.04 LTS | Ubuntu 22.04 / 24.04 LTS | Ubuntu 24.04 LTS |
+| **Web Server** | Nginx / Apache | Nginx + PHP-FPM | Nginx + PHP-FPM |
+| **PHP** | PHP 8.2+ | PHP 8.3 + OPcache | PHP 8.3/8.4 + OPcache + JIT |
+| **Database** | MySQL 8.0 / MariaDB 10.6+ | MySQL 8.0 / MariaDB 10.11+ | MySQL 8.0 / MariaDB 11+ |
+| **Cache/Session** | Database / File | **Redis** | **Redis** |
+| **SSL** | **Wajib HTTPS** (Let's Encrypt gratis — syarat Kamera & GPS) | Wajib HTTPS | Wajib HTTPS |
+
+### Ekstensi PHP Wajib
+`bcmath`, `ctype`, `curl`, `dom`, `fileinfo`, `gd`, `intl`, `json`, `mbstring`, `openssl`, `pdo_mysql`, `tokenizer`, `xml`, `zip`, serta `redis` dan `opcache` (sangat disarankan di VPS).
+
+### Software Pendukung Saat Build
+- **Composer 2.x**
+- **Node.js 20 LTS** & **NPM 10+** (untuk `npm run build` aset Tailwind v4 + Vite 7)
+
+---
+
+## Panduan Instalasi Lengkap (Untuk Sekolah Baru)
+
+### 1. Clone Repository
 ```bash
-git clone https://github.com/TailAdmin/tailadmin-laravel.git
-cd tailadmin-laravel
+git clone https://github.com/wensputra2026/sekolahlaravel12.git /www/wwwroot/domain-sekolah.sch.id
+cd /www/wwwroot/domain-sekolah.sch.id
 ```
 
-### Step 2: Install PHP Dependencies
-
+### 2. Install Dependensi & Build Aset Frontend
 ```bash
-composer install
+composer install --no-dev --optimize-autoloader
+npm ci
+npm run build
 ```
 
-This command will install all Laravel dependencies defined in `composer.json`.
-
-### Step 3: Install Node.js Dependencies
-
-```bash
-npm install
-```
-
-Or if you prefer yarn or pnpm:
-
-```bash
-# Using yarn
-yarn install
-
-# Using pnpm
-pnpm install
-```
-
-### Step 4: Environment Configuration
-
-Copy the example environment file:
-
+### 3. Konfigurasi `.env`
 ```bash
 cp .env.example .env
-```
-
-**For Windows users:**
-
-```bash
-copy .env.example .env
-```
-
-**Or create it programmatically:**
-
-```bash
-php -r "file_exists('.env') || copy('.env.example', '.env');"
-```
-
-### Step 5: Generate Application Key
-
-```bash
 php artisan key:generate
 ```
+Edit file `.env` dan sesuaikan:
+- `APP_NAME`, `APP_URL=https://domain-sekolah.sch.id`, `APP_TIMEZONE=Asia/Makassar` (atau `Asia/Jakarta` / `Asia/Jayapura`).
+- `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`.
+- Jika Redis aktif di VPS, ubah:
+  ```env
+  SESSION_DRIVER=redis
+  CACHE_STORE=redis
+  ```
 
-This creates a unique encryption key for your application.
+### 4. Database & Direktori Uploads
+- Buat database MySQL kosong lalu jalankan migrasi (atau impor database sekolah yang sudah ada):
+  ```bash
+  php artisan migrate --force
+  ```
+- Pastikan folder `public/uploads` dan `storage` dapat ditulis oleh web server (`www` di aaPanel atau `www-data` di Ubuntu):
+  ```bash
+  mkdir -p public/uploads/apk public/uploads/downloads public/uploads/images
+  chown -R www:www storage bootstrap/cache public/uploads
+  chmod -R 775 storage bootstrap/cache public/uploads
+  ```
 
-### Step 6: Configure Database
-
-#### Option A: SQLite (default)
-
-`.env.example` already sets `DB_CONNECTION=sqlite`, so no credentials are needed. Create the database file and run the migrations:
-
-```bash
-touch database/database.sqlite
-php artisan migrate
+### 5. Konfigurasi Nginx (Penting: Root ke `/public`!)
+Pada aaPanel (**Website → Site Directory**), arahkan **Running Directory** ke `/public` dan pastikan URL Rewrite memakai aturan Laravel:
+```nginx
+location / {
+    try_files $uri $uri/ /index.php?$query_string;
+}
 ```
+Aktifkan **SSL (Let's Encrypt)** + centang **Force HTTPS** agar fitur **Kamera Wajah** dan **GPS Absensi** berjalan lancar di HP.
 
-> **Using MySQL?** No code changes are needed. Only update the `DB_*` values in your `.env` file (set `DB_CONNECTION=mysql` and your credentials), then run `php artisan migrate`.
-
-#### Option B: Using MySQL/PostgreSQL
-
-Update your `.env` file with your database credentials:
-
-```env
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=tailadmin_db
-DB_USERNAME=your_username
-DB_PASSWORD=your_password
-```
-
-Create the database:
-
+### 6. Optimasi Produksi Laravel & Cron Scheduler
 ```bash
-# MySQL
-mysql -u root -p -e "CREATE DATABASE tailadmin_db;"
-
-# PostgreSQL
-createdb tailadmin_db
-```
-
-Run migrations:
-
-```bash
-php artisan migrate
-```
-
-### Step 7: (Optional) Seed the Database
-
-If you want sample data:
-
-```bash
-php artisan db:seed
-```
-
-### Step 8: Storage Link
-
-Create a symbolic link for file storage:
-
-```bash
-php artisan storage:link
-```
-
-## 🏃 Running the Application
-
-### Development Mode (Recommended)
-
-The easiest way to start development is using the built-in script:
-
-```bash
-composer run dev
-```
-
-This single command starts:
-- ✅ Laravel development server (http://localhost:8000)
-- ✅ Vite dev server for hot module reloading
-- ✅ Queue worker for background jobs
-- ✅ Log monitoring
-
-**Access your application at:** [http://localhost:8000](http://localhost:8000)
-
-### Manual Development Setup
-
-If you prefer to run services individually in separate terminal windows:
-
-**Terminal 1 - Laravel Server:**
-```bash
-php artisan serve
-```
-
-**Terminal 2 - Frontend Assets:**
-```bash
-npm run dev
-```
-
-### Building for Production
-
-#### Build Frontend Assets
-
-```bash
-npm run build
-```
-
-#### Optimize Laravel
-
-```bash
-# Clear and cache configuration
 php artisan config:cache
-
-# Cache routes
 php artisan route:cache
-
-# Cache views
 php artisan view:cache
-
-# Optimize autoloader
-composer install --optimize-autoloader --no-dev
+```
+Tambahkan 1 baris cron agar **Scheduler Pengingat WA Fonnte** berjalan otomatis (di aaPanel → **Cron** atau `crontab -e`):
+```cron
+* * * * * cd /www/wwwroot/domain-sekolah.sch.id && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-#### Production Environment
+---
 
-Update your `.env` for production:
+## Optimasi Performa VPS (PHP OPcache + JIT & Redis)
 
-```env
-APP_ENV=production
-APP_DEBUG=false
-APP_URL=https://yourdomain.com
+Untuk VPS 4–6 Core / 8–16 GB RAM, aktifkan **OPcache + JIT** di konfigurasi `php.ini` (aaPanel → **App Store → PHP 8.x → Configuration**):
+
+```ini
+opcache.enable=1
+opcache.enable_cli=0
+opcache.memory_consumption=256
+opcache.interned_strings_buffer=32
+opcache.max_accelerated_files=20000
+opcache.validate_timestamps=0
+opcache.revalidate_freq=0
+opcache.jit=tracing
+opcache.jit_buffer_size=128M
 ```
+> Setelah update kode di VPS saat `validate_timestamps=0`, selalu reload PHP-FPM (`systemctl reload php-fpm-83` atau klik **Reload** di aaPanel).
 
+---
 
-## 🧪 Testing
+## Panduan Migrasi Aman dari Aplikasi Lama (CI4) di aaPanel
 
-Run the test suite using Pest:
+Jika sekolah Anda sebelumnya memakai versi CI4 di folder `/www/wwwroot/smanben.sch.id` dan **tidak ingin mengganggu database di phpMyAdmin maupun folder `uploads/`**:
 
-```bash
-composer run test
-```
+1. **Jangan hapus database lama** — Laravel 12 ini 100% kompatibel dengan skema tabel existing.
+2. Clone repository ini ke folder terpisah sementara, misal `/www/wwwroot/smanben-laravel12`:
+   ```bash
+   git clone https://github.com/wensputra2026/sekolahlaravel12.git /www/wwwroot/smanben-laravel12
+   cd /www/wwwroot/smanben-laravel12
+   composer install --no-dev --optimize-autoloader
+   npm ci && npm run build
+   ```
+3. Hubungkan folder `uploads/` lama dengan **symlink** (atau salin tanpa menghapus aslinya) sehingga foto, dokumen, galeri, dan avatar sekolah tetap utuh 100%:
+   ```bash
+   rm -rf /www/wwwroot/smanben-laravel12/public/uploads
+   ln -s /www/wwwroot/smanben.sch.id/public/uploads /www/wwwroot/smanben-laravel12/public/uploads
+   ```
+   *(Jika di CI4 folder uploads berada di `/www/wwwroot/smanben.sch.id/uploads`, arahkan symlink ke path tersebut.)*
+4. Salin konfigurasi DB ke `/www/wwwroot/smanben-laravel12/.env` (`DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` sama persis dengan phpMyAdmin), lalu jalankan `php artisan key:generate` dan `php artisan optimize`.
+5. Di **aaPanel → Website → `smanben.sch.id` → Site Directory**, cukup ubah Site Path ke `/www/wwwroot/smanben-laravel12` dengan Running Directory `/public` dan aktifkan URL Rewrite `laravel5`. Folder CI4 lama tetap aman tersimpan sebagai cadangan (*zero downtime* & bisa *rollback* dalam 5 detik!).
 
-Or manually:
+---
 
-```bash
-php artisan test
-```
+## Build Aplikasi Android (APK) & iOS Untuk Sekolah Anda
 
-Run with coverage:
+- **Android APK Otomatis via GitHub Actions (Tanpa Android Studio):**
+  1. Fork/push repo ini ke GitHub sekolah Anda.
+  2. Buka **Actions → Build Android APK → Run workflow**.
+  3. Isi `base_url` dengan domain HTTPS sekolah Anda (misal `https://sman-anda.sch.id`), `version_code`, dan `version_name`.
+  4. Unduh file `.apk` dari **Artifacts**, lalu unggah di **Admin → Utility & Settings → Aplikasi Mobile (APK)**.
+  5. Detail lengkap lihat di [mobile-android/README.md](mobile-android/README.md).
+- **iOS Native (SwiftUI):**
+  - Kode sumber siap buka di Xcode tersedia di folder [mobile-ios/](mobile-ios/README.md).
 
-```bash
-php artisan test --coverage
-```
+---
 
-Run specific tests:
+## Lisensi
 
-```bash
-php artisan test --filter=ExampleTest
-```
-
-## 📜 Available Commands
-
-### Composer Scripts
-
-```bash
-# Start development environment
-composer run dev
-
-# Run tests
-composer run test
-
-# Code formatting (if configured)
-composer run format
-
-# Static analysis (if configured)
-composer run analyze
-```
-
-### NPM Scripts
-
-```bash
-# Start Vite dev server
-npm run dev
-
-# Build for production
-npm run build
-
-# Preview production build
-npm run preview
-
-# Lint JavaScript/TypeScript
-npm run lint
-
-# Format code
-npm run format
-```
-
-### Artisan Commands
-
-```bash
-# Start development server
-php artisan serve
-
-# Run migrations
-php artisan migrate
-
-# Rollback migrations
-php artisan migrate:rollback
-
-# Fresh migrations with seeding
-php artisan migrate:fresh --seed
-
-# Generate application key
-php artisan key:generate
-
-# Clear all caches
-php artisan optimize:clear
-
-# Cache everything for production
-php artisan optimize
-
-# Create symbolic link for storage
-php artisan storage:link
-
-# Start queue worker
-php artisan queue:work
-
-# List all routes
-php artisan route:list
-
-# Create a new controller
-php artisan make:controller YourController
-
-# Create a new model
-php artisan make:model YourModel -m
-
-# Create a new migration
-php artisan make:migration create_your_table
-```
-
-## 📁 Project Structure
-
-```
-tailadmin-laravel/
-├── app/                    # Application logic
-│   ├── Http/              # Controllers, Middleware, Requests
-│   ├── Models/            # Eloquent models
-│   └── Providers/         # Service providers
-├── bootstrap/             # Framework bootstrap files
-├── config/                # Configuration files
-├── database/              # Migrations, seeders, factories
-│   ├── migrations/
-│   ├── seeders/
-│   └── factories/
-├── public/                # Public assets (entry point)
-│   ├── build/            # Compiled assets (generated)
-│   └── index.php         # Application entry point
-├── resources/             # Views and raw assets
-│   ├── css/              # Stylesheets (Tailwind)
-│   ├── js/               # JavaScript files (Alpine.js)
-│   └── views/            # Blade templates
-├── routes/                # Route definitions
-│   ├── web.php           # Web routes
-│   └── console.php       # Console routes
-├── storage/               # Logs, cache, uploads
-│   ├── app/
-│   ├── framework/
-│   └── logs/
-├── tests/                 # Pest test files
-│   ├── Feature/
-│   └── Unit/
-├── docker-compose.yml     # Docker & Laravel Sail configuration
-├── .env.example           # Example environment file
-├── artisan                # Artisan CLI
-├── composer.json          # PHP dependencies
-├── package.json           # Node dependencies
-├── vite.config.js         # Vite configuration with container networking
-└── resources/css/app.css  # Tailwind CSS v4 configuration (@theme)
-```
-
-## 🐛 Troubleshooting
-
-### Common Issues
-
-#### "Class not found" errors
-```bash
-composer dump-autoload
-```
-
-#### Permission errors on storage/bootstrap/cache
-```bash
-chmod -R 775 storage bootstrap/cache
-```
-
-#### NPM build errors
-```bash
-rm -rf node_modules package-lock.json
-npm install
-```
-
-#### Clear all caches
-```bash
-php artisan optimize:clear
-```
-
-#### Database connection errors
-- Check `.env` database credentials
-- Ensure database server is running
-- Verify database exists
-
-## 🔄 Update Log
-
-### Version 1.3.1 - [November 17, 2026]
-
-- **RTL Improvements**: Improved RTL support for alerts, buttons, dropdown menus, and charts.
-- **Fixes**: Hid the native arrow on phone number country selects.
-
-### Version 1.3.0 - [October 28, 2026]
-
-#### Major Updates & Enhancements
-
-- **Design System Refresh**: Refactored UI components as Blade components with Alpine.js, including dropdown menus, selects, sidebars, dialogs, tooltips, and more. Updated components are organized in `resources/views/components/ui`.
-- **Updated Pages**: Refreshed and updated all pages for improved consistency, usability, and design.
-- **Improve Project Structure**: Reorganized components by feature for better maintainability and scalability.
-- **RTL Improvements**: Enhanced right-to-left (RTL) layout support and fixed related styling and alignment issues.
-- **Dependencies**: Added `tw-animate-css` and a PHP `TwMerge` helper (`app/Support/TwMerge.php`) to support the updated UI system and styling workflow.
-- **Page Metadata**: Added unique page titles and meta descriptions for every route in `config/page-meta.php`.
-- **Modular Blade Partials**: Decoupled page templates into reusable Blade partials under `resources/views/components/main`, grouped by feature.
-- **Charts**: Modularized ApexCharts with a dedicated JavaScript module per chart in `resources/js/components/chart`.
-- **Animations & Dark Mode Fixes**: The mobile sidebar now slides in with a fading overlay, and verification code inputs have a proper dark mode background.
-- **Assets**: Moved static images to `public/assets/images` and added the `/images` page route.
-- **Cleanup**: Removed unused class components, Blade partials, JavaScript modules and images, and refreshed `AGENTS.md` with common agent workflows and verification commands.
-- **Database**: The default database changed from MySQL to SQLite (`DB_CONNECTION=sqlite` in `.env.example`), so no database server is needed to get started. To use MySQL instead, only update the `DB_*` values in your `.env` file; no code changes are required.
-
-### Version 1.2.0 - [September 13, 2026]
-
-- **Dependency updates**: FullCalendar upgraded to v7 and ApexCharts / Swiper bumped to latest versions.
-- **RTL layout support**: Added right-to-left (RTL) direction support with automatic layout flipping and toggle.
-- **Language / RTL switcher**: Added switcher in user dropdown with persistent direction state in `localStorage`.
-- **Keyboard & dropdown improvements**: Enhanced dropdown behavior and click-outside handling.
-- **Tailwind CSS v4 optimizations**: Applied CSS logical properties across sidebar, tables, header, and components.
-
-### [1.1.2] - 2026-09-02
-
-- **Dependency updates**: FullCalendar upgraded to v7 and ApexCharts / Swiper bumped to latest versions.
-- **RTL layout support**: Added right-to-left (RTL) direction support with automatic layout flipping and toggle.
-- **Language / RTL switcher**: Added switcher in user dropdown with persistent direction state in `localStorage`.
-- **Keyboard & dropdown improvements**: Enhanced dropdown behavior and click-outside handling.
-- **Tailwind CSS v4 optimizations**: Applied CSS logical properties across sidebar, tables, header, and components.
-
-
-### [2026-05-23]
-
-- Added **AI Settings** page to configure models, keys, and token limits.
-- Added **Maps** page with MapLibre GL, Leaflet, and iframe styles.
-- Added **Vector Maps** page powered by AmCharts 5 geodata (World & USA).
-- Added **Radar Charts** page with 3 unique formats.
-- Added **Radial Progress Charts** page featuring 4 custom layout templates.
-- Introduced new **Bar Charts Five & Six** and **Pie Charts Four & Five**.
-
-### [April 28, 2026]
-- Added **AI Dashboard** with token usage and revenue tracking.
-- Added **Sales Dashboard** with retention and multi-channel analytics.
-- Added **Finance Dashboard** with cashflow and balance management.
-- Introduced **6 New Layout variations** for improved UI flexibility.
-- Integrated **Advanced Data Visualization** with 7+ new chart types.
-
-### [2026-03-15]
-- Fixed PHP 8.5 deprecation warning
-
-### [2025-12-29]
-- Added Date Picker in Statistics Chart
-
-## License
-
-Refer to our [LICENSE](https://tailadmin.com/license) page for more information.
+Dirilis untuk kebutuhan transformasi digital sekolah di Indonesia.

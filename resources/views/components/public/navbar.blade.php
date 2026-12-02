@@ -1,0 +1,94 @@
+@php
+    $publicSite = $publicSite ?? app(\App\Services\PublicSiteData::class)->globalData();
+    $settings = data_get($publicSite, 'settings', []);
+    $school = data_get($publicSite, 'school', []);
+    $schoolName = data_get($school, 'nama_sekolah', data_get($settings, 'site_name', 'SMA Negeri Benlutu'));
+    $schoolLogo = function_exists('school_logo') ? school_logo() : data_get($school, 'logo', asset('uploads/images/logo.png'));
+    $currentPath = trim(request()->path(), '/');
+    $menuUrl = fn ($path) => str_starts_with((string) $path, 'http') || str_starts_with((string) $path, '#') ? $path : url(ltrim((string) $path, '/'));
+
+    $formatMenuName = function($name) {
+        $trimmed = trim((string)$name);
+        if (strcasecmp($trimmed, 'APPS') === 0) return 'Apps';
+        if (strcasecmp($trimmed, 'PPDB') === 0) return 'PPDB';
+        if (strcasecmp($trimmed, 'GTK') === 0) return 'GTK';
+        if (strcasecmp($trimmed, 'CBT') === 0) return 'CBT';
+        if (strcasecmp($trimmed, 'OSIS') === 0) return 'OSIS';
+        if (strcasecmp($trimmed, 'LMS') === 0) return 'LMS';
+        if (mb_strtoupper($trimmed, 'UTF-8') === $trimmed && mb_strlen($trimmed) > 3) {
+            return mb_convert_case(mb_strtolower($trimmed, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
+        }
+        return $trimmed;
+    };
+@endphp
+<header class="public-header" x-data="{ menuOpen: false, dropdown: null }">
+    <nav class="public-nav" aria-label="Navigasi utama">
+        <div class="public-container public-nav-inner">
+            <a class="public-brand inline-flex items-center gap-3 shrink-0" href="{{ url('/') }}" aria-label="{{ $schoolName }}, beranda" style="max-height: 52px; text-decoration: none; overflow: hidden;">
+                <img class="public-brand-logo h-11 w-11 max-h-11 max-w-11 shrink-0 object-contain" width="44" height="44" style="width: 44px !important; height: 44px !important; max-width: 44px !important; max-height: 44px !important; object-fit: contain !important;" src="{{ $schoolLogo }}" alt="Logo {{ $schoolName }}" onerror="this.onerror=null; this.src='{{ asset('assets/images/logo/logo-icon.svg') }}'">
+                <div class="public-brand-copy flex flex-col justify-center min-w-0" style="line-height: 1.2;">
+                    <strong class="truncate text-sm font-bold text-gray-900" style="max-width: 220px;">{{ $schoolName }}</strong>
+                    <small class="truncate text-xs text-gray-500" style="max-width: 220px;">{{ data_get($settings, 'site_title', 'Website Resmi Sekolah') }}</small>
+                </div>
+            </a>
+            <button class="public-menu-toggle" type="button" @click="menuOpen = !menuOpen" :aria-expanded="menuOpen.toString()" aria-controls="public-navigation">
+                <span class="public-menu-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="sr-only">Buka navigasi</span>
+            </button>
+            <div id="public-navigation" class="public-navigation" :class="menuOpen ? 'is-open' : ''">
+                @foreach($publicSite['menus'] as $menu)
+                    @php
+                        $path = (string) $menu->url;
+                        $active = $path !== '#' && ($currentPath === trim($path, '/') || ($path !== '/' && str_starts_with($currentPath, trim($path, '/') . '/')));
+                        $children = collect($menu->submenus ?? []);
+                        $groupKey = 'menu-' . $menu->id;
+                        $displayName = $formatMenuName($menu->name);
+                    @endphp
+                    @if($children->isEmpty())
+                        <a class="public-nav-link text-sm font-medium normal-case {{ $active ? 'is-active text-brand-500' : 'text-gray-700 hover:text-brand-500' }}" href="{{ $menuUrl($path) }}" target="{{ $menu->target ?? '_self' }}" @if(($menu->target ?? '') === '_blank') rel="noopener noreferrer" @endif>
+                            <span>{{ $displayName }}</span>
+                        </a>
+                    @else
+                        <div class="public-nav-group" @click.outside="dropdown === '{{ $groupKey }}' && (dropdown = null)">
+                            <button class="public-nav-link public-nav-trigger text-sm font-medium normal-case {{ $active ? 'is-active text-brand-500' : 'text-gray-700 hover:text-brand-500' }}" type="button" @click="dropdown = dropdown === '{{ $groupKey }}' ? null : '{{ $groupKey }}'" :aria-expanded="(dropdown === '{{ $groupKey }}').toString()">
+                                <span>{{ $displayName }}</span>
+                                <span class="public-chevron" aria-hidden="true"></span>
+                            </button>
+                            <div class="public-dropdown" x-cloak x-show="dropdown === '{{ $groupKey }}'" x-transition>
+                                @foreach($children as $submenu)
+                                    <a href="{{ $menuUrl($submenu->url) }}" target="{{ $submenu->target ?? '_self' }}" class="text-sm font-medium normal-case text-gray-700 hover:text-brand-500" @if(($submenu->target ?? '') === '_blank') rel="noopener noreferrer" @endif>{{ $formatMenuName($submenu->name) }}</a>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+                @endforeach
+
+                {{-- Action Login / Dashboard Button --}}
+                @if(auth()->check())
+                    @php
+                        $dashRole = strtolower(session('current_role', auth()->user()->role ?? 'admin'));
+                        $dashUrl = match($dashRole) {
+                            'admin', 'superadmin', 'operator' => url('admin/dashboard'),
+                            'siswa' => url('siswa/dashboard'),
+                            'gtk', 'guru' => url('gtk/dashboard'),
+                            default => url('gtk/' . str_replace('_', '-', $dashRole)),
+                        };
+                    @endphp
+                    <a class="public-nav-cta" href="{{ $dashUrl }}">
+                        <span class="inline-flex items-center gap-1.5">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                            <span>Dashboard</span>
+                        </span>
+                    </a>
+                @else
+                    <a class="public-nav-cta" href="{{ url('signin') }}">
+                        <span class="inline-flex items-center gap-1.5">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path></svg>
+                            <span>Login</span>
+                        </span>
+                    </a>
+                @endif
+            </div>
+        </div>
+    </nav>
+</header>

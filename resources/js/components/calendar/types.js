@@ -7,8 +7,8 @@ export const CALENDAR_EVENT_LEVELS = {
 };
 
 export const CALENDAR_VIEW_OPTIONS = [
-    { key: 'multiMonthYear', label: 'Year' },
-    { key: 'dayGridMonth', label: 'Month' },
-    { key: 'timeGridWeek', label: 'Week' },
-    { key: 'timeGridDay', label: 'Day' },
+    { key: 'multiMonthYear', label: 'Tahun' },
+    { key: 'dayGridMonth', label: 'Bulan' },
+    { key: 'timeGridWeek', label: 'Minggu' },
+    { key: 'timeGridDay', label: 'Hari' },
 ];

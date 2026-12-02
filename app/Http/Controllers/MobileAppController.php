@@ -1,0 +1,208 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\AbsensiService;
+use App\Services\MobileAppService;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class MobileAppController extends Controller
+{
+    public function __construct(
+        private readonly MobileAppService $mobileAppService,
+        private readonly AbsensiService $absensiService
+    ) {
+    }
+
+    /**
+     * Public JSON endpoint polled by the Android APK on startup to check for updates.
+     */
+    public function version(): JsonResponse
+    {
+        $info = $this->mobileAppService->getReleaseInfo();
+
+        return response()->json([
+            'app_name' => 'Portal SMA Negeri Benlutu',
+            'version_code' => $info['version_code'],
+            'version_name' => $info['version_name'],
+            'has_apk' => $info['has_apk'],
+            'apk_url' => $info['apk_url'],
+            'file_size_bytes' => $info['file_size_bytes'],
+            'file_size_human' => $info['file_size_human'],
+            'sha256' => $info['sha256'],
+            'force_update' => $info['force_update'],
+            'changelog' => $info['changelog'],
+            'updated_at' => $info['updated_at'],
+        ], 200, [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+        ]);
+    }
+
+    /**
+     * Public landing page for downloading the Android APK or installing PWA on iOS.
+     */
+    public function downloadPage()
+    {
+        $info = $this->mobileAppService->getReleaseInfo();
+
+        return view('public.download-apk', [
+            'title' => 'Unduh Aplikasi Mobile',
+            'apk' => $info,
+        ]);
+    }
+
+    /**
+     * Stream the latest uploaded .apk file with Android-safe headers.
+     */
+    public function downloadFile(): BinaryFileResponse
+    {
+        $info = $this->mobileAppService->getReleaseInfo();
+        if (!$info['has_apk'] || !is_file($info['abs_path'])) {
+            abort(404, 'File APK belum tersedia. Silakan unggah terlebih dahulu di Panel Admin -> Utility & Settings.');
+        }
+
+        $downloadName = 'SMAN-Benlutu-v' . $info['version_name'] . '.apk';
+
+        return response()->download($info['abs_path'], $downloadName, [
+            'Content-Type' => 'application/vnd.android.package-archive',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+        ]);
+    }
+
+    /**
+     * Real-time notification feed polled by the Android APK (foreground 30s & background WorkManager).
+     */
+    public function pollNotifications(Request $request): JsonResponse
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return response()->json([
+                'authenticated' => false,
+                'notifications' => [],
+            ], 200, ['Cache-Control' => 'no-store, no-cache, must-revalidate']);
+        }
+
+        $now = Carbon::now();
+        $today = $now->format('Y-m-d');
+        $hariMap = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 0 => 'Minggu'];
+        $hariIni = $hariMap[$now->dayOfWeek] ?? 'Minggu';
+        $items = [];
+
+        try {
+            // 1. Pengingat Jadwal Mengajar (15 menit sebelum mulai — khusus GTK)
+            if ($hariIni !== 'Minggu' && !empty($user->id_gtk) && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
+                $activeTa = DB::table('tahun_ajaran')->where('is_active', 1)->first(['id']);
+                $schedules = DB::table('jadwal_pelajaran as jp')
+                    ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
+                    ->join('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
+                    ->join('kelas', 'kelas.id', '=', 'gm.kelas_id')
+                    ->where('gm.gtk_id', $user->id_gtk)
+                    ->when($activeTa, fn ($q) => $q->where('gm.tahun_ajaran_id', $activeTa->id))
+                    ->where('jp.hari', $hariIni)
+                    ->where('jp.jam_mulai', '>=', $now->format('H:i:s'))
+                    ->where('jp.jam_mulai', '<=', $now->copy()->addMinutes(15)->format('H:i:s'))
+                    ->select('jp.id', 'jp.jam_mulai', 'jp.jam_selesai', 'mp.nama as mapel', 'kelas.nama as kelas')
+                    ->get();
+
+                foreach ($schedules as $sc) {
+                    $mulai = substr((string) $sc->jam_mulai, 0, 5);
+                    $selesai = substr((string) $sc->jam_selesai, 0, 5);
+                    $items[] = [
+                        'id' => "sched_{$today}_{$sc->id}",
+                        'title' => 'Pengingat Jadwal Mengajar',
+                        'body' => "{$sc->mapel} di kelas {$sc->kelas} dimulai pukul {$mulai}–{$selesai}. Mohon bersiap masuk kelas.",
+                        'url' => '/gtk/jadwal',
+                    ];
+                }
+            }
+
+            // 2. Pengingat Belum Absen Masuk (Senin-Sabtu pada jam absen pagi s.d. 11:30)
+            if ($hariIni !== 'Minggu' && Schema::hasTable('absensi')) {
+                $absSettings = $this->absensiService->getSettings();
+                $jamMulai = substr((string) ($absSettings->jam_masuk_mulai ?? '06:30:00'), 0, 5);
+                $hmNow = $now->format('H:i');
+
+                if ($hmNow >= $jamMulai && $hmNow <= '11:30') {
+                    if ($user->isSiswa() && !empty($user->id_siswa)) {
+                        $done = DB::table('absensi')->where('tanggal', $today)->where('id_siswa', $user->id_siswa)->exists();
+                        if (!$done) {
+                            $items[] = [
+                                'id' => "absen_siswa_{$today}_{$user->id}",
+                                'title' => 'Pengingat Absensi Masuk',
+                                'body' => 'Anda belum tercatat absen masuk hari ini. Ketuk untuk melakukan absensi sekarang.',
+                                'url' => '/siswa/absensi',
+                            ];
+                        }
+                    } elseif ($user->isGtk() && !empty($user->id_gtk)) {
+                        $done = DB::table('absensi')->where('tanggal', $today)->where('id_gtk', $user->id_gtk)->exists();
+                        $isDl = Schema::hasTable('dinas_luar')
+                            && DB::table('dinas_luar')
+                                ->where('id_gtk', $user->id_gtk)
+                                ->where('tanggal_mulai', '<=', $today)
+                                ->where('tanggal_selesai', '>=', $today)
+                                ->exists();
+                        if (!$done && !$isDl) {
+                            $items[] = [
+                                'id' => "absen_gtk_{$today}_{$user->id}",
+                                'title' => 'Pengingat Absensi GTK',
+                                'body' => 'Anda belum melakukan absensi masuk hari ini. Ketuk untuk membuka halaman absensi.',
+                                'url' => '/gtk/absensi',
+                            ];
+                        }
+                    }
+                }
+            }
+
+            // 3. Pengumuman Sekolah Terbaru (24 jam terakhir)
+            if (Schema::hasTable('posts')) {
+                $recentAnnouncements = DB::table('posts')
+                    ->where('type', 'pengumuman')
+                    ->where('status', 'Publish')
+                    ->where('created_at', '>=', $now->copy()->subHours(24)->format('Y-m-d H:i:s'))
+                    ->orderByDesc('id')
+                    ->limit(3)
+                    ->get(['id', 'title', 'slug']);
+
+                foreach ($recentAnnouncements as $ann) {
+                    $items[] = [
+                        'id' => "pengumuman_{$ann->id}",
+                        'title' => 'Pengumuman Sekolah Terbaru',
+                        'body' => (string) $ann->title,
+                        'url' => '/pengumuman/' . $ann->slug,
+                    ];
+                }
+            }
+
+            // 4. Notifikasi Persetujuan Pending untuk Admin (izin/sakit atau perubahan data)
+            if ($user->isAdmin() && Schema::hasTable('absensi')) {
+                $pendingIzin = DB::table('absensi')
+                    ->where('tanggal', $today)
+                    ->where('status_konfirmasi', 'Menunggu')
+                    ->count();
+                if ($pendingIzin > 0) {
+                    $items[] = [
+                        'id' => "pending_izin_{$today}_{$pendingIzin}",
+                        'title' => 'Pengajuan Izin/Sakit Menunggu',
+                        'body' => "Terdapat {$pendingIzin} pengajuan izin/sakit hari ini yang menunggu konfirmasi.",
+                        'url' => '/admin/absensi/logs',
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+            // Keep endpoint resilient
+        }
+
+        return response()->json([
+            'authenticated' => true,
+            'server_time' => $now->format('Y-m-d H:i:s'),
+            'notifications' => $items,
+        ], 200, [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+        ]);
+    }
+}

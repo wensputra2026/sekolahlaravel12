@@ -1,10 +1,12 @@
 @use('Illuminate\Support\Js')
+@props(['data' => null])
 @php
-    $data = include resource_path('views/components/main/profile/address/data.php');
+    $defaultData = include resource_path('views/components/main/profile/address/data.php');
+    $addressData = $data ?? $defaultData['defaultAddressData'];
 @endphp
 
 <x-ui.card
-    x-data="{ address: {{ Js::from($data['defaultAddressData']) }} }"
+    x-data="{ address: {{ Js::from($addressData) }} }"
     class="rounded-2xl border border-gray-200 p-5 lg:p-6 dark:border-gray-700"
 >
     <div class="flex flex-col gap-6 sm:flex-row lg:items-start lg:justify-between">

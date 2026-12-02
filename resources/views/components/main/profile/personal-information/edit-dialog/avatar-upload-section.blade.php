@@ -22,6 +22,7 @@
 
             <input
                 id="avatar-file-input"
+                name="photo"
                 x-ref="avatarInput"
                 type="file"
                 accept="image/png,image/jpeg,image/webp"

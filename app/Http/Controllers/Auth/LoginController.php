@@ -1,0 +1,162 @@
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+
+class LoginController extends Controller
+{
+    public function store(Request $request): RedirectResponse
+    {
+        $credentials = $request->validate([
+            'email' => ['required', 'string'],
+            'password' => ['required', 'string'],
+        ], [
+            'email.required' => 'Email, Username, atau NISN wajib diisi.',
+            'password.required' => 'Kata sandi wajib diisi.',
+        ]);
+
+        $loginInput = trim($credentials['email']);
+        $password = $credentials['password'];
+        $ua = (string) $request->userAgent();
+        $isMobileApp = str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS');
+        $remember = $isMobileApp ? true : $request->boolean('remember');
+
+        // 1. Lookup by email
+        $user = User::where('email', $loginInput)->first();
+
+        // 2. Fallback: Siswa login via NISN or nisn@smanben.sch.id
+        if (!$user && Schema::hasTable('siswa')) {
+            $nisn = str_replace('@smanben.sch.id', '', $loginInput);
+            $student = DB::table('siswa')->where('nisn', $nisn)->orWhere('nipd', $nisn)->first();
+            if ($student) {
+                if (!empty($student->user_id)) {
+                    $user = User::find($student->user_id);
+                }
+                if (!$user && !empty($student->nisn)) {
+                    $user = User::where('email', $student->nisn . '@smanben.sch.id')
+                        ->orWhere('email', $student->nisn)
+                        ->orWhere('id_siswa', $student->id)
+                        ->first();
+                }
+            }
+        }
+
+        // 3. Fallback: lookup by name or GTK username/NIP
+        if (!$user) {
+            $user = User::where('name', $loginInput)->first();
+        }
+        if (!$user && Schema::hasTable('gtk')) {
+            $gtk = DB::table('gtk')->where('username', $loginInput)->orWhere('nip', $loginInput)->orWhere('email', $loginInput)->first();
+            if ($gtk) {
+                $user = User::where('id_gtk', $gtk->id)->first();
+            }
+        }
+
+        if (!$user) {
+            throw ValidationException::withMessages([
+                'email' => 'Email, NISN, atau kata sandi tidak sesuai.',
+            ]);
+        }
+
+        $passwordValid = Hash::check($password, $user->password)
+            || (!empty($user->password_plain) && $user->password_plain === $password);
+
+        if (!$passwordValid) {
+            throw ValidationException::withMessages([
+                'email' => 'Email, NISN, atau kata sandi tidak sesuai.',
+            ]);
+        }
+
+        if (strtolower((string) $user->status) !== 'active') {
+            throw ValidationException::withMessages([
+                'email' => 'Akun ini tidak aktif. Hubungi administrator sekolah.',
+            ]);
+        }
+
+        Auth::login($user, $remember);
+        $request->session()->regenerate();
+
+        $role = strtolower((string) $user->role);
+        $normalizedRole = match (true) {
+            in_array($role, ['admin', 'superadmin', 'operator'], true) => 'admin',
+            $role === 'siswa' => 'siswa',
+            default => 'gtk',
+        };
+
+        $availableRoles = $user->getAvailableRoles();
+
+        session()->forget('active_tahun_ajaran_id');
+        session([
+            'current_role' => $normalizedRole,
+            'available_roles' => $availableRoles,
+            'isLoggedIn' => true,
+        ]);
+
+        // Log login activity
+        if (Schema::hasTable('activity_logs')) {
+            try {
+                DB::table('activity_logs')->insert([
+                    'user_id' => $user->id,
+                    'role' => $user->role,
+                    'action' => 'login',
+                    'description' => 'User logged in',
+                    'ip_address' => $request->ip(),
+                    'created_at' => now(),
+                ]);
+            } catch (\Throwable $e) {
+            }
+        }
+
+        if ($normalizedRole === 'admin') {
+            return redirect()->intended('/admin/dashboard');
+        }
+        if ($isMobileApp) {
+            return redirect()->route('mobile.home');
+        }
+        if ($normalizedRole === 'siswa') {
+            return redirect()->intended('/siswa/dashboard');
+        }
+
+        // Jika Guru/GTK memiliki lebih dari 1 peran (mis. Guru + Wali Kelas / Kurikulum / BOS),
+        // arahkan ke halaman Pilih Peran seperti pada alur CI4.
+        if (count($availableRoles) > 1) {
+            return redirect()->route('auth.select_role');
+        }
+
+        return redirect()->intended('/gtk/dashboard');
+    }
+
+    public function destroy(Request $request): RedirectResponse
+    {
+        if (Auth::check() && Schema::hasTable('activity_logs')) {
+            try {
+                DB::table('activity_logs')->insert([
+                    'user_id' => Auth::id(),
+                    'role' => Auth::user()->role ?? 'user',
+                    'action' => 'logout',
+                    'description' => 'User logged out',
+                    'ip_address' => $request->ip(),
+                    'created_at' => now(),
+                ]);
+            } catch (\Throwable $e) {
+            }
+        }
+
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('signin')
+            ->withCookie(cookie()->forget('smanben_last_role'))
+            ->with('success', 'Anda telah berhasil keluar.');
+    }
+}

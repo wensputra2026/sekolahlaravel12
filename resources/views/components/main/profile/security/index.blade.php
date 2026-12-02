@@ -1,9 +1,28 @@
+@props(['data' => null])
 @php
-    $data = include resource_path('views/components/main/profile/security/data.php');
+    $defaultData = include resource_path('views/components/main/profile/security/data.php');
+    $securityData = $data ?? $defaultData['defaultSecuritySettings'];
 @endphp
 
 <x-ui.card
-    x-data="{ twoFactorEnabled: {{ $data['defaultSecuritySettings']['twoFactorEnabled'] ? 'true' : 'false' }} }"
+    x-data="{
+        twoFactorEnabled: {{ ($securityData['twoFactorEnabled'] ?? false) ? 'true' : 'false' }},
+        toggle2fa() {
+            fetch('{{ route('profile.2fa.toggle') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]') ? document.querySelector('meta[name=csrf-token]').getAttribute('content') : ''
+                }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    this.twoFactorEnabled = data.two_factor_enabled;
+                }
+            });
+        }
+    }"
     {{ $attributes->merge(['class' => 'rounded-2xl border border-gray-200 bg-white p-5 lg:p-6 dark:border-gray-700 dark:bg-white/3']) }}
 >
     <h4 class="text-lg font-semibold text-gray-800 dark:text-white/90">Security</h4>
@@ -31,7 +50,9 @@
             description="Keep your account secure by enabling 2FA"
         >
             <x-slot:action>
-                <x-ui.switch size="sm" model="twoFactorEnabled" aria-label="Toggle two-factor authentication" />
+                <div @click="toggle2fa()">
+                    <x-ui.switch size="sm" model="twoFactorEnabled" aria-label="Toggle two-factor authentication" />
+                </div>
             </x-slot:action>
         </x-main.profile.security.security-item>
     </div>

@@ -1,14 +1,42 @@
 import { createPopper } from "@popperjs/core";
 import Alpine from "alpinejs";
 import flatpickr from "flatpickr";
+import { Indonesian } from "flatpickr/dist/l10n/id.js";
 import "flatpickr/dist/flatpickr.min.css";
 import "./bootstrap";
 import initCharts from "./components/chart";
 import registerUi from "./ui";
 
+flatpickr.localize(Indonesian);
+import { initClockPickers } from "./components/clock-picker";
+
 window.Alpine = Alpine;
 window.createPopper = createPopper;
 window.flatpickr = flatpickr;
+
+window.__initIndoDatePickers = function (root) {
+    const scope = root || document;
+    scope.querySelectorAll('input[type="date"]:not([data-no-flatpickr])').forEach((el) => {
+        if (el._flatpickr || el.dataset.fpInit === "1") return;
+        el.dataset.fpInit = "1";
+        const origClass = el.className || "";
+        const fp = flatpickr(el, {
+            locale: Indonesian,
+            dateFormat: "Y-m-d",
+            altInput: true,
+            altFormat: "d F Y",
+            altInputClass: origClass + " cursor-pointer",
+            disableMobile: true,
+            allowInput: false,
+            onChange: function () {
+                el.dispatchEvent(new Event("input", { bubbles: true }));
+            },
+        });
+        if (fp && fp.altInput) {
+            fp.altInput.placeholder = el.getAttribute("placeholder") || "Pilih tanggal...";
+        }
+    });
+};
 
 // Register Alpine.js components before initializing
 Alpine.data("dropdown", () => ({
@@ -88,6 +116,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     // Chart imports
     initCharts();
+
+    // Indonesian Date Pickers for all <input type="date">
+    if (typeof window.__initIndoDatePickers === "function") {
+        window.__initIndoDatePickers(document);
+    }
+
+    // 24-Hour Digital + Analog Clock Pickers for all <input type="time">
+    initClockPickers(document);
 
     // Calendar init
     if (document.querySelector("#calendar")) {

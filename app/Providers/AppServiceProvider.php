@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -13,7 +14,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        if (file_exists(app_path('Helpers/helpers.php'))) {
+            require_once app_path('Helpers/helpers.php');
+        }
+        if (file_exists(app_path('Helpers/frontend_helper.php'))) {
+            require_once app_path('Helpers/frontend_helper.php');
+        }
     }
 
     /**
@@ -21,27 +27,42 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Paginator::defaultView('vendor.pagination.tailwind');
+
+        // Indonesian Locale for Carbon & Time
+        \Illuminate\Support\Carbon::setLocale('id');
+        @setlocale(LC_TIME, 'id_ID.utf8', 'indonesia', 'id_ID', 'id');
+
         // Force HTTPS in production
         if (config('app.env') === 'production') {
             URL::forceScheme('https');
         }
 
         // Blade Component Aliases for main feature modules
-        Blade::anonymousComponentPath(resource_path('views/components/main/dashboard'), 'dashboard');
-        Blade::anonymousComponentPath(resource_path('views/components/main/dashboard/finance'), 'finance');
-        Blade::anonymousComponentPath(resource_path('views/components/main/dashboard/hr'), 'hr');
-        Blade::anonymousComponentPath(resource_path('views/components/main/dashboard/logistics'), 'logistics');
-        Blade::anonymousComponentPath(resource_path('views/components/main/dashboard/sales'), 'sales');
-        Blade::anonymousComponentPath(resource_path('views/components/main/dashboard/ai'), 'ai-dashboard');
-        Blade::anonymousComponentPath(resource_path('views/components/main/ai-assistant'), 'ai');
-        Blade::anonymousComponentPath(resource_path('views/components/main/e-commerce'), 'ecommerce');
-        Blade::anonymousComponentPath(resource_path('views/components/main/forms'), 'form');
-        Blade::anonymousComponentPath(resource_path('views/components/main/profile'), 'profile');
-        Blade::anonymousComponentPath(resource_path('views/components/main/tables'), 'tables');
-        Blade::anonymousComponentPath(resource_path('views/components/main/task'), 'task');
-        Blade::anonymousComponentPath(resource_path('views/components/main/pages/faq'), 'faq');
-        Blade::anonymousComponentPath(resource_path('views/components/main/pages/file-manager'), 'file-manager');
-        Blade::anonymousComponentPath(resource_path('views/components/main/pages/pricing-tables'), 'pricing');
-        Blade::anonymousComponentPath(resource_path('views/components/main/pages/integrations'), 'integration');
+        $paths = [
+            'dashboard' => 'views/components/main/dashboard',
+            'finance' => 'views/components/main/dashboard/finance',
+            'hr' => 'views/components/main/dashboard/hr',
+            'logistics' => 'views/components/main/dashboard/logistics',
+            'sales' => 'views/components/main/dashboard/sales',
+            'ai-dashboard' => 'views/components/main/dashboard/ai',
+            'ai' => 'views/components/main/ai-assistant',
+            'ecommerce' => 'views/components/main/e-commerce',
+            'form' => 'views/components/main/forms',
+            'profile' => 'views/components/main/profile',
+            'tables' => 'views/components/main/tables',
+            'task' => 'views/components/main/task',
+            'faq' => 'views/components/main/pages/faq',
+            'file-manager' => 'views/components/main/pages/file-manager',
+            'pricing' => 'views/components/main/pages/pricing-tables',
+            'integration' => 'views/components/main/pages/integrations',
+        ];
+
+        foreach ($paths as $prefix => $relPath) {
+            $fullPath = resource_path($relPath);
+            if (is_dir($fullPath)) {
+                Blade::anonymousComponentPath($fullPath, $prefix);
+            }
+        }
     }
 }

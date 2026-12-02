@@ -1,0 +1,334 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+class PortalNotificationService
+{
+    /**
+     * Collect real-time contextual notifications for the logged-in user.
+     *
+     * Each item: [
+     *   'type' => 'success'|'warning'|'error'|'info',
+     *   'title' => string,
+     *   'desc' => string,
+     *   'tag' => string,
+     *   'badge' => string,
+     *   'url' => string,
+     *   'action_label' => string,
+     *   'time' => string,
+     * ]
+     */
+    public function forCurrentUser(): array
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return [];
+        }
+
+        $role = strtolower(session('current_role', $user->role ?? 'admin'));
+        $isAdmin = in_array($role, ['admin', 'operator', 'superadmin'], true);
+        $isSiswa = ($role === 'siswa');
+        $today = now()->toDateString();
+        $nowTime = now()->format('H:i:s');
+        $hariMap = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+        $hariIni = $hariMap[(int) now()->format('N')] ?? 'Senin';
+
+        $items = [];
+
+        try {
+            // 1. Admin / Operator notifications
+            if ($isAdmin) {
+                if (Schema::hasTable('ppdb_registrations')) {
+                    $cnt = DB::table('ppdb_registrations')->whereIn('status', ['Pending', 'Menunggu', 'Baru', 'Verifikasi'])->count();
+                    if ($cnt > 0) {
+                        $items[] = [
+                            'type' => 'info',
+                            'title' => "{$cnt} Pendaftar PPDB Menunggu Verifikasi",
+                            'desc' => 'Terdapat berkas calon peserta didik baru yang perlu diverifikasi status seleksinya.',
+                            'tag' => 'PPDB',
+                            'badge' => 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400',
+                            'url' => url('admin/ppdb/registrations'),
+                            'action_label' => 'Verifikasi PPDB',
+                            'time' => 'Hari ini',
+                        ];
+                    }
+                }
+                if (Schema::hasTable('perubahan_identitas_siswa')) {
+                    $cnt = DB::table('perubahan_identitas_siswa')->whereIn('status', ['Menunggu', 'Pending'])->count();
+                    if ($cnt > 0) {
+                        $items[] = [
+                            'type' => 'warning',
+                            'title' => "{$cnt} Permintaan Perubahan Data Siswa",
+                            'desc' => 'Pengajuan perbaikan identitas siswa dari wali kelas menunggu persetujuan.',
+                            'tag' => 'Data Siswa',
+                            'badge' => 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400',
+                            'url' => url('admin/perubahan_data'),
+                            'action_label' => 'Tinjau Pengajuan',
+                            'time' => 'Perlu tindakan',
+                        ];
+                    }
+                }
+                if (Schema::hasTable('perangkat_pembelajaran')) {
+                    $cnt = DB::table('perangkat_pembelajaran')->whereIn('status', ['Menunggu', 'Pending', 'Submitted'])->count();
+                    if ($cnt > 0) {
+                        $items[] = [
+                            'type' => 'info',
+                            'title' => "{$cnt} Perangkat Ajar Belum Diverifikasi",
+                            'desc' => 'Dokumen perangkat pembelajaran guru menunggu review Wakasek Kurikulum.',
+                            'tag' => 'Kurikulum',
+                            'badge' => 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400',
+                            'url' => url('admin/kurikulum/verifikasi_perangkat'),
+                            'action_label' => 'Buka Verifikasi',
+                            'time' => 'Menunggu',
+                        ];
+                    }
+                }
+                if (Schema::hasTable('contact_messages')) {
+                    $cnt = DB::table('contact_messages')->whereRaw("LOWER(COALESCE(status,'')) IN ('unread','baru','belum dibaca','0','')")->count();
+                    if ($cnt > 0) {
+                        $items[] = [
+                            'type' => 'error',
+                            'title' => "{$cnt} Pesan Hubungi Kami Belum Dibaca",
+                            'desc' => 'Pesan pengunjung dari halaman publik belum ditandai dibaca.',
+                            'tag' => 'Kontak',
+                            'badge' => 'bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400',
+                            'url' => url('admin/kontak'),
+                            'action_label' => 'Baca Pesan',
+                            'time' => 'Baru',
+                        ];
+                    }
+                }
+                if (Schema::hasTable('comments')) {
+                    $cnt = DB::table('comments')->whereIn('status', ['Pending', 'Menunggu', 'Draft'])->count();
+                    if ($cnt > 0) {
+                        $items[] = [
+                            'type' => 'info',
+                            'title' => "{$cnt} Komentar Menunggu Moderasi",
+                            'desc' => 'Komentar pengunjung pada artikel berita/blog menunggu persetujuan.',
+                            'tag' => 'Publikasi',
+                            'badge' => 'bg-theme-purple-500/10 text-theme-purple-500',
+                            'url' => url('admin/komentar'),
+                            'action_label' => 'Moderasi',
+                            'time' => 'Menunggu',
+                        ];
+                    }
+                }
+            }
+
+            // 2. GTK / Guru personal & tugas tambahan notifications
+            if (!$isAdmin && !$isSiswa) {
+                $gtk = $this->resolveGtkForUser($user);
+
+                if ($gtk) {
+                    // 2a. Pengingat Belum Absen Masuk Hari Ini (Senin - Sabtu)
+                    if (Schema::hasTable('absensi') && $hariIni !== 'Minggu') {
+                        $hasMasuk = DB::table('absensi')
+                            ->where('id_gtk', $gtk->id)
+                            ->where('tanggal', $today)
+                            ->where('jenis', 'Masuk')
+                            ->exists();
+
+                        if (!$hasMasuk) {
+                            $items[] = [
+                                'type' => 'warning',
+                                'title' => 'Anda Belum Absen Masuk Hari Ini',
+                                'desc' => 'Presensi masuk tanggal ' . format_tanggal_indo($today) . ' belum tercatat. Segera lakukan absensi mandiri.',
+                                'tag' => 'Absensi',
+                                'badge' => 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400',
+                                'url' => url('gtk/absensi'),
+                                'action_label' => 'Absen Sekarang',
+                                'time' => 'Hari ini',
+                            ];
+                        }
+                    }
+
+                    // 2b. Pengingat Jadwal Mengajar Hari Ini & Jurnal Belum Diisi
+                    if (Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
+                        $todaySchedules = DB::table('jadwal_pelajaran')
+                            ->join('guru_mapel', 'guru_mapel.id', '=', 'jadwal_pelajaran.guru_mapel_id')
+                            ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
+                            ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
+                            ->where('guru_mapel.gtk_id', $gtk->id)
+                            ->where('jadwal_pelajaran.hari', $hariIni)
+                            ->select('jadwal_pelajaran.jam_mulai', 'jadwal_pelajaran.jam_selesai', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas')
+                            ->orderBy('jadwal_pelajaran.jam_mulai')
+                            ->get();
+
+                        foreach ($todaySchedules->take(3) as $sch) {
+                            $mulai = substr((string) ($sch->jam_mulai ?? ''), 0, 5);
+                            $selesai = substr((string) ($sch->jam_selesai ?? ''), 0, 5);
+                            $isOngoing = $nowTime >= ($sch->jam_mulai ?? '00:00:00') && $nowTime <= ($sch->jam_selesai ?? '23:59:59');
+                            $items[] = [
+                                'type' => $isOngoing ? 'warning' : 'info',
+                                'title' => ($isOngoing ? 'Sedang Berlangsung: ' : 'Jadwal Mengajar Hari Ini: ') . ($sch->nama_mapel ?: 'Mapel'),
+                                'desc' => 'Anda dijadwalkan masuk mengajar di kelas ' . ($sch->nama_kelas ?: '-') . " pukul {$mulai} - {$selesai}.",
+                                'tag' => 'Jadwal KBM',
+                                'badge' => 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400',
+                                'url' => url('gtk/jurnal/create'),
+                                'action_label' => 'Isi Jurnal KBM',
+                                'time' => "{$hariIni}, {$mulai}",
+                            ];
+                        }
+
+                        if ($todaySchedules->isNotEmpty() && Schema::hasTable('jurnal_mengajar')) {
+                            $jurnalToday = DB::table('jurnal_mengajar')
+                                ->where('gtk_id', $gtk->id)
+                                ->where('tanggal', $today)
+                                ->count();
+                            if ($jurnalToday === 0) {
+                                $items[] = [
+                                    'type' => 'warning',
+                                    'title' => 'Jurnal Mengajar Hari Ini Belum Diisi',
+                                    'desc' => 'Anda memiliki ' . $todaySchedules->count() . ' sesi mengajar hari ini (' . $hariIni . '), namun belum ada catatan jurnal KBM.',
+                                    'tag' => 'Jurnal KBM',
+                                    'badge' => 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400',
+                                    'url' => url('gtk/jurnal/create'),
+                                    'action_label' => 'Buat Jurnal',
+                                    'time' => 'Hari ini',
+                                ];
+                            }
+                        }
+                    }
+
+                    // 2c. Pemberitahuan Wakasek Kurikulum: Perangkat Ajar Diterima / Ditolak
+                    if (Schema::hasTable('perangkat_pembelajaran')) {
+                        $recentVerifications = DB::table('perangkat_pembelajaran')
+                            ->where('gtk_id', $gtk->id)
+                            ->whereIn('status', ['Approved', 'Disetujui', 'Valid', 'Rejected', 'Ditolak', 'Revisi'])
+                            ->orderByDesc('updated_at')
+                            ->limit(4)
+                            ->get();
+
+                        foreach ($recentVerifications as $pp) {
+                            $isApproved = in_array($pp->status, ['Approved', 'Disetujui', 'Valid'], true);
+                            $catatan = $pp->catatan_kurikulum ?? $pp->catatan_verifikasi ?? $pp->catatan ?? '';
+                            $items[] = [
+                                'type' => $isApproved ? 'success' : 'error',
+                                'title' => 'Perangkat Ajar ' . ($isApproved ? 'Disetujui' : 'Perlu Revisi / Ditolak') . ' Wakasek Kurikulum',
+                                'desc' => ($pp->jenis_perangkat ?: 'Perangkat Pembelajaran') . ($catatan ? ' — Catatan: ' . $catatan : ($isApproved ? ' telah diverifikasi dan disetujui.' : ' mohon segera diperbaiki dan diunggah ulang.')),
+                                'tag' => 'Kurikulum',
+                                'badge' => $isApproved
+                                    ? 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400'
+                                    : 'bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400',
+                                'url' => url('gtk/perangkat'),
+                                'action_label' => 'Lihat Perangkat',
+                                'time' => !empty($pp->updated_at) ? format_tanggal_indo($pp->updated_at) : 'Terbaru',
+                            ];
+                        }
+                    }
+                }
+
+                // 2d. Tugas tambahan specific alerts
+                if ($role === 'tata-usaha' && Schema::hasTable('perubahan_identitas_siswa')) {
+                    $cnt = DB::table('perubahan_identitas_siswa')->whereIn('status', ['Menunggu', 'Pending'])->count();
+                    if ($cnt > 0) {
+                        $items[] = [
+                            'type' => 'warning',
+                            'title' => "{$cnt} Pengajuan Perubahan Data Siswa",
+                            'desc' => 'Menunggu tindak lanjut dari Tata Usaha.',
+                            'tag' => 'Tata Usaha',
+                            'badge' => 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400',
+                            'url' => url('gtk/tata-usaha/perubahan-data'),
+                            'action_label' => 'Proses Data',
+                            'time' => 'Menunggu',
+                        ];
+                    }
+                }
+                if (in_array($role, ['kurikulum', 'kepala-sekolah'], true) && Schema::hasTable('perangkat_pembelajaran')) {
+                    $cnt = DB::table('perangkat_pembelajaran')->whereIn('status', ['Menunggu', 'Pending', 'Submitted'])->count();
+                    if ($cnt > 0) {
+                        $items[] = [
+                            'type' => 'info',
+                            'title' => "{$cnt} Perangkat Pembelajaran Menunggu Verifikasi",
+                            'desc' => 'Perlu supervisi dan validasi dokumen perangkat ajar guru.',
+                            'tag' => 'Kurikulum',
+                            'badge' => 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400',
+                            'url' => url($role === 'kepala-sekolah' ? 'gtk/kepala-sekolah/supervisi-akademik' : 'gtk/kurikulum/verifikasi_perangkat'),
+                            'action_label' => 'Periksa Sekarang',
+                            'time' => 'Menunggu',
+                        ];
+                    }
+                }
+            }
+
+            // 3. Perpustakaan overdue books
+            if (($isAdmin || $role === 'perpustakaan') && Schema::hasTable('perpus_peminjaman')) {
+                $overdue = DB::table('perpus_peminjaman')
+                    ->whereIn('status', ['Dipinjam', 'dipinjam', 'Active'])
+                    ->whereDate('tgl_kembali_seharusnya', '<', $today)
+                    ->count();
+                if ($overdue > 0) {
+                    $items[] = [
+                        'type' => 'error',
+                        'title' => "{$overdue} Buku Perpustakaan Lewat Jatuh Tempo",
+                        'desc' => 'Peminjaman buku telah melewati batas waktu pengembalian.',
+                        'tag' => 'Perpustakaan',
+                        'badge' => 'bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400',
+                        'url' => url('gtk/perpustakaan/kembali'),
+                        'action_label' => 'Lihat Pengembalian',
+                        'time' => 'Jatuh tempo',
+                    ];
+                }
+            }
+
+            // 4. Siswa notifications
+            if ($isSiswa) {
+                $siswaId = session('siswa_id') ?: ($user->siswa_id ?? null);
+                if ($siswaId && Schema::hasTable('absensi') && $hariIni !== 'Minggu') {
+                    $hasMasuk = DB::table('absensi')->where('id_siswa', $siswaId)->where('tanggal', $today)->where('jenis', 'Masuk')->exists();
+                    if (!$hasMasuk) {
+                        $items[] = [
+                            'type' => 'warning',
+                            'title' => 'Anda Belum Absen Masuk Hari Ini',
+                            'desc' => 'Segera kirim presensi masuk agar kehadiran Anda hari ini tercatat.',
+                            'tag' => 'Absensi',
+                            'badge' => 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400',
+                            'url' => url('siswa/absensi'),
+                            'action_label' => 'Absen Sekarang',
+                            'time' => 'Hari ini',
+                        ];
+                    }
+                }
+                if (Schema::hasTable('materi_belajar')) {
+                    $cnt = DB::table('materi_belajar')->where('created_at', '>=', now()->subDays(7))->count();
+                    if ($cnt > 0) {
+                        $items[] = [
+                            'type' => 'info',
+                            'title' => "{$cnt} Materi Belajar Baru Minggu Ini",
+                            'desc' => 'Cek materi dan tugas terbaru dari guru mata pelajaran Anda.',
+                            'tag' => 'LMS',
+                            'badge' => 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400',
+                            'url' => url('siswa/materi'),
+                            'action_label' => 'Buka Materi',
+                            'time' => '7 hari terakhir',
+                        ];
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Safe fallback
+        }
+
+        return $items;
+    }
+
+    private function resolveGtkForUser($user): ?object
+    {
+        if (!Schema::hasTable('gtk')) {
+            return null;
+        }
+        $gtkId = session('gtk_id') ?: ($user->gtk_id ?? null);
+        if ($gtkId) {
+            $row = DB::table('gtk')->where('id', $gtkId)->first();
+            if ($row) return $row;
+        }
+        if (!empty($user->email)) {
+            $row = DB::table('gtk')->where('email', $user->email)->first();
+            if ($row) return $row;
+        }
+        return null;
+    }
+}

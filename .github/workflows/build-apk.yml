@@ -1,0 +1,82 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'Domain HTTPS Produksi VPS (contoh: https://smanben.sch.id)'
+        required: true
+        default: 'https://smanben.sch.id'
+      version_code:
+        description: 'Version Code (angka bulat, naikkan setiap rilis baru untuk auto-update)'
+        required: true
+        default: '1'
+      version_name:
+        description: 'Version Name (contoh: 1.0.0)'
+        required: true
+        default: '1.0.0'
+  push:
+    paths:
+      - 'mobile-android/**'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Decode Release Keystore (if configured in Repo Secrets)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        shell: bash
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > "${{ runner.temp }}/release.jks"
+          echo "KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build Android APK
+        working-directory: mobile-android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          BASE_URL="${{ inputs.base_url || 'https://smanben.sch.id' }}"
+          VER_CODE="${{ inputs.version_code || '1' }}"
+          VER_NAME="${{ inputs.version_name || '1.0.0' }}"
+          gradle assembleRelease \
+            -PBASE_URL="${BASE_URL}" \
+            -PVERSION_CODE="${VER_CODE}" \
+            -PVERSION_NAME="${VER_NAME}"
+
+      - name: Rename output APK
+        working-directory: mobile-android
+        run: |
+          VER_CODE="${{ inputs.version_code || '1' }}"
+          VER_NAME="${{ inputs.version_name || '1.0.0' }}"
+          mkdir -p dist
+          APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          cp "$APK_SRC" "dist/SMAN-Benlutu-v${VER_NAME}-b${VER_CODE}.apk"
+          ls -lh dist/
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SMAN-Benlutu-APK-v${{ inputs.version_name || '1.0.0' }}-b${{ inputs.version_code || '1' }}
+          path: mobile-android/dist/*.apk
+          retention-days: 90

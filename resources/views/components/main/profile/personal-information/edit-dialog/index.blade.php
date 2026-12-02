@@ -11,6 +11,9 @@
             </x-ui.dialog.header>
 
             <form
+                action="{{ route('profile.personal_info.update') }}"
+                method="POST"
+                enctype="multipart/form-data"
                 class="mt-4 space-y-6"
                 novalidate
                 x-data="{
@@ -42,32 +45,15 @@
                         this.errors = this.validate();
                         if (Object.keys(this.errors).length) {
                             Object.keys(this.errors).forEach((k) => (this.touched[k] = true));
-                            return null;
+                            return false;
                         }
-                        const f = this.form;
-                        const fullName = `${f.firstName.trim()} ${f.lastName.trim()}`.trim();
-                        return {
-                            avatarUrl: this.previewAvatarUrl,
-                            fullName: fullName || profileData.fullName,
-                            role: profileData.role,
-                            location: profileData.location,
-                            firstName: f.firstName.trim(),
-                            lastName: f.lastName.trim(),
-                            email: f.email.trim(),
-                            phone: f.phone.trim(),
-                            bio: (f.bio || '').trim(),
-                            socialLinks: {
-                                facebook: (f.facebook || '').trim(),
-                                x: (f.x || '').trim(),
-                                linkedin: (f.linkedin || '').trim(),
-                                instagram: (f.instagram || '').trim(),
-                            },
-                        };
+                        return true;
                     },
                 }"
-                x-effect="if (open) { form = { firstName: profileData.firstName, lastName: profileData.lastName, email: profileData.email, phone: profileData.phone, bio: profileData.bio, facebook: profileData.socialLinks.facebook, x: profileData.socialLinks.x, linkedin: profileData.socialLinks.linkedin, instagram: profileData.socialLinks.instagram, avatarUrl: profileData.avatarUrl }; errors = {}; touched = {}; avatarFileUrl = null; }"
-                @submit.prevent="const next = submit(); if (next) { profileData = next; close(); }"
+                x-effect="if (open) { form = { firstName: profileData.firstName, lastName: profileData.lastName, email: profileData.email, phone: profileData.phone, bio: profileData.bio, facebook: (profileData.socialLinks && profileData.socialLinks.facebook) || '', x: (profileData.socialLinks && profileData.socialLinks.x) || '', linkedin: (profileData.socialLinks && profileData.socialLinks.linkedin) || '', instagram: (profileData.socialLinks && profileData.socialLinks.instagram) || '', avatarUrl: profileData.avatarUrl }; errors = {}; touched = {}; avatarFileUrl = null; }"
+                @submit="if (!submit()) { $event.preventDefault(); }"
             >
+                @csrf
                 <x-main.profile.personal-information.edit-dialog.avatar-upload-section />
 
                 <x-main.profile.personal-information.edit-dialog.personal-details-fields />

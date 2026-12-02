@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>SMAN Benlutu</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.smanbenlutu.portal</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>3</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Diperlukan untuk absensi pengenalan wajah dan foto dokumentasi jurnal mengajar.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Diperlukan untuk memverifikasi radius lokasi sekolah saat absensi.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Diperlukan untuk mengunggah lampiran izin, perangkat ajar, dan foto profil.</string>
+    <key>UILaunchScreen</key>
+    <dict>
+        <key>UIColorName</key>
+        <string>AccentColor</string>
+    </dict>
+</dict>
+</plist>
