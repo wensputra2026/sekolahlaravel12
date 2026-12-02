@@ -180,6 +180,19 @@ Route::prefix('app')->name('mobile.')->group(function () {
 
 Route::post('/signin', [LoginController::class, 'store'])->name('signin.store');
 
+Route::get('/signin/captcha', function () {
+    $chars = '23456789ABCDEFGHKLMNPRSTUVWXY';
+    $code = '';
+    for ($i = 0; $i < 5; $i++) {
+        $code .= $chars[random_int(0, strlen($chars) - 1)];
+    }
+    session(['captcha_login_code' => $code]);
+
+    return response()->json(['code' => $code], 200, [
+        'Cache-Control' => 'no-store, no-cache, must-revalidate',
+    ]);
+})->name('signin.captcha');
+
 Route::redirect('/login', '/signin')->name('login');
 
 Route::get('/signup', function () {

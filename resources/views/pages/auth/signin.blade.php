@@ -73,6 +73,52 @@
                                             </span>
                                         </div>
                                     </div>
+                                    <!-- Kode Keamanan (CAPTCHA) -->
+                                    @php
+                                        $captchaCode = (string) session('captcha_login_code', '');
+                                        if (strlen($captchaCode) !== 5) {
+                                            $chars = '23456789ABCDEFGHKLMNPRSTUVWXY';
+                                            $captchaCode = '';
+                                            for ($i = 0; $i < 5; $i++) {
+                                                $captchaCode .= $chars[random_int(0, strlen($chars) - 1)];
+                                            }
+                                            session(['captcha_login_code' => $captchaCode]);
+                                        }
+                                    @endphp
+                                    <div x-data="{
+                                            code: '{{ $captchaCode }}',
+                                            loading: false,
+                                            async refresh() {
+                                                this.loading = true;
+                                                try {
+                                                    const r = await fetch('{{ route('signin.captcha') }}', { cache: 'no-store' });
+                                                    const j = await r.json();
+                                                    if (j && j.code) this.code = j.code;
+                                                } catch (_) {}
+                                                this.loading = false;
+                                            }
+                                        }">
+                                        <label class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-400">
+                                            Kode Keamanan (CAPTCHA)<span class="text-error-500">*</span>
+                                        </label>
+                                        <div class="mb-2.5 flex items-center gap-2.5">
+                                            <div class="relative select-none overflow-hidden rounded-lg border border-gray-300 bg-gray-100 px-4 py-2 text-center font-mono text-lg font-extrabold tracking-[0.35em] text-gray-800 shadow-inner dark:border-gray-700 dark:bg-gray-800 dark:text-white min-w-[155px]"
+                                                 aria-label="Kode Keamanan">
+                                                <span class="pointer-events-none absolute inset-x-0 top-1/2 h-px -rotate-6 bg-gray-400/50 dark:bg-gray-500/50"></span>
+                                                <span class="relative z-10 inline-block -rotate-2" x-text="code">{{ $captchaCode }}</span>
+                                            </div>
+                                            <button type="button" @click="refresh()" :disabled="loading" title="Ganti Kode Keamanan"
+                                                class="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer transition">
+                                                <svg class="size-4" :class="loading ? 'animate-spin' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                </svg>
+                                                <span>Ganti</span>
+                                            </button>
+                                        </div>
+                                        <input type="text" name="captcha_ans" required autocomplete="off" maxlength="10"
+                                            placeholder="Masukkan 5 karakter kode di atas"
+                                            class="dark:bg-dark-900 shadow-theme-xs focus:border-brand-300 focus:ring-brand-500/10 dark:focus:border-brand-800 h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm uppercase tracking-wider text-gray-800 placeholder:normal-case placeholder:tracking-normal placeholder:text-gray-400 focus:ring-3 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30" />
+                                    </div>
                                     <!-- Checkbox -->
                                     <div class="flex items-center justify-between">
                                         <div x-data="{ checkboxToggle: true }">
@@ -82,7 +128,7 @@
                                                     <input type="checkbox" id="checkboxLabelOne" name="remember" value="1" checked class="sr-only" @change="checkboxToggle = !checkboxToggle" />
                                                     <div :class="checkboxToggle ? 'border-brand-500 bg-brand-500' :
                                                         'bg-transparent border-gray-300 dark:border-gray-700'"
-                                                        class="mr-3 flex h-5 w-5 items-center justify-center rounded-md border-[1.25px]">
+                                                        class="me-3 flex h-5 w-5 items-center justify-center rounded-md border-[1.25px]">
                                                         <span :class="checkboxToggle ? '' : 'opacity-0'">
                                                             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
                                                                 <path d="M11.6666 3.5L5.24992 9.91667L2.33325 7" stroke="white" stroke-width="1.94437" stroke-linecap="round" stroke-linejoin="round" />
@@ -93,6 +139,11 @@
                                                 Ingat saya
                                             </label>
                                         </div>
+                                        @if(!str_contains((string) request()->userAgent(), 'SMANBenlutuApp') && !str_contains((string) request()->userAgent(), 'SMANBenlutuIOS'))
+                                            <a href="{{ route('public.download_apk') }}" class="text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400">
+                                                Unduh APK Android
+                                            </a>
+                                        @endif
                                     </div>
                                     <!-- Button -->
                                     <div>

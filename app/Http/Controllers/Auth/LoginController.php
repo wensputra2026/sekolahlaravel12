@@ -19,10 +19,22 @@ class LoginController extends Controller
         $credentials = $request->validate([
             'email' => ['required', 'string'],
             'password' => ['required', 'string'],
+            'captcha_ans' => ['required', 'string'],
         ], [
             'email.required' => 'Email, Username, atau NISN wajib diisi.',
             'password.required' => 'Kata sandi wajib diisi.',
+            'captcha_ans.required' => 'Kode keamanan (CAPTCHA) wajib diisi.',
         ]);
+
+        $expectedCaptcha = (string) session('captcha_login_code', '');
+        $givenCaptcha = trim((string) ($credentials['captcha_ans'] ?? ''));
+        session()->forget('captcha_login_code');
+
+        if ($expectedCaptcha === '' || strcasecmp($givenCaptcha, $expectedCaptcha) !== 0) {
+            throw ValidationException::withMessages([
+                'captcha_ans' => 'Kode keamanan (CAPTCHA) tidak sesuai. Silakan coba lagi.',
+            ]);
+        }
 
         $loginInput = trim($credentials['email']);
         $password = $credentials['password'];
