@@ -18,8 +18,6 @@
 /auth.json
 /format
 /node_modules
-/public/build
-/public/public-build
 /public/hot
 /public/storage
 /public/uploads/*
