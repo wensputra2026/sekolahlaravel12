@@ -166,8 +166,21 @@
                     @php
                         $schoolProfile = \Illuminate\Support\Facades\DB::table('school_identity')->first();
                         $schoolName = data_get($schoolProfile, 'nama_sekolah', 'Sekolah');
-                        $sliderImage = \Illuminate\Support\Facades\DB::table('sliders')->where('status', 'Active')->orderBy('order_index')->value('image');
-                        $sliderImageUrl = $sliderImage ? (str_starts_with($sliderImage, 'http') ? $sliderImage : asset(ltrim($sliderImage, '/'))) : null;
+                        $sliderImage = trim((string) (\Illuminate\Support\Facades\DB::table('sliders')->where('status', 'Active')->orderBy('order_index')->value('image') ?? ''));
+                        $sliderImageUrl = null;
+                        if ($sliderImage !== '') {
+                            if (str_starts_with($sliderImage, 'http://') || str_starts_with($sliderImage, 'https://')) {
+                                $sliderImageUrl = $sliderImage;
+                            } else {
+                                $cleanSlider = ltrim($sliderImage, '/');
+                                foreach (["uploads/image_sliders/{$cleanSlider}", "uploads/sliders/{$cleanSlider}", $cleanSlider, "uploads/{$cleanSlider}"] as $sCand) {
+                                    if (is_file(public_path($sCand))) {
+                                        $sliderImageUrl = asset($sCand);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
                     @endphp
                     <div class="flex h-full w-full flex-col items-center justify-center px-10 py-12 text-center">
                         @if ($sliderImageUrl)

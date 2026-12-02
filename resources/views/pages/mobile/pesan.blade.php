@@ -1,12 +1,14 @@
 @extends('layouts.mobile-app')
 
 @section('mobile_content')
-    <header class="mobile-school-header sticky top-0 z-20 px-4 pt-5 pb-4 text-white shadow-theme-xs">
-        <h1 class="text-xl font-extrabold tracking-tight">Pesan &amp; Notifikasi</h1>
-        <p class="mt-0.5 text-xs text-white/80">Pengingat jadwal, absensi harian, dan info terbaru</p>
+    <header class="mobile-school-header sticky top-0 z-20 px-4 sm:px-6 pt-5 pb-4 text-white shadow-theme-xs">
+        <div class="mx-auto max-w-3xl">
+            <h1 class="text-xl font-extrabold tracking-tight">Pesan &amp; Notifikasi</h1>
+            <p class="mt-0.5 text-xs text-white/80">Pengingat jadwal, absensi harian, dan info terbaru</p>
+        </div>
     </header>
 
-    <main class="px-4 py-4 space-y-3">
+    <main class="mx-auto max-w-3xl px-4 sm:px-6 py-4 space-y-3">
         @forelse($notifications as $item)
             @php
                 $badgeTone = match ($item['tone'] ?? 'blue') {

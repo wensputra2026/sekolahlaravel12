@@ -1,12 +1,14 @@
 @extends('layouts.mobile-app')
 
 @section('mobile_content')
-    <header class="mobile-school-header px-4 pt-5 pb-12 text-white">
-        <h1 class="text-xl font-extrabold tracking-tight">Profil Saya</h1>
-        <p class="mt-0.5 text-xs text-white/80">{{ $schoolName }} &bull; {{ $taLabel }}</p>
+    <header class="mobile-school-header px-4 sm:px-6 pt-5 pb-12 text-white">
+        <div class="mx-auto max-w-3xl">
+            <h1 class="text-xl font-extrabold tracking-tight">Profil Saya</h1>
+            <p class="mt-0.5 text-xs text-white/80">{{ $schoolName }} &bull; {{ $taLabel }}</p>
+        </div>
     </header>
 
-    <main class="px-4 -mt-8 space-y-4">
+    <main class="mx-auto max-w-3xl px-4 sm:px-6 -mt-8 space-y-4">
         {{-- Identity Card --}}
         <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-theme-md dark:border-gray-800 dark:bg-gray-900">
             <div class="flex items-center gap-4">

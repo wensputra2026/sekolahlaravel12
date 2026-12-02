@@ -192,9 +192,17 @@ class MobilePortalController extends Controller
     private function resolveSchoolHeroImage(): string
     {
         if (Schema::hasTable('sliders')) {
-            $img = DB::table('sliders')->where('status', 'Active')->orderBy('order_index')->value('image');
-            if (!empty($img)) {
-                return str_starts_with((string) $img, 'http') ? (string) $img : asset(ltrim((string) $img, '/'));
+            $img = trim((string) (DB::table('sliders')->where('status', 'Active')->orderBy('order_index')->value('image') ?? ''));
+            if ($img !== '') {
+                if (str_starts_with($img, 'http://') || str_starts_with($img, 'https://')) {
+                    return $img;
+                }
+                $clean = ltrim($img, '/');
+                foreach (["uploads/image_sliders/{$clean}", "uploads/sliders/{$clean}", $clean, "uploads/{$clean}"] as $cand) {
+                    if (is_file(public_path($cand))) {
+                        return asset($cand);
+                    }
+                }
             }
         }
         return asset('uploads/images/logo.png');

@@ -9,7 +9,7 @@
     <nav id="mobile-bottom-nav"
          aria-label="Navigasi Aplikasi Mobile"
          class="fixed inset-x-0 bottom-0 z-999 border-t border-gray-200/90 bg-white/95 backdrop-blur-lg shadow-[0_-4px_20px_rgba(15,23,42,0.08)] dark:border-gray-800 dark:bg-gray-900/95 pb-[env(safe-area-inset-bottom)]">
-        <div class="grid grid-cols-4 h-16 max-w-md mx-auto">
+        <div class="grid grid-cols-4 h-16 max-w-3xl mx-auto">
             <a href="{{ route('mobile.home') }}" data-no-spa
                class="flex flex-col items-center justify-center gap-1 text-gray-500 hover:text-brand-600 dark:text-gray-400 dark:hover:text-brand-400 font-medium transition active:scale-95">
                 <svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">

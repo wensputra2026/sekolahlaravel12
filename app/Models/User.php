@@ -88,17 +88,70 @@ class User extends Authenticatable
 
     public function getAvatarUrlAttribute()
     {
-        if (!empty($this->photo)) {
-            if (str_starts_with($this->photo, 'http://') || str_starts_with($this->photo, 'https://') || str_starts_with($this->photo, '/')) {
-                return $this->photo;
+        $rawPhoto = trim((string) ($this->photo ?? ''));
+        if (in_array(strtolower($rawPhoto), ['', 'default.png', 'default.jpg', 'avatar.png', 'no-image.png'], true)) {
+            $rawPhoto = '';
+        }
+
+        $gender = null;
+        $folder = $this->isSiswa() ? 'siswa' : ($this->isAdmin() ? 'users' : 'gtk');
+
+        if ($rawPhoto !== '') {
+            if (str_starts_with($rawPhoto, 'http://') || str_starts_with($rawPhoto, 'https://') || str_starts_with($rawPhoto, '/')) {
+                return $rawPhoto;
             }
-            if (file_exists(public_path('uploads/users/' . $this->photo))) {
-                return asset('uploads/users/' . $this->photo);
-            }
-            if (file_exists(public_path('uploads/' . $this->photo))) {
-                return asset('uploads/' . $this->photo);
+            foreach (["uploads/{$folder}/{$rawPhoto}", "uploads/users/{$rawPhoto}", "uploads/gtk/{$rawPhoto}", "uploads/siswa/{$rawPhoto}", "uploads/{$rawPhoto}"] as $cand) {
+                if (file_exists(public_path($cand))) {
+                    return asset($cand);
+                }
             }
         }
+
+        try {
+            if ($this->isSiswa() && \Illuminate\Support\Facades\Schema::hasTable('siswa')) {
+                $siswa = \Illuminate\Support\Facades\DB::table('siswa')
+                    ->where(function ($q) {
+                        if (!empty($this->id_siswa)) {
+                            $q->where('id', $this->id_siswa);
+                        }
+                        if (\Illuminate\Support\Facades\Schema::hasColumn('siswa', 'user_id')) {
+                            $q->orWhere('user_id', $this->id);
+                        }
+                        if (!empty($this->email)) {
+                            $q->orWhere('email', $this->email);
+                        }
+                    })
+                    ->first();
+                if ($siswa) {
+                    $rawPhoto = trim((string) ($siswa->foto ?? ''));
+                    $gender = $siswa->jk ?? ($siswa->jenis_kelamin ?? null);
+                }
+            } elseif (!$this->isAdmin() && \Illuminate\Support\Facades\Schema::hasTable('gtk')) {
+                $gtk = \Illuminate\Support\Facades\DB::table('gtk')
+                    ->where(function ($q) {
+                        if (!empty($this->id_gtk)) {
+                            $q->where('id', $this->id_gtk);
+                        }
+                        if (\Illuminate\Support\Facades\Schema::hasColumn('gtk', 'user_id')) {
+                            $q->orWhere('user_id', $this->id);
+                        }
+                        if (!empty($this->email)) {
+                            $q->orWhere('email', $this->email);
+                        }
+                    })
+                    ->first();
+                if ($gtk) {
+                    $rawPhoto = trim((string) ($gtk->foto ?? ''));
+                    $gender = $gtk->jk ?? ($gtk->jenis_kelamin ?? null);
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
+        if (function_exists('person_avatar')) {
+            return person_avatar($rawPhoto, $gender, $folder);
+        }
+
         return asset('assets/images/user/owner.png');
     }
 

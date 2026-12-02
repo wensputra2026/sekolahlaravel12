@@ -31,14 +31,14 @@
         });
     </script>
 </head>
-<body class="font-outfit antialiased text-gray-900 dark:text-white bg-slate-100 dark:bg-gray-950">
-    <div class="mx-auto min-h-screen w-full max-w-md bg-slate-50 dark:bg-gray-950 shadow-theme-xl relative pb-24">
+<body class="font-outfit antialiased text-gray-900 dark:text-white bg-slate-50 dark:bg-gray-950">
+    <div class="min-h-screen w-full bg-slate-50 dark:bg-gray-950 relative pb-24">
         @yield('mobile_content')
 
-        {{-- Fixed 4-Tab Bottom Bar Matching Official Mockup --}}
+        {{-- Fixed 4-Tab Bottom Bar Responsive (Phone & Tablet Full-Width) --}}
         <nav aria-label="Navigasi Aplikasi Mobile"
-             class="fixed inset-x-0 bottom-0 z-999 mx-auto w-full max-w-md border-t border-gray-200/90 bg-white/95 backdrop-blur-lg dark:border-gray-800 dark:bg-gray-900/95 pb-[env(safe-area-inset-bottom)]">
-            <div class="grid grid-cols-4 h-16">
+             class="fixed inset-x-0 bottom-0 z-999 w-full border-t border-gray-200/90 bg-white/95 backdrop-blur-lg shadow-[0_-4px_20px_rgba(15,23,42,0.06)] dark:border-gray-800 dark:bg-gray-900/95 pb-[env(safe-area-inset-bottom)]">
+            <div class="mx-auto max-w-3xl grid grid-cols-4 h-16">
                 @php
                     $tabs = [
                         ['key' => 'home', 'label' => 'Beranda', 'href' => route('mobile.home')],

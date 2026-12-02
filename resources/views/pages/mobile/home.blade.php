@@ -2,15 +2,15 @@
 
 @section('mobile_content')
     {{-- Royal Blue Header Bar --}}
-    <header class="mobile-school-header px-4 pt-4 pb-3 text-white">
-        <div class="flex items-center justify-between gap-3">
+    <header class="mobile-school-header px-4 sm:px-6 pt-4 pb-3 text-white">
+        <div class="mx-auto max-w-4xl flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
-                <div class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15 p-1.5 ring-1 ring-white/25 backdrop-blur-xs">
+                <div class="flex size-11 sm:size-12 shrink-0 items-center justify-center rounded-xl bg-white/15 p-1.5 ring-1 ring-white/25 backdrop-blur-xs">
                     <img src="{{ $logoUrl }}" alt="{{ $schoolName }}" class="size-full object-contain">
                 </div>
                 <div class="min-w-0">
-                    <h1 class="text-base font-extrabold tracking-tight leading-tight truncate">{{ $schoolName }}</h1>
-                    <p class="text-[11px] text-white/80 truncate">{{ $schoolMotto }}</p>
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight leading-tight truncate">{{ $schoolName }}</h1>
+                    <p class="text-[11px] sm:text-xs text-white/80 truncate">{{ $schoolMotto }}</p>
                 </div>
             </div>
             <a href="{{ route('mobile.pesan') }}"
@@ -28,23 +28,23 @@
 
     {{-- School Hero Banner + Gold Accent Wave --}}
     <div class="relative">
-        <div class="relative h-36 w-full overflow-hidden bg-brand-900">
+        <div class="relative h-40 sm:h-56 md:h-64 w-full overflow-hidden bg-brand-900">
             <img src="{{ $heroImage }}" alt="{{ $schoolName }}" class="size-full object-cover object-center">
             <div class="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15"></div>
         </div>
         <div class="mobile-gold-stripe h-2 w-full"></div>
 
         {{-- Floating Welcome Card --}}
-        <div class="px-4 -mt-9 relative z-10">
+        <div class="mx-auto max-w-4xl px-4 sm:px-6 -mt-9 sm:-mt-11 relative z-10">
             <a href="{{ route('mobile.profil') }}"
-               class="flex items-center gap-3.5 rounded-2xl border border-gray-100 bg-white p-3.5 shadow-theme-md transition active:scale-[0.99] dark:border-gray-800 dark:bg-gray-900">
+               class="flex items-center gap-3.5 sm:gap-4 rounded-2xl border border-gray-100 bg-white p-3.5 sm:p-4 shadow-theme-md transition active:scale-[0.99] dark:border-gray-800 dark:bg-gray-900">
                 <img src="{{ $user->avatar_url }}"
                      alt="{{ $user->full_name }}"
-                     class="size-12 shrink-0 rounded-full object-cover ring-2 ring-brand-100 dark:ring-brand-500/30 bg-gray-100">
+                     class="size-12 sm:size-14 shrink-0 rounded-full object-cover ring-2 ring-brand-100 dark:ring-brand-500/30 bg-gray-100">
                 <div class="min-w-0 flex-1">
-                    <span class="block text-[11px] font-medium text-gray-500 dark:text-gray-400">Selamat Datang</span>
-                    <p class="text-sm font-extrabold text-gray-900 dark:text-white truncate">{{ $user->full_name }}</p>
-                    <p class="mt-0.5 text-[11px] font-medium text-gray-500 dark:text-gray-400 truncate">
+                    <span class="block text-[11px] sm:text-xs font-medium text-gray-500 dark:text-gray-400">Selamat Datang</span>
+                    <p class="text-sm sm:text-base font-extrabold text-gray-900 dark:text-white truncate">{{ $user->full_name }}</p>
+                    <p class="mt-0.5 text-[11px] sm:text-xs font-medium text-gray-500 dark:text-gray-400 truncate">
                         {{ $roleLabel }} &bull; {{ $taLabel }}
                     </p>
                 </div>
@@ -56,11 +56,11 @@
     </div>
 
     {{-- Main Content Area --}}
-    <main class="px-4 pt-4 space-y-4">
+    <main class="mx-auto max-w-4xl px-4 sm:px-6 pt-4 sm:pt-5 space-y-4 sm:space-y-5">
         {{-- Live Attendance Status Pill (GTK & Siswa) --}}
         @if(!empty($todayAttendance))
             <a href="{{ $user->isSiswa() ? route('siswa.absensi') : route('gtk.absensi') }}"
-               class="flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs transition active:scale-[0.99]
+               class="flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 sm:py-3 text-xs sm:text-sm transition active:scale-[0.99]
                    {{ $todayAttendance['checked_in'] ? 'border-success-200 bg-success-50/80 text-success-800 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-300' : 'border-warning-200 bg-warning-50/90 text-warning-900 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-200' }}">
                 <div class="flex items-center gap-2.5 min-w-0">
                     <span class="size-2.5 shrink-0 rounded-full {{ $todayAttendance['checked_in'] ? 'bg-success-500' : 'bg-warning-500 animate-pulse' }}"></span>
@@ -76,9 +76,9 @@
             </a>
         @endif
 
-        {{-- 3x3 Quick Menu Grid --}}
+        {{-- Responsive Menu Grid (3 cols phone, 4-5 cols tablet) --}}
         <section aria-label="Menu Utama">
-            <div class="grid grid-cols-3 gap-3">
+            <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 sm:gap-4">
                 @foreach($quickMenu as $item)
                     <a href="{{ $item['href'] }}"
                        class="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-gray-100 bg-white px-2 py-4 text-center shadow-theme-xs hover:shadow-theme-sm transition active:scale-95 dark:border-gray-800 dark:bg-gray-900">

@@ -12,27 +12,29 @@
     @endphp
 
     {{-- Royal Blue Header --}}
-    <header class="mobile-school-header sticky top-0 z-20 px-4 pt-5 pb-4 text-white shadow-theme-xs">
-        <h1 class="text-xl font-extrabold tracking-tight">Informasi</h1>
-        <p class="mt-0.5 text-xs text-white/80">Berita, pengumuman resmi, dan agenda {{ $schoolName }}</p>
+    <header class="mobile-school-header sticky top-0 z-20 px-4 sm:px-6 pt-5 pb-4 text-white shadow-theme-xs">
+        <div class="mx-auto max-w-4xl">
+            <h1 class="text-xl font-extrabold tracking-tight">Informasi</h1>
+            <p class="mt-0.5 text-xs text-white/80">Berita, pengumuman resmi, dan agenda {{ $schoolName }}</p>
+        </div>
     </header>
 
-    <main x-data="{ tab: '{{ $infoTab }}' }" class="px-4 py-4 space-y-5">
+    <main x-data="{ tab: '{{ $infoTab }}' }" class="mx-auto max-w-4xl px-4 sm:px-6 py-4 space-y-5">
         {{-- 3 Pill Filter Tabs --}}
         <div class="grid grid-cols-3 gap-2 rounded-2xl bg-white p-1.5 shadow-theme-xs border border-gray-100 dark:bg-gray-900 dark:border-gray-800">
             <button type="button" @click="tab = 'berita'"
                 :class="tab === 'berita' ? 'bg-brand-600 text-white shadow-theme-xs' : 'text-gray-600 dark:text-gray-300'"
-                class="rounded-xl py-2 text-xs font-bold transition cursor-pointer">Berita</button>
+                class="rounded-xl py-2 text-xs sm:text-sm font-bold transition cursor-pointer">Berita</button>
             <button type="button" @click="tab = 'pengumuman'"
                 :class="tab === 'pengumuman' ? 'bg-brand-600 text-white shadow-theme-xs' : 'text-gray-600 dark:text-gray-300'"
-                class="rounded-xl py-2 text-xs font-bold transition cursor-pointer">Pengumuman</button>
+                class="rounded-xl py-2 text-xs sm:text-sm font-bold transition cursor-pointer">Pengumuman</button>
             <button type="button" @click="tab = 'agenda'"
                 :class="tab === 'agenda' ? 'bg-brand-600 text-white shadow-theme-xs' : 'text-gray-600 dark:text-gray-300'"
-                class="rounded-xl py-2 text-xs font-bold transition cursor-pointer">Agenda</button>
+                class="rounded-xl py-2 text-xs sm:text-sm font-bold transition cursor-pointer">Agenda</button>
         </div>
 
         {{-- Tab Berita --}}
-        <div x-show="tab === 'berita'" class="space-y-3">
+        <div x-show="tab === 'berita'" class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
             @forelse($berita as $post)
                 @php
                     $isArtikel = strtolower((string) ($post->type ?? '')) === 'artikel';
