@@ -13,8 +13,8 @@ class CheckMaintenanceMode
 {
     public function handle(Request $request, Closure $next): Response
     {
-        // Always allow auth endpoints, admin panel, health check, and static assets
-        if ($request->is('signin', 'login', 'logout', 'auth/logout', 'admin', 'admin/*', 'up', 'build/*', 'public-build/*', 'assets/*', 'uploads/*')) {
+        // Always allow auth endpoints, admin panel, APK auto-update, health check, and static assets
+        if ($request->is('signin', 'login', 'logout', 'auth/logout', 'admin', 'admin/*', 'api/mobile/version', 'download-apk/file', 'up', 'build/*', 'public-build/*', 'assets/*', 'uploads/*')) {
             return $next($request);
         }
 

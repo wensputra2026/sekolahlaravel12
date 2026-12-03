@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/api/mobile/version', [MobileAppController::class, 'version'])->name('api.mobile.version');
 Route::get('/api/mobile/notifications/poll', [MobileAppController::class, 'pollNotifications'])->name('api.mobile.notifications.poll');
 Route::get('/download-apk/file', [MobileAppController::class, 'downloadFile'])->name('public.download_apk.file');
+Route::post('/polling/submit', [PublicController::class, 'pollingSubmit'])->name('public.polling.submit');
+Route::post('/polling/vote', [PublicController::class, 'pollingSubmit'])->name('public.polling.vote');
 
 Route::middleware(MinifyPublicHtml::class)->group(function () {
     Route::get('/download-apk', [MobileAppController::class, 'downloadPage'])->name('public.download_apk');
@@ -61,8 +63,6 @@ Route::middleware(MinifyPublicHtml::class)->group(function () {
     Route::post('/hubungi-kami/kirim', [PublicController::class, 'contactSubmit'])->name('public.contact.submit');
     Route::post('/kontak', [PublicController::class, 'contactSubmit']);
     Route::post('/bukutamu/kirim', [PublicController::class, 'guestbookSubmit'])->name('public.guestbook.submit');
-    Route::post('/polling/submit', [PublicController::class, 'pollingSubmit'])->name('public.polling.submit');
-    Route::post('/polling/vote', [PublicController::class, 'pollingSubmit'])->name('public.polling.vote');
 
     Route::get('/ppdb', fn (PublicController $site) => $site->page('ppdb'))->name('public.ppdb');
     Route::post('/ppdb/submit', [PublicController::class, 'ppdbSubmit'])->name('public.ppdb.submit');

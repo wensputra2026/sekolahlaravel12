@@ -209,12 +209,25 @@ class FaceEnrollmentController extends Controller
         $actor = auth()->user()?->name ?? auth()->user()?->username ?? ($isWali ? 'Wali Kelas' : 'Admin');
         $table = $targetType === 'gtk' ? 'gtk' : 'siswa';
 
-        $updated = DB::table($table)->where('id', $targetId)->update([
+        if (! Schema::hasColumn($table, 'face_descriptor')) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Kolom biometrik wajah (face_descriptor) belum tersedia di database server. Minta Admin menjalankan migrasi database terlebih dahulu.',
+            ], 503);
+        }
+
+        $payload = [
             'face_descriptor' => $this->faceService->encodeDescriptor($vector),
-            'face_enrolled_at' => now(),
-            'face_enrolled_by' => $actor,
             'updated_at' => now(),
-        ]);
+        ];
+        if (Schema::hasColumn($table, 'face_enrolled_at')) {
+            $payload['face_enrolled_at'] = now();
+        }
+        if (Schema::hasColumn($table, 'face_enrolled_by')) {
+            $payload['face_enrolled_by'] = $actor;
+        }
+
+        $updated = DB::table($table)->where('id', $targetId)->update($payload);
 
         if (! $updated) {
             return response()->json(['ok' => false, 'message' => 'Data tidak ditemukan di database.'], 404);
@@ -309,13 +322,25 @@ class FaceEnrollmentController extends Controller
             ], 422);
         }
 
+        if (! Schema::hasColumn('gtk', 'face_descriptor')) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Kolom biometrik wajah belum aktif di database server. Minta Admin menjalankan migrasi database terlebih dahulu.',
+            ], 503);
+        }
+
         $actor = 'Mandiri (' . ($gtk->nama ?: (auth()->user()?->name ?? 'GTK')) . ')';
-        DB::table('gtk')->where('id', $gtk->id)->update([
+        $payload = [
             'face_descriptor' => $this->faceService->encodeDescriptor($vector),
-            'face_enrolled_at' => now(),
-            'face_enrolled_by' => $actor,
             'updated_at' => now(),
-        ]);
+        ];
+        if (Schema::hasColumn('gtk', 'face_enrolled_at')) {
+            $payload['face_enrolled_at'] = now();
+        }
+        if (Schema::hasColumn('gtk', 'face_enrolled_by')) {
+            $payload['face_enrolled_by'] = $actor;
+        }
+        DB::table('gtk')->where('id', $gtk->id)->update($payload);
 
         return response()->json([
             'ok' => true,

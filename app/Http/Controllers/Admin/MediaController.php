@@ -210,37 +210,47 @@ class MediaController extends Controller
     public function store_slider(Request $request)
     {
         $v = $request->validate([
-            'title' => 'required|string|max:200',
+            'title' => 'nullable|string|max:200',
             'description' => 'nullable|string',
             'link' => 'nullable|string|max:500',
             'order_index' => 'nullable|integer',
-            'image' => 'nullable|image|max:5120',
+            'image' => 'required|image|max:5120',
+        ], [
+            'image.required' => 'Gambar banner slider wajib diunggah.',
         ]);
 
-        $img = null;
+        $img = '';
         if ($request->hasFile('image')) {
             $dir = public_path('uploads/sliders');
             if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $img = time() . '_' . Str::random(8) . '.' . $request->file('image')->getClientOriginalExtension();
-            $request->file('image')->move($dir, $img);
+            $img = 'uploads/sliders/' . time() . '_' . Str::random(8) . '.' . $request->file('image')->getClientOriginalExtension();
+            $request->file('image')->move($dir, basename($img));
         }
 
-        DB::table('sliders')->insert([
-            'title' => $v['title'],
+        $payload = [
+            'title' => (string) ($v['title'] ?? ''),
             'description' => $v['description'] ?? null,
             'link' => $v['link'] ?? null,
             'image' => $img,
-            'order_index' => $v['order_index'] ?? 0,
+            'order_index' => (int) ($v['order_index'] ?? 0),
             'status' => 'Active',
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ];
+
+        $columns = \Illuminate\Support\Facades\Schema::getColumnListing('sliders');
+        DB::table('sliders')->insert(array_intersect_key($payload, array_flip($columns)));
 
         return redirect()->back()->with('success', 'Slider baru berhasil ditambahkan.');
     }
 
     public function update_slider(Request $request, $id)
     {
+        $existing = DB::table('sliders')->where('id', $id)->first();
+        if (!$existing) {
+            return redirect()->back()->with('error', 'Data slider tidak ditemukan.');
+        }
+
         $v = $request->validate([
             'title' => 'nullable|string|max:200',
             'description' => 'nullable|string',
@@ -251,23 +261,24 @@ class MediaController extends Controller
         ]);
 
         $payload = [
-            'title' => $v['title'] ?? null,
+            'title' => (string) ($v['title'] ?? ''),
             'description' => $v['description'] ?? null,
             'link' => $v['link'] ?? null,
-            'order_index' => $v['order_index'] ?? 0,
-            'status' => $v['status'] ?? 'Active',
+            'order_index' => (int) ($v['order_index'] ?? ($existing->order_index ?? 0)),
+            'status' => $v['status'] ?? ($existing->status ?? 'Active'),
             'updated_at' => now(),
         ];
 
         if ($request->hasFile('image')) {
             $dir = public_path('uploads/sliders');
             if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $img = time() . '_' . Str::random(8) . '.' . $request->file('image')->getClientOriginalExtension();
-            $request->file('image')->move($dir, $img);
+            $img = 'uploads/sliders/' . time() . '_' . Str::random(8) . '.' . $request->file('image')->getClientOriginalExtension();
+            $request->file('image')->move($dir, basename($img));
             $payload['image'] = $img;
         }
 
-        DB::table('sliders')->where('id', $id)->update($payload);
+        $columns = \Illuminate\Support\Facades\Schema::getColumnListing('sliders');
+        DB::table('sliders')->where('id', $id)->update(array_intersect_key($payload, array_flip($columns)));
         return redirect()->back()->with('success', 'Slider berhasil diperbarui.');
     }
 

@@ -13,16 +13,17 @@
 
 @section('content')
     @if(!$isPostDetail)
-        <section class="bg-gray-50 border-b border-gray-200 py-8 sm:py-10">
-            <div class="public-container">
-                <nav class="flex items-center gap-2 text-xs text-gray-500 mb-2.5" aria-label="Breadcrumb">
-                    <a href="{{ url('/') }}" class="hover:text-brand-500 transition">Beranda</a>
-                    <span class="text-gray-300">/</span>
-                    <span class="font-medium text-brand-500">{{ $title }}</span>
+        <section class="public-navy-bg relative text-white py-8 sm:py-11 overflow-hidden">
+            <div class="public-container relative z-10">
+                <nav class="flex items-center gap-2 text-xs text-white/75 mb-2.5" aria-label="Breadcrumb">
+                    <a href="{{ url('/') }}" class="hover:text-warning-300 transition">Beranda</a>
+                    <span class="text-white/40">/</span>
+                    <span class="font-bold text-warning-300">{{ $title }}</span>
                 </nav>
-                <h1 class="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-gray-900 tracking-tight">{{ $title }}</h1>
-                <p class="mt-1 text-xs sm:text-sm text-gray-500 max-w-2xl">Informasi dan direktori resmi {{ strtolower($title) }} {{ $schoolName }}.</p>
+                <h1 class="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight">{{ $title }}</h1>
+                <p class="mt-1.5 text-xs sm:text-sm text-white/80 max-w-2xl">Informasi dan direktori resmi {{ strtolower($title) }} {{ $schoolName }}.</p>
             </div>
+            <div class="public-gold-bar absolute bottom-0 inset-x-0 h-1"></div>
         </section>
     @else
         <div class="bg-gray-50/70 border-b border-gray-200/80 py-3">

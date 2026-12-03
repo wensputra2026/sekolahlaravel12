@@ -1,22 +1,34 @@
 import Foundation
 import UserNotifications
 
+/// Polls `/api/mobile/notifications/poll` while the app is active in the foreground.
+///
+/// iOS OS Limit Note:
+/// iOS suspends timers when an app moves to the background or is terminated.
+/// This poller intentionally pauses on background and resumes on foreground.
+/// For closed-app delivery on iOS, use Apple Push Notification service (APNs)
+/// or best-effort `BGAppRefreshTask` scheduled by iOS.
 final class NotificationPoller: ObservableObject {
     static let shared = NotificationPoller()
     private var timer: Timer?
+    private var isAuthorized = false
+    private let baseHost = "smanben.sch.id"
     private let baseUrl = "https://smanben.sch.id"
     private let seenKey = "smanben_ios_seen_notifs"
 
     func requestPermissionAndStart() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            guard granted else { return }
             DispatchQueue.main.async {
-                self.startPolling()
+                self.isAuthorized = granted
+                if granted {
+                    self.resumeForegroundPolling()
+                }
             }
         }
     }
 
-    private func startPolling() {
+    func resumeForegroundPolling() {
+        guard isAuthorized else { return }
         timer?.invalidate()
         pollNow()
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
@@ -24,12 +36,17 @@ final class NotificationPoller: ObservableObject {
         }
     }
 
+    func pauseForegroundPolling() {
+        timer?.invalidate()
+        timer = nil
+    }
+
     func pollNow() {
         guard let url = URL(string: "\(baseUrl)/api/mobile/notifications/poll") else { return }
         var req = URLRequest(url: url)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        req.setValue("SMANBenlutuIOS/1.1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("SMANBenlutuIOS/1.2.0", forHTTPHeaderField: "User-Agent")
 
         URLSession.shared.dataTask(with: req) { data, response, _ in
             guard
@@ -56,8 +73,8 @@ final class NotificationPoller: ObservableObject {
                 content.title = title
                 content.body = body
                 content.sound = .default
-                let fullUrl = targetPath.hasPrefix("http") ? targetPath : "\(self.baseUrl)/\(targetPath.trimmingCharacters(in: CharacterSet(charactersIn: "/")))"
-                content.userInfo = ["open_url": fullUrl]
+                let safeUrl = self.resolveTrustedUrl(targetPath)
+                content.userInfo = ["open_url": safeUrl]
 
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.5, repeats: false)
                 let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
@@ -71,5 +88,16 @@ final class NotificationPoller: ObservableObject {
                 UserDefaults.standard.set(Array(seen.suffix(200)), forKey: self.seenKey)
             }
         }.resume()
+    }
+
+    private func resolveTrustedUrl(_ targetPath: String) -> String {
+        if targetPath.hasPrefix("https://"), let parsed = URL(string: targetPath), parsed.host?.lowercased() == baseHost {
+            return targetPath
+        }
+        if targetPath.hasPrefix("http://") {
+            return "\(baseUrl)/app"
+        }
+        let trimmed = targetPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return "\(baseUrl)/\(trimmed.isEmpty ? "app" : trimmed)"
     }
 }

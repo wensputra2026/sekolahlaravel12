@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fitsSystemWindows="true"
@@ -17,17 +18,17 @@
             android:layout_height="match_parent" />
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
-    <!-- Top Slim Progress Indicator -->
+    <!-- Top Slim Gold Progress Indicator -->
     <ProgressBar
         android:id="@+id/progressBar"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="3dp"
         android:max="100"
-        android:progressTint="@color/brand_primary"
+        android:progressTint="@color/brand_gold"
         android:visibility="gone" />
 
-    <!-- Offline Fallback Overlay -->
+    <!-- Offline / Error Fallback Overlay -->
     <LinearLayout
         android:id="@+id/offlineOverlay"
         android:layout_width="match_parent"
@@ -39,21 +40,23 @@
         android:visibility="gone">
 
         <ImageView
-            android:layout_width="84dp"
-            android:layout_height="84dp"
+            android:layout_width="88dp"
+            android:layout_height="88dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/school_logo" />
 
         <TextView
+            android:id="@+id/offlineTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:text="@string/offline_title"
-            android:textColor="@color/text_primary"
-            android:textSize="18sp"
+            android:textColor="@color/brand_navy_deep"
+            android:textSize="19sp"
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/offlineDesc"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -62,52 +65,73 @@
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnRetry"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="@string/btn_retry"
-            android:textAllCaps="false" />
+            android:layout_marginTop="22dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRetry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/btn_retry"
+                android:textAllCaps="false"
+                app:backgroundTint="@color/brand_primary"
+                app:cornerRadius="12dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnGoHome"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:text="@string/btn_go_home"
+                android:textAllCaps="false"
+                android:textColor="@color/brand_primary"
+                app:cornerRadius="12dp"
+                app:strokeColor="@color/brand_primary" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Splash Screen Overlay -->
+    <!-- Prestigious Navy & Gold Splash Screen Overlay -->
     <LinearLayout
         android:id="@+id/splashOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/surface_bg"
+        android:background="@drawable/splash_navy_bg"
         android:gravity="center"
         android:orientation="vertical"
         android:padding="32dp">
 
         <ImageView
-            android:layout_width="104dp"
-            android:layout_height="104dp"
+            android:layout_width="112dp"
+            android:layout_height="112dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/school_logo" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/app_name"
-            android:textColor="@color/text_primary"
-            android:textSize="20sp"
+            android:layout_marginTop="18dp"
+            android:letterSpacing="0.06"
+            android:text="@string/splash_title"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             android:text="@string/splash_subtitle"
-            android:textColor="@color/text_secondary"
+            android:textColor="@color/brand_gold_light"
             android:textSize="13sp" />
 
         <ProgressBar
             android:layout_width="28dp"
             android:layout_height="28dp"
-            android:layout_marginTop="24dp"
-            android:indeterminateTint="@color/brand_primary" />
+            android:layout_marginTop="28dp"
+            android:indeterminateTint="@color/brand_gold" />
     </LinearLayout>
 </FrameLayout>

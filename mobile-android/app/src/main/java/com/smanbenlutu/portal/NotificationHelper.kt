@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.webkit.CookieManager
 import androidx.core.app.NotificationCompat
@@ -20,8 +21,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Manages high-priority native Android notifications with clear sound, vibration,
- * and heads-up popup banners, backed by Laravel's `/api/mobile/notifications/poll`.
+ * Manages high-priority native Android notifications with monochrome status icon,
+ * sound, vibration, and trusted-host URL validation.
  */
 object NotificationHelper {
 
@@ -71,9 +72,14 @@ object NotificationHelper {
             return
         }
 
+        val baseHost = Uri.parse(BuildConfig.BASE_URL).host.orEmpty()
         val fullUrl = when {
-            targetPath.isNullOrBlank() -> BuildConfig.BASE_URL
-            targetPath.startsWith("http://") || targetPath.startsWith("https://") -> targetPath
+            targetPath.isNullOrBlank() -> "${BuildConfig.BASE_URL}/app"
+            targetPath.startsWith("https://") -> {
+                val parsed = Uri.parse(targetPath)
+                if (parsed.host.equals(baseHost, ignoreCase = true)) targetPath else "${BuildConfig.BASE_URL}/app"
+            }
+            targetPath.startsWith("http://") -> "${BuildConfig.BASE_URL}/app"
             else -> "${BuildConfig.BASE_URL}/${targetPath.trimStart('/')}"
         }
 
@@ -94,7 +100,8 @@ object NotificationHelper {
         val largeIcon = BitmapFactory.decodeResource(context.resources, R.drawable.school_logo)
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_notification)
+            .setColor(ContextCompat.getColor(context, R.color.brand_primary))
             .setLargeIcon(largeIcon)
             .setContentTitle(title)
             .setContentText(body)
@@ -116,8 +123,8 @@ object NotificationHelper {
     }
 
     /**
-     * Fetches `/api/mobile/notifications/poll` using persisted session cookies
-     * and rings loudly once for each unseen notification.
+     * Fetches `/api/mobile/notifications/poll` using encrypted persisted session cookies
+     * and rings once for each unseen notification.
      */
     fun pollAndNotify(context: Context) {
         val cookieHeader = resolveCookies(context)
@@ -155,9 +162,9 @@ object NotificationHelper {
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
                 val id = item.optString("id", "").trim()
-                val title = item.optString("title", "Portal SMAN Benlutu").trim()
+                val title = item.optString("title", "SMAN Benlutu Mobile").trim()
                 val body = item.optString("body", "").trim()
-                val targetUrl = item.optString("url", "").trim()
+                val targetUrl = item.optString("url", "/app").trim()
 
                 if (id.isEmpty() || body.isEmpty() || seen.contains(id)) continue
 
@@ -175,14 +182,12 @@ object NotificationHelper {
     }
 
     private fun resolveCookies(context: Context): String {
-        val cached = context.getSharedPreferences("smanben_prefs", Context.MODE_PRIVATE)
-            .getString("auth_cookie_cache", "")
-            .orEmpty()
+        val encryptedCached = SecurePrefs.getAuthCookies(context)
         return try {
             val live = CookieManager.getInstance().getCookie(BuildConfig.BASE_URL).orEmpty()
-            if (live.isNotBlank()) live else cached
+            if (live.isNotBlank()) live else encryptedCached
         } catch (_: Exception) {
-            cached
+            encryptedCached
         }
     }
 
@@ -196,7 +201,6 @@ object NotificationHelper {
     }
 
     private fun saveSeenIds(context: Context, seen: LinkedHashSet<String>) {
-        // Retain latest 200 notification IDs
         val trimmed = seen.toList().takeLast(200)
         context.getSharedPreferences(PREF_NOTIFS, Context.MODE_PRIVATE)
             .edit()

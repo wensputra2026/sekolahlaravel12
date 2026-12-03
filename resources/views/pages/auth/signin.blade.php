@@ -16,6 +16,23 @@
                 </div>
                 <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
                     <div>
+                        {{-- Mobile-Only Official SMAN Benlutu Navy & Gold Brand Header --}}
+                        <div class="mobile-school-header relative mb-6 overflow-hidden rounded-2xl p-4 text-white shadow-theme-md lg:hidden">
+                            <div class="flex items-center gap-3.5">
+                                <div class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/15 p-1.5 ring-1 ring-warning-300/50">
+                                    <img src="{{ function_exists('school_logo') ? school_logo() : asset('uploads/images/logo.png') }}"
+                                         alt="Logo SMA Negeri Benlutu" class="size-full object-contain">
+                                </div>
+                                <div class="min-w-0">
+                                    <span class="inline-block rounded-full bg-warning-400/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-warning-200">
+                                        SMAN Benlutu Mobile
+                                    </span>
+                                    <h2 class="mt-0.5 text-base font-extrabold leading-tight truncate">SMA Negeri Benlutu</h2>
+                                    <p class="text-[11px] text-warning-200/90 truncate">Ilmu Untuk Masa Depanku</p>
+                                </div>
+                            </div>
+                            <div class="mobile-gold-stripe absolute bottom-0 inset-x-0 h-1"></div>
+                        </div>
                         <div class="mb-5 sm:mb-8">
                             <h1 class="text-title-sm sm:text-title-md mb-2 font-semibold text-gray-800 dark:text-white/90">
                                 Masuk

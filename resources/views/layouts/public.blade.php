@@ -4,7 +4,10 @@
     $settings = data_get($publicSite, 'settings', []);
     $schoolName = data_get($school, 'nama_sekolah', data_get($settings, 'site_name', 'SMA Negeri Benlutu'));
     $pageTitle = ($title ?? 'Beranda') . ' | ' . $schoolName;
-    $metaDescription = data_get($settings, 'site_description', 'Website resmi ' . $schoolName);
+    $metaDescription = !empty($meta_description)
+        ? (string) $meta_description
+        : data_get($settings, 'site_description', 'Website resmi ' . $schoolName);
+    $ogType = !empty($og_type) ? (string) $og_type : 'website';
     $metaKeywords = data_get($settings, 'site_keywords', 'sman benlutu, sma negeri benlutu, sekolah soe tts, ntt');
     $metaAuthor = data_get($settings, 'meta_author', $schoolName);
 
@@ -44,7 +47,7 @@
     <link rel="canonical" href="{{ url()->current() }}">
 
     <!-- Open Graph / Facebook -->
-    <meta property="og:type" content="website">
+    <meta property="og:type" content="{{ $ogType }}">
     <meta property="og:title" content="{{ $pageTitle }}">
     <meta property="og:description" content="{{ $metaDescription }}">
     <meta property="og:url" content="{{ url()->current() }}">
@@ -63,7 +66,7 @@
     <meta name="twitter:image" content="{{ $ogImg }}">
 
     <!-- Mobile & PWA -->
-    <meta name="theme-color" content="#465fff">
+    <meta name="theme-color" content="#071b4d">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -158,14 +161,14 @@
             line-height: 1.2 !important;
         }
 
-        /* Swiper TailAdmin Customization */
+        /* Swiper SMAN Benlutu Navy & Gold Customization */
         .swiper-button-prev, .swiper-button-next {
-            color: #465fff !important;
+            color: #0b3d91 !important;
             background: rgba(255, 255, 255, 0.95);
             width: 42px !important;
             height: 42px !important;
             border-radius: 999px;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+            box-shadow: 0 4px 14px rgba(7, 27, 77, 0.18);
             transition: all 0.2s ease;
         }
         .swiper-button-prev:after, .swiper-button-next:after {
@@ -173,16 +176,17 @@
             font-weight: bold;
         }
         .swiper-button-prev:hover, .swiper-button-next:hover {
-            background: #ffffff;
+            background: #facc15;
+            color: #071b4d !important;
             transform: scale(1.08);
         }
         .swiper-pagination-bullet {
-            background: #94a3b8;
-            opacity: 0.5;
+            background: rgba(255, 255, 255, 0.75);
+            opacity: 0.6;
             transition: all 0.2s ease;
         }
         .swiper-pagination-bullet-active {
-            background: #465fff !important;
+            background: #facc15 !important;
             opacity: 1 !important;
             width: 24px !important;
             border-radius: 999px !important;

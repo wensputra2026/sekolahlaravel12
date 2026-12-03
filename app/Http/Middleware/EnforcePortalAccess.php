@@ -91,10 +91,18 @@ class EnforcePortalAccess
             }
         }
 
-        // 2. Check if route belongs to any protected portal
+        // 1b. Explicitly allow public directory GET routes that share prefix names with internal portals
+        if ($request->isMethod('GET') && (
+            $request->is('gtk', 'siswa', 'siswa/detail/*', 'alumni', 'alumni/detail/*')
+        )) {
+            return $next($request);
+        }
+
+        // 2. Check if route belongs to any protected portal or mobile API
         $isProtected = $request->is(
             'app',
             'app/*',
+            'api/v1/*',
             'admin',
             'admin/*',
             'gtk',
@@ -147,8 +155,8 @@ class EnforcePortalAccess
             ]);
         }
 
-        // 4. Mobile App UI (/app/*) is shared across all authenticated roles (Admin, GTK, Siswa)
-        if ($request->is('app', 'app/*')) {
+        // 4. Mobile App UI (/app/*) and /api/v1/* are shared across all authenticated roles (Admin, GTK, Siswa)
+        if ($request->is('app', 'app/*', 'api/v1/*')) {
             return $next($request);
         }
 

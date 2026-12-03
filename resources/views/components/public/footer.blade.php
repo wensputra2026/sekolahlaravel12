@@ -7,7 +7,8 @@
     $settings = data_get($publicSite, 'settings', []);
     $visitorStats = data_get($publicSite, 'visitor_stats', ['total' => 0, 'today' => 0, 'week' => 0, 'month' => 0]);
 @endphp
-<footer class="public-footer">
+<footer class="public-footer relative">
+    <div class="public-gold-bar h-1.5 w-full"></div>
     {{-- Modern Visitor Statistics Strip (positioned prominently above footer links, clear of back-to-top button) --}}
     <div class="public-container pt-8 pb-2">
         <div class="rounded-2xl border border-white/10 bg-gradient-to-r from-white/[0.06] via-brand-500/[0.08] to-white/[0.05] p-4 sm:p-5 backdrop-blur-xs">
@@ -57,8 +58,8 @@
             <a class="public-brand public-footer-brand inline-flex items-center gap-3 shrink-0" href="{{ url('/') }}" style="max-height: 52px; text-decoration: none;">
                 <img class="public-brand-logo h-11 w-11 max-h-11 max-w-11 shrink-0 object-contain" width="44" height="44" style="width: 44px !important; height: 44px !important; max-width: 44px !important; max-height: 44px !important; object-fit: contain !important;" src="{{ function_exists('school_logo') ? school_logo() : asset('uploads/images/logo.png') }}" alt="Logo {{ $schoolName }}" onerror="this.onerror=null; this.src='{{ asset('assets/images/logo/logo-icon.svg') }}'">
                 <div class="public-brand-copy flex flex-col justify-center min-w-0" style="line-height: 1.2;">
-                    <strong class="text-white text-sm font-bold truncate" style="max-width: 220px;">{{ $schoolName }}</strong>
-                    <small class="text-white/60 text-xs truncate" style="max-width: 220px;">{{ data_get($settings, 'site_title', 'Website Resmi Sekolah') }}</small>
+                    <strong class="!text-white text-sm font-extrabold truncate" style="max-width: 220px;">{{ $schoolName }}</strong>
+                    <small class="!text-warning-300 text-xs italic font-semibold truncate" style="max-width: 220px;">{{ data_get($publicSite, 'school.motto', 'Ilmu Untuk Masa Depanku') }}</small>
                 </div>
             </a>
             <p>{{ data_get($settings, 'footer_text', data_get($settings, 'site_description', 'Mewujudkan generasi yang cerdas, berkarakter, dan berdaya saing global.')) }}</p>

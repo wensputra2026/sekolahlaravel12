@@ -15,20 +15,22 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /**
  * Checks Laravel endpoint `/api/mobile/version` on app launch.
- * When server `version_code` > `BuildConfig.VERSION_CODE`, prompts the user
- * and downloads + installs the new APK automatically via Android DownloadManager.
+ * Verifies HTTPS host & SHA-256 checksum of downloaded APK before invoking installer.
  */
 class AppUpdateManager(private val activity: Activity) {
 
     private val executor = Executors.newSingleThreadExecutor()
     private var activeDownloadId: Long = -1L
     private var pendingApkFile: File? = null
+    private var expectedSha256: String = ""
     private var receiverRegistered = false
 
     private val downloadReceiver = object : BroadcastReceiver() {
@@ -38,14 +40,27 @@ class AppUpdateManager(private val activity: Activity) {
             unregisterReceiverSafe()
 
             val apkFile = pendingApkFile
-            if (apkFile != null && apkFile.exists() && apkFile.length() > 0) {
-                launchApkInstaller(apkFile)
-            } else {
-                Toast.makeText(
-                    activity,
-                    "Unduhan pembaruan gagal. Silakan coba lagi.",
-                    Toast.LENGTH_LONG
-                ).show()
+            val requiredHash = expectedSha256
+            if (apkFile == null || !apkFile.exists() || apkFile.length() <= 0L) {
+                Toast.makeText(activity, "Unduhan pembaruan gagal. Silakan coba lagi.", Toast.LENGTH_LONG).show()
+                return
+            }
+
+            executor.execute {
+                val hashOk = requiredHash.isBlank() || computeSha256(apkFile).equals(requiredHash, ignoreCase = true)
+                activity.runOnUiThread {
+                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                    if (hashOk) {
+                        launchApkInstaller(apkFile)
+                    } else {
+                        apkFile.delete()
+                        Toast.makeText(
+                            activity,
+                            "Verifikasi keamanan APK (SHA-256) gagal. File dihapus demi keamanan.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
             }
         }
     }
@@ -75,13 +90,15 @@ class AppUpdateManager(private val activity: Activity) {
                 val serverCode = json.optInt("version_code", 0)
                 val versionName = json.optString("version_name", "")
                 val apkUrl = json.optString("apk_url", "")
+                val sha256 = json.optString("sha256", "").trim()
+                val sizeHuman = json.optString("file_size_human", "").trim()
                 val changelog = json.optString("changelog", "Pembaruan fitur dan peningkatan performa.")
                 val forceUpdate = json.optBoolean("force_update", false)
 
-                if (hasApk && apkUrl.isNotBlank() && serverCode > BuildConfig.VERSION_CODE) {
+                if (hasApk && isTrustedApkUrl(apkUrl) && serverCode > BuildConfig.VERSION_CODE) {
                     activity.runOnUiThread {
                         if (!activity.isFinishing && !activity.isDestroyed) {
-                            showUpdateDialog(versionName, serverCode, apkUrl, changelog, forceUpdate)
+                            showUpdateDialog(versionName, serverCode, apkUrl, sha256, sizeHuman, changelog, forceUpdate)
                         }
                     }
                 }
@@ -91,19 +108,30 @@ class AppUpdateManager(private val activity: Activity) {
         }
     }
 
+    private fun isTrustedApkUrl(apkUrl: String): Boolean {
+        if (apkUrl.isBlank()) return false
+        val parsed = Uri.parse(apkUrl)
+        val baseHost = Uri.parse(BuildConfig.BASE_URL).host.orEmpty()
+        return parsed.scheme.equals("https", ignoreCase = true) &&
+            parsed.host.equals(baseHost, ignoreCase = true)
+    }
+
     private fun showUpdateDialog(
         versionName: String,
         versionCode: Int,
         apkUrl: String,
+        sha256: String,
+        sizeHuman: String,
         changelog: String,
         forceUpdate: Boolean
     ) {
+        val sizeSuffix = if (sizeHuman.isNotBlank()) " ($sizeHuman)" else ""
         val builder = AlertDialog.Builder(activity)
-            .setTitle("Pembaruan Tersedia (v$versionName)")
-            .setMessage("Versi terbaru aplikasi Portal SMAN Benlutu sudah tersedia.\n\nCatatan pembaruan:\n$changelog")
+            .setTitle("Pembaruan Tersedia v$versionName")
+            .setMessage("Versi terbaru SMAN BENLUTU MOBILE$sizeSuffix sudah tersedia.\n\nCatatan pembaruan:\n$changelog")
             .setCancelable(!forceUpdate)
             .setPositiveButton("Perbarui Sekarang") { _, _ ->
-                startDownloadAndInstall(apkUrl, versionName, versionCode)
+                startDownloadAndInstall(apkUrl, versionName, versionCode, sha256)
             }
 
         if (!forceUpdate) {
@@ -113,7 +141,7 @@ class AppUpdateManager(private val activity: Activity) {
         builder.show()
     }
 
-    private fun startDownloadAndInstall(apkUrl: String, versionName: String, versionCode: Int) {
+    private fun startDownloadAndInstall(apkUrl: String, versionName: String, versionCode: Int, sha256: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) {
             Toast.makeText(
                 activity,
@@ -136,10 +164,11 @@ class AppUpdateManager(private val activity: Activity) {
                 targetFile.delete()
             }
             pendingApkFile = targetFile
+            expectedSha256 = sha256
 
             val request = DownloadManager.Request(Uri.parse(apkUrl)).apply {
-                setTitle("Memperbarui Portal SMAN Benlutu v$versionName")
-                setDescription("Mengunduh paket pembaruan aplikasi...")
+                setTitle("Memperbarui SMAN Benlutu v$versionName")
+                setDescription("Mengunduh paket pembaruan terverifikasi...")
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setMimeType("application/vnd.android.package-archive")
                 setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, fileName)
@@ -154,10 +183,25 @@ class AppUpdateManager(private val activity: Activity) {
                 "Mengunduh pembaruan v$versionName... Mohon tunggu.",
                 Toast.LENGTH_LONG
             ).show()
-        } catch (e: Exception) {
-            // Fallback: open download page in default browser
+        } catch (_: Exception) {
             val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.BASE_URL}/download-apk"))
             activity.startActivity(fallback)
+        }
+    }
+
+    private fun computeSha256(file: File): String {
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            FileInputStream(file).use { fis ->
+                val buffer = ByteArray(8192)
+                var read: Int
+                while (fis.read(buffer).also { read = it } != -1) {
+                    digest.update(buffer, 0, read)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) {
+            ""
         }
     }
 

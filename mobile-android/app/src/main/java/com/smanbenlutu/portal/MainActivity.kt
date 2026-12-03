@@ -2,14 +2,20 @@ package com.smanbenlutu.portal
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
+import android.provider.Settings
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -25,13 +31,17 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.button.MaterialButton
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -47,10 +57,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var splashOverlay: View
     private lateinit var offlineOverlay: View
+    private lateinit var offlineTitle: TextView
+    private lateinit var offlineDesc: TextView
     private lateinit var updateManager: AppUpdateManager
+
+    private val baseHost: String by lazy { Uri.parse(BuildConfig.BASE_URL).host.orEmpty().lowercase() }
+    @Volatile
+    private var currentWebHost: String = ""
 
     private var notifScheduler: ScheduledExecutorService? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingCameraPhotoUri: Uri? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
@@ -61,9 +78,19 @@ class MainActivity : AppCompatActivity() {
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-        filePathCallback?.onReceiveValue(uris)
+        val callback = filePathCallback
         filePathCallback = null
+        if (callback == null) return@registerForActivityResult
+
+        var uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        if ((uris == null || uris.isEmpty()) && result.resultCode == Activity.RESULT_OK) {
+            val captured = pendingCameraPhotoUri
+            if (captured != null) {
+                uris = arrayOf(captured)
+            }
+        }
+        pendingCameraPhotoUri = null
+        callback.onReceiveValue(uris)
     }
 
     private val runtimePermissionLauncher = registerForActivityResult(
@@ -72,11 +99,16 @@ class MainActivity : AppCompatActivity() {
         val cameraGranted = grants[Manifest.permission.CAMERA] == true ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         pendingWebPermissionRequest?.let { req ->
-            if (cameraGranted) {
+            if (cameraGranted && isTrustedOrigin(req.origin)) {
                 req.grant(req.resources)
             } else {
                 req.deny()
-                Toast.makeText(this, "Izin kamera diperlukan untuk absensi wajah.", Toast.LENGTH_SHORT).show()
+                if (!cameraGranted) {
+                    showPermissionSettingsHint(
+                        "Izin Kamera Diperlukan",
+                        "Aktifkan izin Kamera agar Anda dapat melakukan absensi pengenalan wajah dan scan barcode."
+                    )
+                }
             }
             pendingWebPermissionRequest = null
         }
@@ -85,9 +117,16 @@ class MainActivity : AppCompatActivity() {
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         pendingGeoCallback?.let { cb ->
-            cb.invoke(pendingGeoOrigin, locGranted, false)
+            val origin = pendingGeoOrigin
+            val trusted = origin != null && isTrustedOrigin(Uri.parse(origin))
+            cb.invoke(origin, locGranted && trusted, false)
             if (!locGranted) {
-                Toast.makeText(this, "Izin lokasi GPS diperlukan untuk absensi.", Toast.LENGTH_SHORT).show()
+                showPermissionSettingsHint(
+                    "Izin Lokasi GPS Diperlukan",
+                    "Aktifkan izin Lokasi agar aplikasi dapat memverifikasi radius sekolah saat absensi."
+                )
+            } else {
+                promptEnableGpsIfDisabled()
             }
             pendingGeoCallback = null
             pendingGeoOrigin = null
@@ -107,44 +146,147 @@ class MainActivity : AppCompatActivity() {
         progressBar = findViewById(R.id.progressBar)
         splashOverlay = findViewById(R.id.splashOverlay)
         offlineOverlay = findViewById(R.id.offlineOverlay)
+        offlineTitle = findViewById(R.id.offlineTitle)
+        offlineDesc = findViewById(R.id.offlineDesc)
         val btnRetry = findViewById<MaterialButton>(R.id.btnRetry)
+        val btnGoHome = findViewById<MaterialButton>(R.id.btnGoHome)
 
         setupWebView()
         setupBackNavigation()
 
-        swipeRefresh.setColorSchemeResources(R.color.brand_primary)
+        swipeRefresh.setColorSchemeResources(R.color.brand_primary, R.color.brand_gold)
         swipeRefresh.setOnRefreshListener {
-            webView.reload()
+            if (!isNetworkConnected()) {
+                swipeRefresh.isRefreshing = false
+                showOfflineState(true)
+            } else {
+                webView.reload()
+            }
         }
 
         btnRetry.setOnClickListener {
+            if (!isNetworkConnected()) {
+                Toast.makeText(this, "Perangkat masih offline. Periksa jaringan Anda.", Toast.LENGTH_SHORT).show()
+            } else {
+                offlineOverlay.visibility = View.GONE
+                webView.reload()
+            }
+        }
+
+        btnGoHome.setOnClickListener {
             offlineOverlay.visibility = View.GONE
-            webView.reload()
+            webView.loadUrl("${BuildConfig.BASE_URL}${BuildConfig.START_PATH}")
         }
 
         updateManager = AppUpdateManager(this)
         updateManager.checkForUpdate()
 
-        val openFromNotif = intent?.getStringExtra(EXTRA_OPEN_URL)
-        val prefs = getSharedPreferences("smanben_prefs", Context.MODE_PRIVATE)
-        val savedUrl = prefs.getString("last_portal_url", null)
-        val hasCookies = !CookieManager.getInstance().getCookie(BuildConfig.BASE_URL).isNullOrBlank()
-
-        val initialUrl = when {
-            !openFromNotif.isNullOrBlank() && openFromNotif.startsWith(BuildConfig.BASE_URL) -> openFromNotif
-            hasCookies && !savedUrl.isNullOrBlank() && savedUrl.startsWith(BuildConfig.BASE_URL) -> savedUrl
-            else -> "${BuildConfig.BASE_URL}${BuildConfig.START_PATH}"
-        }
+        val initialUrl = resolveStartUrl(intent)
         webView.loadUrl(initialUrl)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val target = intent.getStringExtra(EXTRA_OPEN_URL)
-        if (!target.isNullOrBlank() && target.startsWith(BuildConfig.BASE_URL)) {
-            webView.loadUrl(target)
+        val deepTarget = extractTrustedDeepLink(intent)
+        if (!deepTarget.isNullOrBlank()) {
+            offlineOverlay.visibility = View.GONE
+            webView.loadUrl(deepTarget)
         }
+    }
+
+    private fun resolveStartUrl(intent: Intent?): String {
+        val deepTarget = extractTrustedDeepLink(intent)
+        if (!deepTarget.isNullOrBlank()) return deepTarget
+
+        val savedUrl = SecurePrefs.getLastPortalUrl(this)
+        val hasCookies = !CookieManager.getInstance().getCookie(BuildConfig.BASE_URL).isNullOrBlank()
+        if (hasCookies && !savedUrl.isNullOrBlank() && isTrustedUrl(savedUrl)) {
+            return savedUrl
+        }
+        return "${BuildConfig.BASE_URL}${BuildConfig.START_PATH}"
+    }
+
+    private fun extractTrustedDeepLink(intent: Intent?): String? {
+        val fromNotif = intent?.getStringExtra(EXTRA_OPEN_URL)
+        if (!fromNotif.isNullOrBlank() && isTrustedUrl(fromNotif)) {
+            return fromNotif
+        }
+        val dataUri = intent?.data ?: return null
+        val scheme = dataUri.scheme?.lowercase().orEmpty()
+        if (scheme == "https" && isTrustedOrigin(dataUri)) {
+            return dataUri.toString()
+        }
+        if (scheme == "smanben" && dataUri.host.equals("open", ignoreCase = true)) {
+            val cleanPath = dataUri.path?.trimStart('/').orEmpty().ifBlank { "app" }
+            val query = dataUri.encodedQuery?.let { "?$it" }.orEmpty()
+            return "${BuildConfig.BASE_URL}/$cleanPath$query"
+        }
+        return null
+    }
+
+    private fun isTrustedOrigin(uri: Uri?): Boolean {
+        val host = uri?.host?.lowercase().orEmpty()
+        return host.isNotBlank() && baseHost.isNotBlank() && host == baseHost
+    }
+
+    private fun isTrustedUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val parsed = Uri.parse(url)
+        return parsed.scheme.equals("https", ignoreCase = true) && isTrustedOrigin(parsed)
+    }
+
+    private fun isNetworkConnected(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun showOfflineState(offline: Boolean) {
+        if (offline) {
+            offlineTitle.text = getString(R.string.offline_title)
+            offlineDesc.text = getString(R.string.offline_desc)
+        } else {
+            offlineTitle.text = "Gagal Memuat Halaman"
+            offlineDesc.text = "Server sedang sibuk atau koneksi tidak stabil. Ketuk Coba Lagi atau kembali ke Beranda."
+        }
+        offlineOverlay.visibility = View.VISIBLE
+    }
+
+    private fun promptEnableGpsIfDisabled() {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+        val enabled = try {
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        } catch (_: Exception) {
+            true
+        }
+        if (!enabled && !isFinishing) {
+            AlertDialog.Builder(this)
+                .setTitle("GPS Belum Aktif")
+                .setMessage("Aktifkan Layanan Lokasi (GPS) pada perangkat Anda agar absensi radius sekolah akurat.")
+                .setPositiveButton("Buka Pengaturan Lokasi") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                }
+                .setNegativeButton("Nanti", null)
+                .show()
+        }
+    }
+
+    private fun showPermissionSettingsHint(title: String, message: String) {
+        if (isFinishing) return
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("Pengaturan Aplikasi") { _, _ ->
+                val intent = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", packageName, null)
+                )
+                startActivity(intent)
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -172,10 +314,13 @@ class MainActivity : AppCompatActivity() {
     inner class NativeAppBridge {
         @JavascriptInterface
         fun notify(title: String, body: String, url: String?) {
-            val cleanTitle = title.ifBlank { "Portal SMAN Benlutu" }
+            // Validate active WebView host before trusting JS bridge calls
+            if (!currentWebHost.equals(baseHost, ignoreCase = true)) return
+            val cleanTitle = title.ifBlank { "SMAN Benlutu Mobile" }
             if (body.isBlank()) return
+            val safeUrl = if (url.isNullOrBlank() || url.startsWith("/") || isTrustedUrl(url)) url else "/app"
             val key = "js_${System.currentTimeMillis()}_${cleanTitle.hashCode()}"
-            NotificationHelper.showNotification(applicationContext, key, cleanTitle, body, url)
+            NotificationHelper.showNotification(applicationContext, key, cleanTitle, body, safeUrl)
         }
     }
 
@@ -183,7 +328,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupWebView() {
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
-        cookieManager.setAcceptThirdPartyCookies(webView, true)
+        cookieManager.setAcceptThirdPartyCookies(webView, false)
 
         webView.addJavascriptInterface(NativeAppBridge(), "SMANBenApp")
 
@@ -191,7 +336,7 @@ class MainActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
-            allowFileAccess = true
+            allowFileAccess = false
             allowContentAccess = true
             mediaPlaybackRequiresUserGesture = false
             setGeolocationEnabled(true)
@@ -218,7 +363,7 @@ class MainActivity : AppCompatActivity() {
                         addRequestHeader("Cookie", cookies)
                     }
                     setTitle(fileName)
-                    setDescription("Mengunduh dokumen sekolah...")
+                    setDescription("Mengunduh dokumen SMA Negeri Benlutu...")
                     setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
                 }
@@ -226,22 +371,21 @@ class MainActivity : AppCompatActivity() {
                 dm.enqueue(req)
                 Toast.makeText(this, "Mengunduh $fileName...", Toast.LENGTH_SHORT).show()
             } catch (_: Exception) {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                openExternal(Uri.parse(url))
             }
         }
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url ?: return false
-                val scheme = uri.scheme?.lowercase() ?: ""
+                val scheme = uri.scheme?.lowercase().orEmpty()
 
                 if (scheme == "tel" || scheme == "mailto" || scheme == "whatsapp" || scheme == "intent") {
                     openExternal(uri)
                     return true
                 }
 
-                val baseHost = Uri.parse(BuildConfig.BASE_URL).host ?: ""
-                val targetHost = uri.host ?: ""
+                val targetHost = uri.host.orEmpty()
                 if (targetHost.isNotBlank() && baseHost.isNotBlank() && !targetHost.equals(baseHost, ignoreCase = true)) {
                     openExternal(uri)
                     return true
@@ -255,9 +399,8 @@ class MainActivity : AppCompatActivity() {
                 errorResponse: WebResourceResponse
             ) {
                 super.onReceivedHttpError(view, request, errorResponse)
-                // If initial /login or /signin returns 404 (e.g. server transition), fallback cleanly to homepage
                 if (request.isForMainFrame && errorResponse.statusCode == 404 && !fallbackTried) {
-                    val path = request.url?.path ?: ""
+                    val path = request.url?.path.orEmpty()
                     if (path == "/app" || path == "/login" || path == "/signin") {
                         fallbackTried = true
                         view.post { view.loadUrl("${BuildConfig.BASE_URL}/") }
@@ -268,25 +411,26 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
                 swipeRefresh.isRefreshing = false
+                currentWebHost = url?.let { Uri.parse(it).host.orEmpty().lowercase() }.orEmpty()
 
-                // Persist cookies to disk + cache for background NotificationWorker
                 val cm = CookieManager.getInstance()
                 cm.flush()
                 val liveCookies = cm.getCookie(BuildConfig.BASE_URL).orEmpty()
 
-                if (!url.isNullOrBlank() && url.startsWith(BuildConfig.BASE_URL)) {
-                    val prefs = getSharedPreferences("smanben_prefs", Context.MODE_PRIVATE)
-                    val editor = prefs.edit()
-                    if (liveCookies.isNotBlank()) {
-                        editor.putString("auth_cookie_cache", liveCookies)
+                if (isTrustedUrl(url)) {
+                    val path = Uri.parse(url).path.orEmpty()
+                    if (path.startsWith("/logout")) {
+                        SecurePrefs.clearSession(this@MainActivity)
+                    } else if (path.startsWith("/signin") || path.startsWith("/login")) {
+                        SecurePrefs.clearSession(this@MainActivity)
+                    } else {
+                        if (liveCookies.isNotBlank()) {
+                            SecurePrefs.saveAuthCookies(this@MainActivity, liveCookies)
+                        }
+                        if (path.startsWith("/app") || path.startsWith("/gtk") || path.startsWith("/siswa") || path.startsWith("/admin")) {
+                            SecurePrefs.saveLastPortalUrl(this@MainActivity, url!!)
+                        }
                     }
-                    val path = Uri.parse(url).path ?: ""
-                    if (path.startsWith("/signin") || path.startsWith("/login") || path.startsWith("/logout")) {
-                        editor.remove("last_portal_url")
-                    } else if (path.startsWith("/app") || path.startsWith("/gtk") || path.startsWith("/siswa")) {
-                        editor.putString("last_portal_url", url)
-                    }
-                    editor.apply()
                 }
 
                 if (!hasLoadedOnce) {
@@ -302,7 +446,7 @@ class MainActivity : AppCompatActivity() {
                 if (request.isForMainFrame) {
                     swipeRefresh.isRefreshing = false
                     splashOverlay.visibility = View.GONE
-                    offlineOverlay.visibility = View.VISIBLE
+                    showOfflineState(!isNetworkConnected())
                 }
             }
         }
@@ -318,6 +462,10 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPermissionRequest(request: PermissionRequest) {
+                if (!isTrustedOrigin(request.origin)) {
+                    request.deny()
+                    return
+                }
                 val needsCamera = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
                 if (!needsCamera) {
                     request.grant(request.resources)
@@ -336,10 +484,15 @@ class MainActivity : AppCompatActivity() {
                 origin: String,
                 callback: GeolocationPermissions.Callback
             ) {
+                if (!isTrustedOrigin(Uri.parse(origin))) {
+                    callback.invoke(origin, false, false)
+                    return
+                }
                 val hasFine = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 val hasCoarse = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 if (hasFine || hasCoarse) {
                     callback.invoke(origin, true, false)
+                    promptEnableGpsIfDisabled()
                 } else {
                     pendingGeoOrigin = origin
                     pendingGeoCallback = callback
@@ -359,11 +512,39 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
+                pendingCameraPhotoUri = null
+
                 return try {
-                    fileChooserLauncher.launch(fileChooserParams.createIntent())
+                    val contentIntent = fileChooserParams.createIntent()
+                    val acceptTypes = fileChooserParams.acceptTypes.joinToString(",").lowercase()
+                    val wantsImage = acceptTypes.isBlank() || acceptTypes.contains("image") || acceptTypes.contains("*/*")
+
+                    val chooser = Intent(Intent.ACTION_CHOOSER).apply {
+                        putExtra(Intent.EXTRA_INTENT, contentIntent)
+                        putExtra(Intent.EXTRA_TITLE, "Pilih File atau Ambil Foto")
+                    }
+
+                    if (wantsImage && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        val photoFile = File.createTempFile("smanben_cam_", ".jpg", cacheDir)
+                        val photoUri = FileProvider.getUriForFile(
+                            this@MainActivity,
+                            "${packageName}.fileprovider",
+                            photoFile
+                        )
+                        pendingCameraPhotoUri = photoUri
+                        val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                            putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
+                            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
+                    }
+
+                    fileChooserLauncher.launch(chooser)
                     true
                 } catch (_: Exception) {
                     this@MainActivity.filePathCallback = null
+                    pendingCameraPhotoUri = null
                     false
                 }
             }
@@ -375,14 +556,19 @@ class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 if (webView.canGoBack()) {
                     webView.goBack()
+                    return
+                }
+                val currentPath = webView.url?.let { Uri.parse(it).path.orEmpty() }.orEmpty()
+                if (currentPath.isNotBlank() && currentPath != "/app" && !currentPath.startsWith("/signin")) {
+                    webView.loadUrl("${BuildConfig.BASE_URL}${BuildConfig.START_PATH}")
+                    return
+                }
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressedMs < 2000) {
+                    finish()
                 } else {
-                    val now = System.currentTimeMillis()
-                    if (now - lastBackPressedMs < 2000) {
-                        finish()
-                    } else {
-                        lastBackPressedMs = now
-                        Toast.makeText(this@MainActivity, "Tekan kembali sekali lagi untuk keluar", Toast.LENGTH_SHORT).show()
-                    }
+                    lastBackPressedMs = now
+                    Toast.makeText(this@MainActivity, "Tekan kembali sekali lagi untuk keluar", Toast.LENGTH_SHORT).show()
                 }
             }
         })

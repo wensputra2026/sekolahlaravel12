@@ -113,18 +113,76 @@
         @php
             $pollCookie = request()->cookie('poll_' . $polling->id);
             $hasVoted = !empty($pollCookie);
+            $sidebarPollOpts = collect($polling->options)->map(fn ($o) => [
+                'id' => (int) $o->id,
+                'option_text' => (string) $o->option_text,
+                'votes' => (int) $o->votes,
+                'percentage' => (int) ($o->percentage ?? 0),
+            ])->values();
         @endphp
-        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs" x-data="{ showResults: {{ $hasVoted ? 'true' : 'false' }} }">
+        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs"
+             x-data="{
+                 showResults: {{ $hasVoted ? 'true' : 'false' }},
+                 hasVoted: {{ $hasVoted ? 'true' : 'false' }},
+                 options: @js($sidebarPollOpts),
+                 totalVotes: {{ (int) ($polling->total_votes ?? 0) }},
+                 selectedId: '',
+                 submitting: false,
+                 statusMsg: @js(session('polling_status') ?: ''),
+                 statusErr: false,
+                 async submitVote() {
+                     if (!this.selectedId) {
+                         this.statusErr = true;
+                         this.statusMsg = 'Silakan pilih salah satu jawaban terlebih dahulu.';
+                         return;
+                     }
+                     this.submitting = true;
+                     this.statusMsg = '';
+                     this.statusErr = false;
+                     try {
+                         const res = await fetch('{{ route('public.polling.submit') }}', {
+                             method: 'POST',
+                             headers: {
+                                 'Content-Type': 'application/json',
+                                 'Accept': 'application/json',
+                                 'X-Requested-With': 'XMLHttpRequest',
+                                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                             },
+                             body: JSON.stringify({
+                                 polling_id: {{ (int) $polling->id }},
+                                 option_id: Number(this.selectedId)
+                             })
+                         });
+                         const data = await res.json();
+                         if (res.ok && data.ok) {
+                             this.options = data.options || this.options;
+                             this.totalVotes = data.total_votes ?? this.totalVotes;
+                             this.hasVoted = true;
+                             this.showResults = true;
+                             this.statusErr = false;
+                             this.statusMsg = data.message || 'Terima kasih atas partisipasi Anda.';
+                         } else {
+                             this.statusErr = true;
+                             this.statusMsg = data.message || 'Gagal mengirim suara. Silakan coba lagi.';
+                         }
+                     } catch (_) {
+                         this.statusErr = true;
+                         this.statusMsg = 'Terjadi gangguan jaringan. Silakan coba lagi.';
+                     } finally {
+                         this.submitting = false;
+                     }
+                 }
+             }">
             <div class="flex items-center gap-2 mb-3 pb-2.5 border-b border-gray-100">
                 <span class="w-1.5 h-4 rounded-full bg-brand-600"></span>
                 <h4 class="text-sm font-bold text-gray-900">Jajak Pendapat</h4>
             </div>
 
-            @if(session('polling_status'))
-                <div class="mb-3 p-2.5 rounded-xl bg-brand-50 border border-brand-200 text-xs text-brand-700">
-                    {{ session('polling_status') }}
-                </div>
-            @endif
+            <template x-if="statusMsg">
+                <div class="mb-3 p-2.5 rounded-xl border text-xs"
+                     :class="statusErr ? 'bg-error-50 border-error-200 text-error-700' : 'bg-brand-50 border-brand-200 text-brand-700'"
+                     x-text="statusMsg"></div>
+            </template>
 
             <p class="text-xs sm:text-sm font-semibold text-gray-800 leading-snug mb-3.5">
                 {{ $polling->question }}
@@ -132,20 +190,21 @@
 
             <!-- Form Vote -->
             <div x-show="!showResults">
-                <form action="{{ route('public.polling.submit') }}" method="POST" class="space-y-2.5">
+                <form action="{{ route('public.polling.submit') }}" method="POST" @submit.prevent="submitVote()" class="space-y-2.5">
                     @csrf
                     <input type="hidden" name="polling_id" value="{{ $polling->id }}">
-                    @foreach($polling->options as $opt)
+                    <template x-for="opt in options" :key="opt.id">
                         <label class="flex items-center gap-2.5 p-2 rounded-xl border border-gray-200 hover:border-brand-300 hover:bg-gray-50/60 cursor-pointer transition text-xs sm:text-sm text-gray-700">
-                            <input type="radio" name="option_id" value="{{ $opt->id }}" required class="text-brand-600 focus:ring-brand-500">
-                            <span>{{ $opt->option_text }}</span>
+                            <input type="radio" name="option_id" :value="opt.id" x-model="selectedId" :disabled="submitting" class="text-brand-600 focus:ring-brand-500">
+                            <span x-text="opt.option_text"></span>
                         </label>
-                    @endforeach
+                    </template>
                     <div class="pt-2 flex items-center gap-2">
-                        <button type="submit" class="flex-1 py-2 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-theme-xs transition">
-                            Kirim Vote
+                        <button type="submit" :disabled="submitting" class="flex-1 py-2 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-xs font-semibold shadow-theme-xs transition cursor-pointer">
+                            <span x-show="!submitting">Kirim Vote</span>
+                            <span x-show="submitting" x-cloak>Mengirim...</span>
                         </button>
-                        <button type="button" @click="showResults = true" class="py-2 px-3 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium transition">
+                        <button type="button" @click="showResults = true" class="py-2 px-3 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium transition cursor-pointer">
                             Lihat Hasil
                         </button>
                     </div>
@@ -154,29 +213,26 @@
 
             <!-- Hasil Polling -->
             <div x-show="showResults" x-cloak class="space-y-3">
-                @foreach($polling->options as $opt)
+                <template x-for="opt in options" :key="'res-' + opt.id">
                     <div>
                         <div class="flex items-center justify-between text-xs text-gray-700 font-medium mb-1">
-                            <span>{{ $opt->option_text }}</span>
-                            <span class="font-bold text-brand-600">{{ $opt->percentage }}% ({{ $opt->votes }})</span>
+                            <span x-text="opt.option_text"></span>
+                            <span class="font-bold text-brand-600" x-text="opt.percentage + '% (' + opt.votes + ')'"></span>
                         </div>
                         <div class="w-full h-2 rounded-full bg-gray-100 overflow-hidden">
-                            <div class="h-full bg-brand-600 rounded-full transition-all duration-500" style="width: {{ $opt->percentage }}%"></div>
+                            <div class="h-full bg-brand-600 rounded-full transition-all duration-500" :style="'width: ' + opt.percentage + '%'"></div>
                         </div>
                     </div>
-                @endforeach
+                </template>
                 <div class="pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
-                    <span class="text-gray-500">Total: <strong>{{ $polling->total_votes }} suara</strong></span>
-                    @if(!$hasVoted)
-                        <button type="button" @click="showResults = false" class="text-brand-600 font-medium hover:underline">
-                            Kembali ke Vote
-                        </button>
-                    @else
-                        <span class="text-success-600 font-semibold inline-flex items-center gap-1">
-                            <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                            Sudah memilih
-                        </span>
-                    @endif
+                    <span class="text-gray-500">Total: <strong x-text="totalVotes + ' suara'"></strong></span>
+                    <button type="button" x-show="!hasVoted" @click="showResults = false" class="text-brand-600 font-medium hover:underline cursor-pointer">
+                        Kembali ke Vote
+                    </button>
+                    <span x-show="hasVoted" x-cloak class="text-success-600 font-semibold inline-flex items-center gap-1">
+                        <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        Sudah memilih
+                    </span>
                 </div>
             </div>
         </div>

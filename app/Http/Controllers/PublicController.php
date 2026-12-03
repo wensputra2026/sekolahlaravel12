@@ -178,16 +178,18 @@ class PublicController extends Controller
         ])->values();
 
         $msg = 'Terima kasih atas partisipasi Anda.';
-        if ($request->expectsJson()) {
+        $pollCookie = cookie('poll_' . $validated['polling_id'], (string) $validated['option_id'], 60 * 24 * 30);
+
+        if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
                 'ok' => true,
                 'message' => $msg,
                 'total_votes' => $totalVotes,
                 'options' => $formatted,
-            ]);
+            ])->withCookie($pollCookie);
         }
 
-        return redirect('/#polling')->with('polling_status', $msg);
+        return back()->with('polling_status', $msg)->withCookie($pollCookie);
     }
 
     public function commentSubmit(Request $request)

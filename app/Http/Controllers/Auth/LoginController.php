@@ -9,7 +9,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
@@ -37,6 +39,14 @@ class LoginController extends Controller
         }
 
         $loginInput = trim($credentials['email']);
+        $throttleKey = Str::lower($loginInput) . '|' . $request->ip();
+        if (RateLimiter::tooManyAttempts($throttleKey, 10)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            throw ValidationException::withMessages([
+                'email' => "Terlalu banyak percobaan login. Silakan coba lagi dalam {$seconds} detik.",
+            ]);
+        }
+
         $password = $credentials['password'];
         $ua = (string) $request->userAgent();
         $isMobileApp = str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS');
@@ -74,19 +84,32 @@ class LoginController extends Controller
         }
 
         if (!$user) {
+            RateLimiter::hit($throttleKey, 60);
             throw ValidationException::withMessages([
                 'email' => 'Email, NISN, atau kata sandi tidak sesuai.',
             ]);
         }
 
-        $passwordValid = Hash::check($password, $user->password)
-            || (!empty($user->password_plain) && $user->password_plain === $password);
+        $matchedHash = Hash::check($password, $user->password);
+        $matchedLegacyPlain = !$matchedHash && !empty($user->password_plain) && hash_equals((string) $user->password_plain, $password);
 
-        if (!$passwordValid) {
+        if (!$matchedHash && !$matchedLegacyPlain) {
+            RateLimiter::hit($throttleKey, 60);
             throw ValidationException::withMessages([
                 'email' => 'Email, NISN, atau kata sandi tidak sesuai.',
             ]);
         }
+
+        // Automatically upgrade legacy plaintext passwords to bcrypt hash on successful sign-in
+        if ($matchedLegacyPlain) {
+            try {
+                $user->password = Hash::make($password);
+                $user->save();
+            } catch (\Throwable $e) {
+            }
+        }
+
+        RateLimiter::clear($throttleKey);
 
         if (strtolower((string) $user->status) !== 'active') {
             throw ValidationException::withMessages([
@@ -128,11 +151,11 @@ class LoginController extends Controller
             }
         }
 
-        if ($normalizedRole === 'admin') {
-            return redirect()->intended('/admin/dashboard');
-        }
         if ($isMobileApp) {
             return redirect()->route('mobile.home');
+        }
+        if ($normalizedRole === 'admin') {
+            return redirect()->intended('/admin/dashboard');
         }
         if ($normalizedRole === 'siswa') {
             return redirect()->intended('/siswa/dashboard');

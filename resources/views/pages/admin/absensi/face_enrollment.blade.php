@@ -436,7 +436,7 @@ window.__faceApiLoader = window.__faceApiLoader || (function () {
 
 window.__faceEnrollApp = function () {
     const SAVE_URL = @json($baseUrl . '/save');
-    const CSRF_TOKEN = @json(csrf_token());
+    const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || @json(csrf_token());
 
     return {
         modalOpen: false,
@@ -488,10 +488,17 @@ window.__faceEnrollApp = function () {
                 });
                 const v = this.$refs.enrollVideo;
                 if (v) {
-                    v.srcObject = this.stream;
-                    v.onloadedmetadata = () => {
+                    const markReady = async () => {
+                        try { await v.play(); } catch (_) {}
                         this.cameraReady = true;
                     };
+                    v.onloadedmetadata = markReady;
+                    v.srcObject = this.stream;
+                    if (v.readyState >= 2) {
+                        await markReady();
+                    } else {
+                        try { await v.play(); } catch (_) {}
+                    }
                 }
             } catch (err) {
                 this.setStatus('Izin kamera ditolak atau kamera tidak ditemukan. Anda dapat menggunakan tab Upload / Foto Profil.', 'error');
@@ -616,7 +623,7 @@ window.__faceEnrollApp = function () {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                        'X-CSRF-TOKEN': getCsrfToken(),
                         'Accept': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest',
                     },

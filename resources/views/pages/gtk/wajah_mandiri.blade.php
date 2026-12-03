@@ -150,13 +150,23 @@ window.__gtkSelfFaceEnroll = function () {
             }
             try {
                 this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
-                if (this.$refs.video) {
-                    this.$refs.video.srcObject = this.stream;
-                    this.$refs.video.onloadedmetadata = () => { this.cameraReady = true; };
+                const v = this.$refs.video;
+                if (v) {
+                    const markReady = async () => {
+                        try { await v.play(); } catch (_) {}
+                        this.cameraReady = true;
+                    };
+                    v.onloadedmetadata = markReady;
+                    v.srcObject = this.stream;
+                    if (v.readyState >= 2) {
+                        await markReady();
+                    } else {
+                        try { await v.play(); } catch (_) {}
+                    }
                 }
-            } catch (_) {
+            } catch (err) {
                 this.statusType = 'error';
-                this.statusMsg = 'Izin kamera ditolak. Izinkan akses kamera atau gunakan tab Upload Foto.';
+                this.statusMsg = 'Izin kamera ditolak atau kamera sibuk. Izinkan akses kamera atau gunakan tab Upload Foto.';
             }
         },
 

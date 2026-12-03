@@ -41,12 +41,12 @@
                         @endif
 
                         @if($hasCaption)
-                            <!-- Dark gradient overlay only when custom caption is present -->
-                            <div class="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-900/60 to-transparent"></div>
+                            <!-- Prestigious Navy & Gold gradient overlay when caption is present -->
+                            <div class="absolute inset-0 bg-gradient-to-r from-[#071b4d]/95 via-[#0b3d91]/70 to-transparent"></div>
                             <div class="public-container relative z-10 py-12 sm:py-20 max-w-4xl">
-                                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-white/15 backdrop-blur-md text-amber-300 border border-white/20 mb-4" data-aos="fade-down">
-                                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                                    {{ $schoolName }}
+                                <span class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-extrabold bg-warning-400/20 backdrop-blur-md text-warning-300 border border-warning-400/40 mb-4" data-aos="fade-down">
+                                    <span class="w-2 h-2 rounded-full bg-warning-400 animate-pulse"></span>
+                                    {{ $schoolName }} &bull; {{ data_get($school, 'motto', 'Ilmu Untuk Masa Depanku') }}
                                 </span>
                                 @if($hasTitle)
                                     <h1 class="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight drop-shadow-md" data-aos="fade-up">
@@ -54,19 +54,19 @@
                                     </h1>
                                 @endif
                                 @if($hasDesc)
-                                    <p class="mt-4 text-base sm:text-lg text-slate-200 line-clamp-3 max-w-2xl leading-relaxed drop-shadow-sm" data-aos="fade-up" data-aos-delay="100">
+                                    <p class="mt-4 text-base sm:text-lg text-slate-100/90 line-clamp-3 max-w-2xl leading-relaxed drop-shadow-sm" data-aos="fade-up" data-aos-delay="100">
                                         {{ $slider->description }}
                                     </p>
                                 @endif
                                 <div class="mt-8 flex flex-wrap items-center gap-3" data-aos="fade-up" data-aos-delay="200">
                                     @if($slider->button_1_text && $slider->button_1_url)
-                                        <a href="{{ str_starts_with($slider->button_1_url, 'http') ? $slider->button_1_url : url(ltrim($slider->button_1_url, '/')) }}" class="inline-flex items-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold text-white bg-brand-500 hover:bg-brand-600 transition-all shadow-theme-xs">
+                                        <a href="{{ str_starts_with($slider->button_1_url, 'http') ? $slider->button_1_url : url(ltrim($slider->button_1_url, '/')) }}" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-extrabold text-[#071b4d] bg-warning-400 hover:bg-warning-300 transition-all shadow-md">
                                             <span>{{ $slider->button_1_text }}</span>
                                             <span>→</span>
                                         </a>
                                     @endif
                                     @if($slider->button_2_text && $slider->button_2_url)
-                                        <a href="{{ str_starts_with($slider->button_2_url, 'http') ? $slider->button_2_url : url(ltrim($slider->button_2_url, '/')) }}" class="inline-flex items-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold text-white bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 transition-all">
+                                        <a href="{{ str_starts_with($slider->button_2_url, 'http') ? $slider->button_2_url : url(ltrim($slider->button_2_url, '/')) }}" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold text-white bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/25 transition-all">
                                             <span>{{ $slider->button_2_text }}</span>
                                         </a>
                                     @endif
@@ -108,9 +108,9 @@
                     animation-play-state: paused;
                 }
             </style>
-            <div class="quote-marquee-wrap absolute inset-x-0 bottom-0 z-20 bg-slate-950/80 backdrop-blur-md border-t border-white/15 text-white">
+            <div class="quote-marquee-wrap absolute inset-x-0 bottom-0 z-20 bg-[#071b4d]/90 backdrop-blur-md border-t border-warning-400/35 text-white">
                 <div class="public-container flex items-center gap-3 py-2.5">
-                    <span class="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-brand-500 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white shadow-xs">
+                    <span class="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-warning-400 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#071b4d] shadow-xs">
                         Kutipan
                     </span>
                     <div class="relative flex-1 overflow-hidden">
@@ -133,79 +133,89 @@
         @endif
     </section>
 
-    <!-- 2. STATS BAND (Elevated TailAdmin Brand Gradient Strip) -->
-    <section class="relative bg-gradient-to-r from-[#0c111d] via-[#1d2939] to-[#2a34c7] text-white py-8 sm:py-10 border-b border-white/10">
+    <!-- 2. STATS BAND (Prestigious Navy & Gold Strip) -->
+    <div class="public-gold-bar h-1 w-full"></div>
+    <section class="public-navy-bg relative text-white py-8 sm:py-10 border-b border-white/10">
         <div class="public-container">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
-                <a href="{{ route('public.students.index') }}" class="flex items-center gap-4 rounded-2xl bg-white/8 hover:bg-white/14 border border-white/12 p-5 backdrop-blur-sm transition-all group" data-aos="fade-up">
-                    <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-500/25 text-white border border-white/15 group-hover:scale-105 transition-transform">
+                <a href="{{ route('public.students.index') }}" class="flex items-center gap-4 rounded-2xl bg-white/10 hover:bg-white/16 border border-white/15 hover:border-warning-400/50 p-5 backdrop-blur-sm transition-all group" data-aos="fade-up">
+                    <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-warning-400/20 text-warning-300 border border-warning-400/35 group-hover:scale-105 transition-transform">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/></svg>
                     </span>
                     <div class="text-start">
                         <div class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">{{ number_format($stats['students'], 0, ',', '.') }}</div>
-                        <div class="text-xs font-medium text-white/75 uppercase tracking-wider">Peserta Didik Aktif</div>
+                        <div class="text-xs font-semibold text-warning-200/90 uppercase tracking-wider">Peserta Didik Aktif</div>
                     </div>
                 </a>
-                <a href="{{ route('public.staff') }}" class="flex items-center gap-4 rounded-2xl bg-white/8 hover:bg-white/14 border border-white/12 p-5 backdrop-blur-sm transition-all group" data-aos="fade-up" data-aos-delay="100">
-                    <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-500/25 text-white border border-white/15 group-hover:scale-105 transition-transform">
+                <a href="{{ route('public.staff') }}" class="flex items-center gap-4 rounded-2xl bg-white/10 hover:bg-white/16 border border-white/15 hover:border-warning-400/50 p-5 backdrop-blur-sm transition-all group" data-aos="fade-up" data-aos-delay="100">
+                    <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-warning-400/20 text-warning-300 border border-warning-400/35 group-hover:scale-105 transition-transform">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                     </span>
                     <div class="text-start">
                         <div class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">{{ number_format($stats['staff'], 0, ',', '.') }}</div>
-                        <div class="text-xs font-medium text-white/75 uppercase tracking-wider">Guru &amp; Tenaga Kependidikan</div>
+                        <div class="text-xs font-semibold text-warning-200/90 uppercase tracking-wider">Guru &amp; Tenaga Kependidikan</div>
                     </div>
                 </a>
-                <a href="{{ route('public.statistics') }}" class="flex items-center gap-4 rounded-2xl bg-white/8 hover:bg-white/14 border border-white/12 p-5 backdrop-blur-sm transition-all group" data-aos="fade-up" data-aos-delay="200">
-                    <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-500/25 text-white border border-white/15 group-hover:scale-105 transition-transform">
+                <a href="{{ route('public.statistics') }}" class="flex items-center gap-4 rounded-2xl bg-white/10 hover:bg-white/16 border border-white/15 hover:border-warning-400/50 p-5 backdrop-blur-sm transition-all group" data-aos="fade-up" data-aos-delay="200">
+                    <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-warning-400/20 text-warning-300 border border-warning-400/35 group-hover:scale-105 transition-transform">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
                     </span>
                     <div class="text-start">
                         <div class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">{{ number_format($stats['classes'], 0, ',', '.') }}</div>
-                        <div class="text-xs font-medium text-white/75 uppercase tracking-wider">Rombongan Belajar</div>
+                        <div class="text-xs font-semibold text-warning-200/90 uppercase tracking-wider">Rombongan Belajar</div>
                     </div>
                 </a>
             </div>
         </div>
     </section>
 
-    <!-- 2B. LAYANAN CEPAT PENGUNJUNG -->
-    <section class="py-8 bg-white border-b border-gray-100">
+    <!-- 2B. LAYANAN CEPAT PENGUNJUNG & EKOSISTEM DIGITAL -->
+    <section class="py-7 bg-white border-b border-slate-200/80 shadow-xs">
         <div class="public-container">
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" data-aos="fade-up">
-                <a href="{{ route('public.ppdb') }}" class="flex items-center gap-3 rounded-2xl border border-gray-200 bg-gray-50/60 hover:bg-brand-50/60 hover:border-brand-300 p-4 transition-all group no-underline">
-                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500 text-white shadow-xs group-hover:scale-105 transition-transform">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4" data-aos="fade-up">
+                <a href="{{ route('public.ppdb') }}" class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#eff4ff] hover:border-[#0b3d91]/40 p-3.5 transition-all group no-underline">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0b3d91] text-warning-300 shadow-xs group-hover:scale-105 transition-transform">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                     </span>
                     <div class="min-w-0 text-start">
-                        <div class="text-xs sm:text-sm font-bold text-gray-900 group-hover:text-brand-600 truncate">PPDB Online</div>
-                        <div class="text-[11px] text-gray-500 truncate">Daftar &amp; cek seleksi</div>
+                        <div class="text-xs sm:text-sm font-bold text-[#071b4d] group-hover:text-[#0b3d91] truncate">PPDB Online</div>
+                        <div class="text-[11px] text-slate-500 truncate">Daftar &amp; cek seleksi</div>
                     </div>
                 </a>
-                <a href="{{ route('public.announcements') }}" class="flex items-center gap-3 rounded-2xl border border-gray-200 bg-gray-50/60 hover:bg-brand-50/60 hover:border-brand-300 p-4 transition-all group no-underline">
-                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs group-hover:scale-105 transition-transform">
+                <a href="{{ route('public.announcements') }}" class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#eff4ff] hover:border-[#0b3d91]/40 p-3.5 transition-all group no-underline">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning-400 text-[#071b4d] shadow-xs group-hover:scale-105 transition-transform">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>
                     </span>
                     <div class="min-w-0 text-start">
-                        <div class="text-xs sm:text-sm font-bold text-gray-900 group-hover:text-brand-600 truncate">Pengumuman</div>
-                        <div class="text-[11px] text-gray-500 truncate">Info resmi sekolah</div>
+                        <div class="text-xs sm:text-sm font-bold text-[#071b4d] group-hover:text-[#0b3d91] truncate">Pengumuman</div>
+                        <div class="text-[11px] text-slate-500 truncate">Info resmi sekolah</div>
                     </div>
                 </a>
-                <a href="{{ route('public.downloads') }}" class="flex items-center gap-3 rounded-2xl border border-gray-200 bg-gray-50/60 hover:bg-brand-50/60 hover:border-brand-300 p-4 transition-all group no-underline">
-                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-xs group-hover:scale-105 transition-transform">
+                <a href="{{ route('public.downloads') }}" class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#eff4ff] hover:border-[#0b3d91]/40 p-3.5 transition-all group no-underline">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs group-hover:scale-105 transition-transform">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                     </span>
                     <div class="min-w-0 text-start">
-                        <div class="text-xs sm:text-sm font-bold text-gray-900 group-hover:text-brand-600 truncate">Unduhan</div>
-                        <div class="text-[11px] text-gray-500 truncate">Formulir &amp; dokumen</div>
+                        <div class="text-xs sm:text-sm font-bold text-[#071b4d] group-hover:text-[#0b3d91] truncate">Unduhan</div>
+                        <div class="text-[11px] text-slate-500 truncate">Formulir &amp; dokumen</div>
                     </div>
                 </a>
-                <a href="{{ route('public.contact') }}" class="flex items-center gap-3 rounded-2xl border border-gray-200 bg-gray-50/60 hover:bg-brand-50/60 hover:border-brand-300 p-4 transition-all group no-underline">
+                <a href="{{ route('public.download_apk') }}" class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#eff4ff] hover:border-[#0b3d91]/40 p-3.5 transition-all group no-underline">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#071b4d] text-warning-300 shadow-xs group-hover:scale-105 transition-transform">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                    </span>
+                    <div class="min-w-0 text-start">
+                        <div class="text-xs sm:text-sm font-bold text-[#071b4d] group-hover:text-[#0b3d91] truncate">Portal Mobile</div>
+                        <div class="text-[11px] text-slate-500 truncate">Unduh APK Android</div>
+                    </div>
+                </a>
+                <a href="{{ route('public.contact') }}" class="col-span-2 sm:col-span-1 flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#eff4ff] hover:border-[#0b3d91]/40 p-3.5 transition-all group no-underline">
                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-white shadow-xs group-hover:scale-105 transition-transform">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                     </span>
                     <div class="min-w-0 text-start">
-                        <div class="text-xs sm:text-sm font-bold text-gray-900 group-hover:text-brand-600 truncate">Hubungi Kami</div>
-                        <div class="text-[11px] text-gray-500 truncate">Lokasi &amp; layanan</div>
+                        <div class="text-xs sm:text-sm font-bold text-[#071b4d] group-hover:text-[#0b3d91] truncate">Hubungi Kami</div>
+                        <div class="text-[11px] text-slate-500 truncate">Lokasi &amp; layanan</div>
                     </div>
                 </a>
             </div>

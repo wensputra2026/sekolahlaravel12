@@ -130,12 +130,12 @@ Route::get('/bar-chart', function () {
 Route::get('/signin', function (\Illuminate\Http\Request $request) {
     if (auth()->check()) {
         $user = auth()->user();
-        if ($user->isAdmin()) {
-            return redirect('/admin/dashboard');
-        }
         $ua = (string) $request->userAgent();
         if (str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS')) {
             return redirect()->route('mobile.home');
+        }
+        if ($user->isAdmin()) {
+            return redirect('/admin/dashboard');
         }
         if ($user->isSiswa()) {
             return redirect('/siswa/dashboard');
@@ -169,13 +169,20 @@ Route::get('/signin', function (\Illuminate\Http\Request $request) {
     return view('pages.auth.signin', ['title' => 'Masuk']);
 })->name('signin');
 
-// Mobile App UI (Android APK & iOS PWA)
+// Mobile App UI (Android APK & iOS Native)
 Route::prefix('app')->name('mobile.')->group(function () {
     Route::get('/', [\App\Http\Controllers\MobilePortalController::class, 'home'])->name('home');
     Route::get('/menu', [\App\Http\Controllers\MobilePortalController::class, 'menu'])->name('menu');
     Route::get('/informasi', [\App\Http\Controllers\MobilePortalController::class, 'informasi'])->name('informasi');
     Route::get('/pesan', [\App\Http\Controllers\MobilePortalController::class, 'pesan'])->name('pesan');
     Route::get('/profil', [\App\Http\Controllers\MobilePortalController::class, 'profil'])->name('profil');
+});
+
+// Lightweight Mobile JSON API v1 (reuses existing web session auth & business logic, zero table duplication)
+Route::prefix('api/v1')->name('api.v1.')->group(function () {
+    Route::get('/bootstrap', [\App\Http\Controllers\MobilePortalController::class, 'apiBootstrap'])->name('bootstrap');
+    Route::get('/dashboard/summary', [\App\Http\Controllers\MobilePortalController::class, 'apiDashboardSummary'])->name('dashboard.summary');
+    Route::get('/notifications', [\App\Http\Controllers\MobileAppController::class, 'pollNotifications'])->name('notifications');
 });
 
 Route::post('/signin', [LoginController::class, 'store'])->name('signin.store');
@@ -286,7 +293,7 @@ Route::match(['get', 'post'], '/switch-role/{role}', function ($role) {
 
     $ua = (string) request()->userAgent();
     $isNativeApp = str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS');
-    $target = ($isNativeApp && $user && !$user->isAdmin())
+    $target = ($isNativeApp && $user)
         ? route('mobile.home')
         : ($redirects[$cleanRole] ?? '/gtk/dashboard');
     return redirect($target)

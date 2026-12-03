@@ -7,15 +7,28 @@
     <key>CFBundleIdentifier</key>
     <string>com.smanbenlutu.portal</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.0</string>
+    <string>1.2.0</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>4</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.smanbenlutu.portal</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>smanben</string>
+            </array>
+        </dict>
+    </array>
     <key>NSCameraUsageDescription</key>
-    <string>Diperlukan untuk absensi pengenalan wajah dan foto dokumentasi jurnal mengajar.</string>
+    <string>Diperlukan untuk absensi pengenalan wajah, scan barcode perpustakaan, dan foto dokumentasi jurnal mengajar.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Diperlukan untuk memverifikasi radius lokasi sekolah saat absensi.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Diperlukan untuk mengunggah lampiran izin, perangkat ajar, dan foto profil.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Diperlukan untuk menyimpan dokumen atau gambar yang diunduh dari portal sekolah.</string>
     <key>UILaunchScreen</key>
     <dict>
         <key>UIColorName</key>

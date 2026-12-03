@@ -8,13 +8,13 @@ on:
         required: true
         default: 'https://smanben.sch.id'
       version_code:
-        description: 'Version Code (angka bulat, naikkan setiap rilis baru untuk auto-update)'
-        required: true
-        default: '1'
+        description: 'Version Code (kosongkan untuk memakai default build.gradle.kts)'
+        required: false
+        default: ''
       version_name:
-        description: 'Version Name (contoh: 1.0.0)'
-        required: true
-        default: '1.0.0'
+        description: 'Version Name (kosongkan untuk memakai default build.gradle.kts)'
+        required: false
+        default: ''
   push:
     paths:
       - 'mobile-android/**'
@@ -42,6 +42,27 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Resolve Version Metadata
+        working-directory: mobile-android
+        shell: bash
+        run: |
+          BASE_URL="${{ inputs.base_url }}"
+          if [ -z "$BASE_URL" ]; then BASE_URL="https://smanben.sch.id"; fi
+
+          VER_CODE="${{ inputs.version_code }}"
+          if [ -z "$VER_CODE" ]; then
+            VER_CODE=$(grep -E '\?: [0-9]+' app/build.gradle.kts | head -n 1 | grep -oE '[0-9]+')
+          fi
+          VER_NAME="${{ inputs.version_name }}"
+          if [ -z "$VER_NAME" ]; then
+            VER_NAME=$(grep -E '\?: "[0-9]+\.[0-9]+\.[0-9]+"' app/build.gradle.kts | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          fi
+
+          echo "BASE_URL=${BASE_URL}" >> "$GITHUB_ENV"
+          echo "VER_CODE=${VER_CODE:-4}" >> "$GITHUB_ENV"
+          echo "VER_NAME=${VER_NAME:-1.2.0}" >> "$GITHUB_ENV"
+          echo "Resolved build: BASE_URL=${BASE_URL}, v${VER_NAME} (b${VER_CODE})"
+
       - name: Decode Release Keystore (if configured in Repo Secrets)
         if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         shell: bash
@@ -56,27 +77,24 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          BASE_URL="${{ inputs.base_url || 'https://smanben.sch.id' }}"
-          VER_CODE="${{ inputs.version_code || '1' }}"
-          VER_NAME="${{ inputs.version_name || '1.0.0' }}"
           gradle assembleRelease \
             -PBASE_URL="${BASE_URL}" \
             -PVERSION_CODE="${VER_CODE}" \
             -PVERSION_NAME="${VER_NAME}"
 
-      - name: Rename output APK
+      - name: Package APK & Generate SHA-256 Checksum
         working-directory: mobile-android
         run: |
-          VER_CODE="${{ inputs.version_code || '1' }}"
-          VER_NAME="${{ inputs.version_name || '1.0.0' }}"
           mkdir -p dist
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          cp "$APK_SRC" "dist/SMAN-Benlutu-v${VER_NAME}-b${VER_CODE}.apk"
+          APK_OUT="dist/SMAN-Benlutu-v${VER_NAME}-b${VER_CODE}.apk"
+          cp "$APK_SRC" "$APK_OUT"
+          sha256sum "$APK_OUT" | tee "${APK_OUT}.sha256"
           ls -lh dist/
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SMAN-Benlutu-APK-v${{ inputs.version_name || '1.0.0' }}-b${{ inputs.version_code || '1' }}
-          path: mobile-android/dist/*.apk
+          name: SMAN-Benlutu-APK-v${{ env.VER_NAME }}-b${{ env.VER_CODE }}
+          path: mobile-android/dist/*
           retention-days: 90

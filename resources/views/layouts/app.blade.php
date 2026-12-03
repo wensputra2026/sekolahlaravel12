@@ -192,8 +192,20 @@
                 @php
                     $uaStr = (string) request()->userAgent();
                     $isNativeMobileApp = (str_contains($uaStr, 'SMANBenlutuApp') || str_contains($uaStr, 'SMANBenlutuIOS'))
-                        && auth()->check() && !auth()->user()->isAdmin();
+                        && auth()->check();
                 @endphp
+                @if($isNativeMobileApp)
+                    <div class="mobile-school-header sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5 text-white shadow-theme-xs">
+                        <a href="{{ route('mobile.home') }}" data-no-spa
+                           class="inline-flex items-center gap-2 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 active:scale-95 transition">
+                            <svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                            </svg>
+                            <span>Beranda Mobile</span>
+                        </a>
+                        <span class="truncate text-xs font-extrabold text-warning-200">{{ $title ?? 'SMAN Benlutu Mobile' }}</span>
+                    </div>
+                @endif
                 <div class="p-4 w-full md:p-6 {{ $isNativeMobileApp ? 'pb-24' : '' }}">
                     @yield('content')
                 </div>

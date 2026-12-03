@@ -327,6 +327,25 @@ class PublicSiteData
                     }
 
                     $data['title'] = $data['record']->title;
+                    $data['og_type'] = 'article';
+
+                    // Populate Open Graph featured image & clean meta description for WhatsApp/FB/X sharing
+                    $rawOgImg = trim((string) (
+                        $data['record']->featured_image
+                        ?? $data['record']->cover_image
+                        ?? $data['record']->thumbnail
+                        ?? $data['record']->image
+                        ?? ''
+                    ));
+                    if ($rawOgImg !== '') {
+                        $data['og_image'] = (str_starts_with($rawOgImg, 'http://') || str_starts_with($rawOgImg, 'https://'))
+                            ? $rawOgImg
+                            : (function_exists('upload_url') ? upload_url($rawOgImg) : asset(ltrim($rawOgImg, '/')));
+                    }
+                    $rawExcerpt = trim(preg_replace('/\s+/u', ' ', strip_tags((string) ($data['record']->excerpt ?? $data['record']->content ?? ''))));
+                    if ($rawExcerpt !== '') {
+                        $data['meta_description'] = \Illuminate\Support\Str::limit($rawExcerpt, 160);
+                    }
 
                     // Author
                     $author = null;
@@ -408,6 +427,25 @@ class PublicSiteData
                     $data['record'] = $foundPage;
                     abort_unless($data['record'], 404);
                     $data['title'] = $data['record']->title;
+                    $data['og_type'] = 'article';
+
+                    // Populate Open Graph featured image & clean meta description for WhatsApp/FB/X sharing
+                    $rawOgImg = trim((string) (
+                        $data['record']->featured_image
+                        ?? $data['record']->cover_image
+                        ?? $data['record']->thumbnail
+                        ?? $data['record']->image
+                        ?? ''
+                    ));
+                    if ($rawOgImg !== '') {
+                        $data['og_image'] = (str_starts_with($rawOgImg, 'http://') || str_starts_with($rawOgImg, 'https://'))
+                            ? $rawOgImg
+                            : (function_exists('upload_url') ? upload_url($rawOgImg) : asset(ltrim($rawOgImg, '/')));
+                    }
+                    $rawExcerpt = trim(preg_replace('/\s+/u', ' ', strip_tags((string) ($data['record']->excerpt ?? $data['record']->content ?? ''))));
+                    if ($rawExcerpt !== '') {
+                        $data['meta_description'] = \Illuminate\Support\Str::limit($rawExcerpt, 160);
+                    }
 
                     // Increment views
                     if (Schema::hasColumn('posts', 'views')) {

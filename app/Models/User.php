@@ -358,7 +358,11 @@ class User extends Authenticatable
             if (! empty($idGtk) && \Illuminate\Support\Facades\Schema::hasTable('gtk_tugas') && \Illuminate\Support\Facades\Schema::hasTable('tugas_tambahan')) {
                 try {
                     $activeYearId = null;
-                    if (\Illuminate\Support\Facades\Schema::hasTable('school_years')) {
+                    if (\Illuminate\Support\Facades\Schema::hasTable('tahun_ajaran')) {
+                        $activeYear = \Illuminate\Support\Facades\DB::table('tahun_ajaran')->where('is_active', 1)->first();
+                        $activeYearId = $activeYear?->id;
+                    }
+                    if (!$activeYearId && \Illuminate\Support\Facades\Schema::hasTable('school_years')) {
                         $activeYear = \Illuminate\Support\Facades\DB::table('school_years')->where('status', 'Active')->first();
                         $activeYearId = $activeYear?->id;
                     }
