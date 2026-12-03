@@ -339,7 +339,13 @@ class MobilePortalController extends Controller
         try {
             if ($role === 'admin') {
                 $totalGtk = Schema::hasTable('gtk') ? DB::table('gtk')->count() : 0;
-                $totalSiswa = Schema::hasTable('siswa') ? DB::table('siswa')->where('status', 'Aktif')->count() : 0;
+                $activeSyId = active_school_year()?->id;
+        $totalSiswa = Schema::hasTable('siswa')
+            ? DB::table('siswa')
+                ->where('status', 'Aktif')
+                ->when($activeSyId && Schema::hasColumn('siswa', 'school_year_id'), fn ($q) => $q->where('school_year_id', $activeSyId))
+                ->count()
+            : 0;
                 $pendingIzin = Schema::hasTable('absensi')
                     ? DB::table('absensi')->where('tanggal', $today)->where('status_konfirmasi', 'Menunggu')->count()
                     : 0;

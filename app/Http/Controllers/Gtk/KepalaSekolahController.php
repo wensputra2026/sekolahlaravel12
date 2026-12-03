@@ -12,10 +12,25 @@ class KepalaSekolahController extends Controller
     public function index()
     {
         $today = now()->toDateString();
+        $activeYear = active_school_year();
+        $yearId = $activeYear?->id;
+        $hasSiswaSy = Schema::hasColumn('siswa', 'school_year_id');
+        $hasKelasTa = Schema::hasColumn('kelas', 'tahun_ajaran_id');
+        $hasKelasSy = Schema::hasColumn('kelas', 'school_year_id');
+
+        $siswaActiveCount = DB::table('siswa')
+            ->where('status', 'Aktif')
+            ->when($yearId && $hasSiswaSy, fn ($q) => $q->where('school_year_id', $yearId))
+            ->count();
+        $kelasActiveCount = DB::table('kelas')
+            ->when($yearId && $hasKelasTa, fn ($q) => $q->where('tahun_ajaran_id', $yearId))
+            ->when($yearId && !$hasKelasTa && $hasKelasSy, fn ($q) => $q->where('school_year_id', $yearId))
+            ->count();
+
         $stats = [
             'gtk' => DB::table('gtk')->count(),
-            'siswa' => DB::table('siswa')->where('status', 'Aktif')->count(),
-            'kelas' => DB::table('kelas')->count(),
+            'siswa' => $siswaActiveCount,
+            'kelas' => $kelasActiveCount,
             'jurnal_bulan' => DB::table('jurnal_mengajar')->whereMonth('tanggal', now()->month)->whereYear('tanggal', now()->year)->count(),
             'perangkat_total' => DB::table('perangkat_pembelajaran')->count(),
             'perangkat_valid' => DB::table('perangkat_pembelajaran')->whereIn('status', ['Disetujui', 'Approved', 'Valid'])->count(),
@@ -104,6 +119,7 @@ class KepalaSekolahController extends Controller
             $ketuntasanKelas = DB::table('penilaian_siswa as ps')
                 ->join('siswa', 'siswa.id', '=', 'ps.siswa_id')
                 ->join('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                ->when($yearId && $hasKelasTa, fn ($q) => $q->where('kelas.tahun_ajaran_id', $yearId))
                 ->select(
                     'kelas.nama as kelas_nama',
                     DB::raw('ROUND(AVG(ps.nilai), 1) as rata_rata'),
@@ -118,6 +134,7 @@ class KepalaSekolahController extends Controller
             $ketuntasanKelas = DB::table('siswa_nilai_rapor as nr')
                 ->join('siswa', 'siswa.id', '=', 'nr.siswa_id')
                 ->join('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                ->when($yearId && $hasKelasTa, fn ($q) => $q->where('kelas.tahun_ajaran_id', $yearId))
                 ->whereNotNull('nr.nilai')
                 ->select(
                     'kelas.nama as kelas_nama',

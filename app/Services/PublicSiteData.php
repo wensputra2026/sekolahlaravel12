@@ -125,9 +125,12 @@ class PublicSiteData
             $this->normalizeGtkDisplay($gtkList);
         }
         $polling = $this->getPollingData();
-        $students = $this->countWhere('siswa', fn ($q) => $q->where('status', 'Aktif'));
+        $officialYearId = official_school_year()?->id;
+        $hasSiswaSy = Schema::hasTable('siswa') && Schema::hasColumn('siswa', 'school_year_id');
+        $hasKelasTa = Schema::hasTable('kelas') && Schema::hasColumn('kelas', 'tahun_ajaran_id');
+        $students = $this->countWhere('siswa', fn ($q) => $q->where('status', 'Aktif')->when($officialYearId && $hasSiswaSy, fn ($sub) => $sub->where('school_year_id', $officialYearId)));
         $staffCount = $this->countTable('gtk');
-        $classes = $this->countTable('kelas');
+        $classes = $this->countWhere('kelas', fn ($q) => $q->when($officialYearId && $hasKelasTa, fn ($sub) => $sub->where('tahun_ajaran_id', $officialYearId)));
         $publishedPages = $this->publishedPosts('halaman')->count();
 
         return $site + compact('sliders', 'posts', 'albums', 'photos', 'videos', 'facilities', 'extracurriculars', 'achievements', 'welcome', 'quotes', 'agendas', 'guestbook', 'relatedLinks', 'gtkList', 'polling') + [
@@ -588,14 +591,17 @@ class PublicSiteData
                 break;
             case 'statistics':
                 $data['title'] = 'Statistik Sekolah';
-                $siswaAktif = $this->countWhere('siswa', fn ($q) => $q->where('status', 'Aktif'));
-                $siswaL = $this->countWhere('siswa', fn ($q) => $q->where('status', 'Aktif')->where('jk', 'L'));
-                $siswaP = $this->countWhere('siswa', fn ($q) => $q->where('status', 'Aktif')->where('jk', 'P'));
+                $statYearId = official_school_year()?->id;
+                $statHasSiswaSy = Schema::hasTable('siswa') && Schema::hasColumn('siswa', 'school_year_id');
+                $statHasKelasTa = Schema::hasTable('kelas') && Schema::hasColumn('kelas', 'tahun_ajaran_id');
+                $siswaAktif = $this->countWhere('siswa', fn ($q) => $q->where('status', 'Aktif')->when($statYearId && $statHasSiswaSy, fn ($sub) => $sub->where('school_year_id', $statYearId)));
+                $siswaL = $this->countWhere('siswa', fn ($q) => $q->where('status', 'Aktif')->where('jk', 'L')->when($statYearId && $statHasSiswaSy, fn ($sub) => $sub->where('school_year_id', $statYearId)));
+                $siswaP = $this->countWhere('siswa', fn ($q) => $q->where('status', 'Aktif')->where('jk', 'P')->when($statYearId && $statHasSiswaSy, fn ($sub) => $sub->where('school_year_id', $statYearId)));
                 $gtkTotal = $this->countTable('gtk');
                 $gtkL = $this->countWhere('gtk', fn ($q) => $q->where('jk', 'L'));
                 $gtkP = $this->countWhere('gtk', fn ($q) => $q->where('jk', 'P'));
                 $alumniTotal = $this->countTable('alumni');
-                $kelasTotal = $this->countTable('kelas');
+                $kelasTotal = $this->countWhere('kelas', fn ($q) => $q->when($statYearId && $statHasKelasTa, fn ($sub) => $sub->where('tahun_ajaran_id', $statYearId)));
 
                 $data['stats'] = [
                     'Peserta Didik Aktif' => $siswaAktif,
@@ -607,7 +613,7 @@ class PublicSiteData
                     'siswa_gender' => ['Laki-laki' => $siswaL, 'Perempuan' => $siswaP],
                     'gtk_gender' => ['Laki-laki' => $gtkL, 'Perempuan' => $gtkP],
                     'siswa_agama' => Schema::hasTable('siswa')
-                        ? DB::table('siswa')->where('status', 'Aktif')->select(DB::raw("COALESCE(NULLIF(agama,''), 'Lainnya') as label"), DB::raw('COUNT(*) as total'))->groupBy('label')->orderByDesc('total')->get()
+                        ? DB::table('siswa')->where('status', 'Aktif')->when($statYearId && $statHasSiswaSy, fn ($sub) => $sub->where('school_year_id', $statYearId))->select(DB::raw("COALESCE(NULLIF(agama,''), 'Lainnya') as label"), DB::raw('COUNT(*) as total'))->groupBy('label')->orderByDesc('total')->get()
                         : collect(),
                     'gtk_status' => Schema::hasTable('gtk')
                         ? DB::table('gtk')->select(DB::raw("COALESCE(NULLIF(status_kepegawaian,''), 'Lainnya') as label"), DB::raw('COUNT(*) as total'))->groupBy('label')->orderByDesc('total')->get()

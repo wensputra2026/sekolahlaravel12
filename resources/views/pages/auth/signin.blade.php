@@ -182,11 +182,6 @@
                                                 Ingat saya
                                             </label>
                                         </div>
-                                        @if(!str_contains((string) request()->userAgent(), 'SMANBenlutuApp') && !str_contains((string) request()->userAgent(), 'SMANBenlutuIOS'))
-                                            <a href="{{ route('public.download_apk') }}" class="text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400">
-                                                Unduh APK Android
-                                            </a>
-                                        @endif
                                     </div>
                                     <!-- Button -->
                                     <div>
