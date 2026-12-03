@@ -15,6 +15,45 @@ class PublicSiteData
         }
 
         $school = Schema::hasTable('school_identity') ? DB::table('school_identity')->first() : null;
+        if ($school && trim((string) ($school->nama_kepsek ?? '')) === '') {
+            try {
+                $kepsek = null;
+                if (Schema::hasTable('gtk_tugas') && Schema::hasTable('tugas_tambahan') && Schema::hasTable('gtk')) {
+                    $kepsek = DB::table('gtk_tugas as gt')
+                        ->join('tugas_tambahan as tt', 'tt.id', '=', 'gt.tugas_tambahan_id')
+                        ->join('gtk', 'gtk.id', '=', 'gt.gtk_id')
+                        ->whereRaw("LOWER(tt.nama_tugas) LIKE '%kepala sekolah%' AND LOWER(tt.nama_tugas) NOT LIKE '%wakil%'")
+                        ->first(['gtk.nama', 'gtk.nip']);
+                }
+                if (!$kepsek && Schema::hasTable('gtk')) {
+                    $gtkCols = Schema::getColumnListing('gtk');
+                    $kepsek = DB::table('gtk')
+                        ->where(function ($q) use ($gtkCols) {
+                            if (in_array('jenis_ptk', $gtkCols, true)) {
+                                $q->orWhereRaw("LOWER(COALESCE(jenis_ptk,'')) LIKE '%kepala sekolah%' AND LOWER(COALESCE(jenis_ptk,'')) NOT LIKE '%wakil%'");
+                            }
+                            if (in_array('tugas_tambahan', $gtkCols, true)) {
+                                $q->orWhereRaw("LOWER(COALESCE(tugas_tambahan,'')) LIKE '%kepala sekolah%' AND LOWER(COALESCE(tugas_tambahan,'')) NOT LIKE '%wakil%'");
+                            }
+                        })
+                        ->first(['nama', 'nip']);
+                }
+                if ($kepsek && !empty($kepsek->nama)) {
+                    $school->nama_kepsek = $kepsek->nama;
+                    if (empty($school->nip_kepsek) && !empty($kepsek->nip)) {
+                        $school->nip_kepsek = $kepsek->nip;
+                    }
+                } elseif (Schema::hasTable('welcome_speech')) {
+                    $wsName = DB::table('welcome_speech')
+                        ->whereIn('status', ['Aktif', 'Active'])
+                        ->value('name') ?: DB::table('welcome_speech')->value('name');
+                    if (!empty($wsName)) {
+                        $school->nama_kepsek = $wsName;
+                    }
+                }
+            } catch (\Throwable) {
+            }
+        }
         $menus = [];
         if (Schema::hasTable('menus')) {
             $rows = DB::table('menus')->where('status', 'Active')->orderBy('order_index')->get();
