@@ -568,10 +568,10 @@
                         </div>
                         <div class="flex items-center gap-2">
                             <a href="{{ route('public.photos') }}" class="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
-                                <span>Semua Foto</span>
+                                <span>Foto</span>
                             </a>
                             <a href="{{ route('public.videos') }}" class="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
-                                <span>Semua Video</span>
+                                <span>Video</span>
                             </a>
                             <a href="{{ route('public.gallery') }}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-brand-500 hover:bg-brand-600 transition shadow-sm">
                                 <span>Buka Galeri</span>
