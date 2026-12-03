@@ -113,6 +113,8 @@ class EnforcePortalAccess
             'profile/*',
             'notifications',
             'notifications/*',
+            'chat',
+            'chat/*',
             'auth/select_role',
             'switch-role/*',
             'auth/switch-role/*'
@@ -162,7 +164,7 @@ class EnforcePortalAccess
             && $request->isMethod('GET')
             && !$request->expectsJson()
             && !$request->ajax()
-            && $request->is('app', 'app/*', 'gtk', 'gtk/*', 'siswa', 'siswa/*')
+            && $request->is('app', 'app/*', 'gtk', 'gtk/*', 'siswa', 'siswa/*', 'chat', 'chat/*')
             && $this->isMobileOrTabletWebBrowser($request)
         ) {
             return redirect()->route('public.launch_mobile', [
@@ -170,8 +172,8 @@ class EnforcePortalAccess
             ]);
         }
 
-        // 4b. Mobile App UI (/app/*) and /api/v1/* are shared across all authenticated roles (Admin, GTK, Siswa)
-        if ($request->is('app', 'app/*', 'api/v1/*')) {
+        // 4b. Mobile App UI (/app/*), Chat (/chat/*), and /api/v1/* are shared across all authenticated roles (Admin, GTK, Siswa)
+        if ($request->is('app', 'app/*', 'chat', 'chat/*', 'api/v1/*')) {
             return $next($request);
         }
 

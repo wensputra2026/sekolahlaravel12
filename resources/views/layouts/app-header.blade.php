@@ -135,6 +135,7 @@
             ], $quickMenus);
         }
     }
+        $quickMenus[] = ['name' => 'Pesan & Chat Sekolah', 'cat' => 'Komunikasi', 'url' => url('chat')];
 @endphp
 
 <header
@@ -257,6 +258,24 @@
             <x-svg.sun x-show="$store.theme.resolvedTheme === 'dark'" />
             <x-svg.moon x-show="$store.theme.resolvedTheme !== 'dark'" />
         </x-ui.button>
+
+        <!-- Chat Sekolah Quick Icon (Web & APK — Admin, GTK, Siswa) -->
+        @php
+            $hdrChatUnread = auth()->check()
+                ? (int) (app(\App\Services\ChatService::class)->unreadNotificationsFor(auth()->user(), 1)['total_unread'] ?? 0)
+                : 0;
+        @endphp
+        <a href="{{ route('chat.index') }}" title="Pesan &amp; Chat Sekolah"
+           class="relative inline-flex size-10 lg:size-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 hover:border-brand-500 hover:text-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-brand-400 transition-all no-underline shrink-0">
+            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+            </svg>
+            @if($hdrChatUnread > 0)
+                <span class="absolute -top-1 -end-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-error-500 px-1 text-[9px] font-bold text-white ring-2 ring-white dark:ring-gray-900">
+                    {{ $hdrChatUnread > 9 ? '9+' : $hdrChatUnread }}
+                </span>
+            @endif
+        </a>
 
         <!-- Notification dropdown -->
         <x-header.notification-dropdown />

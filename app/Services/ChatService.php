@@ -1,0 +1,681 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+
+class ChatService
+{
+    public function tablesReady(): bool
+    {
+        try {
+            return Schema::hasTable('chat_conversations')
+                && Schema::hasTable('chat_participants')
+                && Schema::hasTable('chat_messages');
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Automatically enroll the authenticated user into their official school groups:
+     * - Admin & GTK -> "Grup GTK & Staf Sekolah" + active-year class groups they teach / homeroom
+     * - Siswa -> active-year class group ("Grup Kelas ...")
+     */
+    public function ensureDefaultGroupsForUser(User $user): void
+    {
+        if (!$this->tablesReady()) {
+            return;
+        }
+
+        $now = now();
+        $activeYearId = active_school_year()?->id;
+
+        // 1. Grup GTK & Staf Sekolah (Admin + GTK)
+        if ($user->isAdmin() || $user->isGtk()) {
+            $convId = $this->firstOrCreateGroup('gtk_all', 'group_gtk', 'Grup GTK & Staf Sekolah', null, (int) $user->id);
+            $this->ensureParticipant($convId, (int) $user->id, $now);
+        }
+
+        // 2. Grup Kelas (Siswa -> kelasnya; GTK -> kelas wali kelas & kelas ajar di tahun ajaran aktif)
+        if ($user->isSiswa() && !empty($user->id_siswa) && Schema::hasTable('siswa') && Schema::hasTable('kelas')) {
+            $siswa = DB::table('siswa')
+                ->join('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                ->where('siswa.id', $user->id_siswa)
+                ->select('kelas.id', 'kelas.nama')
+                ->first();
+            if ($siswa) {
+                $convId = $this->firstOrCreateGroup('kelas_' . $siswa->id, 'group_kelas', 'Grup Kelas ' . $siswa->nama, (int) $siswa->id, (int) $user->id);
+                $this->ensureParticipant($convId, (int) $user->id, $now);
+            }
+        } elseif ($user->isGtk() && !empty($user->id_gtk) && Schema::hasTable('kelas')) {
+            $kelasIds = DB::table('kelas')
+                ->where('wali_kelas_id', $user->id_gtk)
+                ->when($activeYearId && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+                ->pluck('id')
+                ->all();
+
+            if (Schema::hasTable('guru_mapel')) {
+                $taughtIds = DB::table('guru_mapel')
+                    ->where('gtk_id', $user->id_gtk)
+                    ->when($activeYearId && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+                    ->pluck('kelas_id')
+                    ->all();
+                $kelasIds = array_values(array_unique(array_merge($kelasIds, $taughtIds)));
+            }
+
+            if (!empty($kelasIds)) {
+                $classes = DB::table('kelas')->whereIn('id', $kelasIds)->orderBy('nama')->get(['id', 'nama']);
+                foreach ($classes as $kl) {
+                    $convId = $this->firstOrCreateGroup('kelas_' . $kl->id, 'group_kelas', 'Grup Kelas ' . $kl->nama, (int) $kl->id, (int) $user->id);
+                    $this->ensureParticipant($convId, (int) $user->id, $now);
+                }
+            }
+        }
+    }
+
+    private function firstOrCreateGroup(string $groupKey, string $type, string $title, ?int $kelasId, int $creatorId): int
+    {
+        $existing = DB::table('chat_conversations')->where('group_key', $groupKey)->value('id');
+        if ($existing) {
+            return (int) $existing;
+        }
+
+        try {
+            return (int) DB::table('chat_conversations')->insertGetId([
+                'type' => $type,
+                'title' => $title,
+                'group_key' => $groupKey,
+                'kelas_id' => $kelasId,
+                'created_by' => $creatorId,
+                'last_message_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        } catch (\Throwable) {
+            return (int) DB::table('chat_conversations')->where('group_key', $groupKey)->value('id');
+        }
+    }
+
+    private function ensureParticipant(int $conversationId, int $userId, $now, bool $markAsRead = true): void
+    {
+        if ($conversationId <= 0) {
+            return;
+        }
+        DB::table('chat_participants')->insertOrIgnore([
+            'conversation_id' => $conversationId,
+            'user_id' => $userId,
+            'last_read_at' => $markAsRead ? $now : null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
+    /**
+     * Resolve set of currently online user IDs based on active Laravel sessions within last 5 minutes.
+     */
+    public function onlineUserIds(): array
+    {
+        try {
+            if (!Schema::hasTable('sessions')) {
+                return [];
+            }
+            return DB::table('sessions')
+                ->whereNotNull('user_id')
+                ->where('last_activity', '>=', time() - 300)
+                ->distinct()
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Build role-safe contact list that the current user is allowed to chat with directly.
+     */
+    public function allowedContactsFor(User $me, string $search = '', int $limit = 40): array
+    {
+        $search = trim($search);
+        $activeYearId = active_school_year()?->id;
+        $onlineSet = array_flip($this->onlineUserIds());
+
+        $query = DB::table('users')
+            ->where('users.status', 'active')
+            ->where('users.id', '!=', $me->id);
+
+        if ($me->isSiswa()) {
+            // Siswa can chat with: Admin/Operator, Wali Kelas, Guru Mapel di kelasnya (TA aktif), dan Guru BK
+            $allowedGtkIds = [];
+            $kelasId = null;
+            if (!empty($me->id_siswa) && Schema::hasTable('siswa')) {
+                $kelasId = DB::table('siswa')->where('id', $me->id_siswa)->value('id_kelas');
+            }
+            if ($kelasId && Schema::hasTable('kelas')) {
+                $wkId = DB::table('kelas')->where('id', $kelasId)->value('wali_kelas_id');
+                if ($wkId) {
+                    $allowedGtkIds[] = (int) $wkId;
+                }
+                if (Schema::hasTable('guru_mapel')) {
+                    $gmGtk = DB::table('guru_mapel')
+                        ->where('kelas_id', $kelasId)
+                        ->when($activeYearId && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+                        ->pluck('gtk_id')
+                        ->map(fn ($v) => (int) $v)
+                        ->all();
+                    $allowedGtkIds = array_merge($allowedGtkIds, $gmGtk);
+                }
+            }
+            // Add Guru BK
+            if (Schema::hasTable('gtk_tugas') && Schema::hasTable('tugas_tambahan')) {
+                $bkIds = DB::table('gtk_tugas as gt')
+                    ->join('tugas_tambahan as tt', 'tt.id', '=', 'gt.tugas_tambahan_id')
+                    ->whereRaw("LOWER(tt.nama_tugas) LIKE '%bk%' OR LOWER(tt.nama_tugas) LIKE '%bimbingan%' OR LOWER(tt.nama_tugas) LIKE '%konseling%'")
+                    ->pluck('gt.gtk_id')
+                    ->map(fn ($v) => (int) $v)
+                    ->all();
+                $allowedGtkIds = array_merge($allowedGtkIds, $bkIds);
+            }
+            $allowedGtkIds = array_values(array_unique(array_filter($allowedGtkIds)));
+
+            $query->where(function ($q) use ($allowedGtkIds) {
+                $q->whereRaw("LOWER(users.role) IN ('admin','superadmin','operator')");
+                if (!empty($allowedGtkIds)) {
+                    $q->orWhereIn('users.id_gtk', $allowedGtkIds);
+                }
+            });
+        } else {
+            // Admin & GTK can chat with all active Admin/GTK and active-year Siswa
+            $query->where(function ($q) use ($activeYearId) {
+                $q->whereRaw("LOWER(users.role) != 'siswa'")
+                  ->orWhereExists(function ($sub) use ($activeYearId) {
+                      $sub->select(DB::raw(1))
+                          ->from('siswa')
+                          ->whereColumn('siswa.id', 'users.id_siswa')
+                          ->where('siswa.status', 'Aktif')
+                          ->when($activeYearId && Schema::hasColumn('siswa', 'school_year_id'), fn ($sq) => $sq->where('siswa.school_year_id', $activeYearId));
+                  });
+            });
+        }
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('users.name', 'like', "%{$search}%")
+                  ->orWhere('users.email', 'like', "%{$search}%")
+                  ->orWhere('users.role', 'like', "%{$search}%");
+            });
+        }
+
+        $users = $query
+            ->orderByRaw("CASE WHEN LOWER(users.role) IN ('admin','superadmin','operator') THEN 1 WHEN LOWER(users.role) != 'siswa' THEN 2 ELSE 3 END")
+            ->orderBy('users.name')
+            ->limit($limit)
+            ->get(['users.id', 'users.name', 'users.role', 'users.photo', 'users.id_gtk', 'users.id_siswa']);
+
+        return $this->hydrateUserSummaries($users, $onlineSet);
+    }
+
+    public function canDirectChatWith(User $me, int $targetUserId): bool
+    {
+        if ($targetUserId <= 0 || $targetUserId === (int) $me->id) {
+            return false;
+        }
+        $target = User::where('id', $targetUserId)->where('status', 'active')->first();
+        if (!$target) {
+            return false;
+        }
+        if ($me->isAdmin() || $me->isGtk()) {
+            return true;
+        }
+        // Siswa: check against allowed contact IDs
+        $allowed = collect($this->allowedContactsFor($me, '', 200))->pluck('id')->all();
+        return in_array((int) $targetUserId, $allowed, true);
+    }
+
+    public function getOrCreateDirectConversation(User $me, int $targetUserId): ?int
+    {
+        if (!$this->tablesReady() || !$this->canDirectChatWith($me, $targetUserId)) {
+            return null;
+        }
+
+        $existingId = DB::table('chat_conversations as c')
+            ->join('chat_participants as p1', 'p1.conversation_id', '=', 'c.id')
+            ->join('chat_participants as p2', 'p2.conversation_id', '=', 'c.id')
+            ->where('c.type', 'direct')
+            ->where('p1.user_id', $me->id)
+            ->where('p2.user_id', $targetUserId)
+            ->value('c.id');
+
+        if ($existingId) {
+            return (int) $existingId;
+        }
+
+        $now = now();
+        $convId = (int) DB::table('chat_conversations')->insertGetId([
+            'type' => 'direct',
+            'title' => null,
+            'group_key' => null,
+            'kelas_id' => null,
+            'created_by' => $me->id,
+            'last_message_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $this->ensureParticipant($convId, (int) $me->id, $now, true);
+        $this->ensureParticipant($convId, $targetUserId, $now, false);
+
+        return $convId;
+    }
+
+    public function canAccessConversation(User $me, int $conversationId): bool
+    {
+        if (!$this->tablesReady()) {
+            return false;
+        }
+        if (DB::table('chat_participants')->where('conversation_id', $conversationId)->where('user_id', $me->id)->exists()) {
+            return true;
+        }
+        // Admins may view/join school groups seamlessly
+        if ($me->isAdmin()) {
+            $conv = DB::table('chat_conversations')->where('id', $conversationId)->first();
+            if ($conv && $conv->type !== 'direct') {
+                $this->ensureParticipant($conversationId, (int) $me->id, now());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * List all conversations for current user with last message, unread count, avatar, and online status.
+     */
+    public function listConversationsFor(User $me): array
+    {
+        if (!$this->tablesReady()) {
+            return [];
+        }
+
+        $this->ensureDefaultGroupsForUser($me);
+
+        $rows = DB::table('chat_participants as cp')
+            ->join('chat_conversations as c', 'c.id', '=', 'cp.conversation_id')
+            ->where('cp.user_id', $me->id)
+            ->select('c.*', 'cp.last_read_at')
+            ->orderByRaw('COALESCE(c.last_message_at, c.created_at) DESC')
+            ->limit(60)
+            ->get();
+
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $convIds = $rows->pluck('id')->map(fn ($v) => (int) $v)->all();
+        $onlineSet = array_flip($this->onlineUserIds());
+
+        // Fetch peer users for direct conversations
+        $directConvIds = $rows->where('type', 'direct')->pluck('id')->all();
+        $peerByConv = [];
+        if (!empty($directConvIds)) {
+            $peerLinks = DB::table('chat_participants')
+                ->whereIn('conversation_id', $directConvIds)
+                ->where('user_id', '!=', $me->id)
+                ->get(['conversation_id', 'user_id']);
+            $peerUserIds = $peerLinks->pluck('user_id')->unique()->all();
+            $peerUsers = !empty($peerUserIds)
+                ? DB::table('users')->whereIn('id', $peerUserIds)->get(['id', 'name', 'role', 'photo', 'id_gtk', 'id_siswa'])
+                : collect();
+            $hydratedPeers = collect($this->hydrateUserSummaries($peerUsers, $onlineSet))->keyBy('id');
+            foreach ($peerLinks as $pl) {
+                if ($hydratedPeers->has((int) $pl->user_id)) {
+                    $peerByConv[(int) $pl->conversation_id] = $hydratedPeers->get((int) $pl->user_id);
+                }
+            }
+        }
+
+        // Latest message per conversation
+        $lastMsgIds = DB::table('chat_messages')
+            ->whereIn('conversation_id', $convIds)
+            ->select('conversation_id', DB::raw('MAX(id) as max_id'))
+            ->groupBy('conversation_id')
+            ->pluck('max_id', 'conversation_id')
+            ->all();
+        $lastMsgs = !empty($lastMsgIds)
+            ? DB::table('chat_messages as m')
+                ->leftJoin('users as u', 'u.id', '=', 'm.sender_id')
+                ->whereIn('m.id', array_values($lastMsgIds))
+                ->select('m.*', 'u.name as sender_name')
+                ->get()
+                ->keyBy('conversation_id')
+            : collect();
+
+        // Member counts for group conversations
+        $memberCounts = DB::table('chat_participants')
+            ->whereIn('conversation_id', $convIds)
+            ->select('conversation_id', DB::raw('COUNT(*) as total'))
+            ->groupBy('conversation_id')
+            ->pluck('total', 'conversation_id')
+            ->all();
+
+        $result = [];
+        foreach ($rows as $c) {
+            $cid = (int) $c->id;
+            $lastMsg = $lastMsgs->get($cid);
+
+            $unreadQuery = DB::table('chat_messages')
+                ->where('conversation_id', $cid)
+                ->where('sender_id', '!=', $me->id);
+            if (!empty($c->last_read_at)) {
+                $unreadQuery->where('created_at', '>', $c->last_read_at);
+            }
+            $unread = $unreadQuery->count();
+
+            $isGroup = $c->type !== 'direct';
+            $peer = $peerByConv[$cid] ?? null;
+
+            $name = $isGroup
+                ? ($c->title ?: 'Grup Sekolah')
+                : ($peer['name'] ?? 'Pengguna');
+            $subtitle = $isGroup
+                ? ($c->type === 'group_gtk' ? 'Grup Resmi GTK & Staf' : 'Grup Kelas • ' . ($memberCounts[$cid] ?? 1) . ' anggota')
+                : ($peer['subtitle'] ?? 'Pengguna Portal');
+            $avatar = $isGroup
+                ? (function_exists('school_logo') ? school_logo() : asset('uploads/images/logo.png'))
+                : ($peer['avatar'] ?? asset('assets/images/user/owner.jpg'));
+
+            $preview = 'Belum ada pesan';
+            $timeLabel = '';
+            if ($lastMsg) {
+                $txt = trim((string) ($lastMsg->body ?? ''));
+                if ($txt === '' && !empty($lastMsg->attachment_name)) {
+                    $txt = '📎 ' . $lastMsg->attachment_name;
+                }
+                $prefix = ((int) $lastMsg->sender_id === (int) $me->id)
+                    ? 'Anda: '
+                    : ($isGroup && !empty($lastMsg->sender_name) ? Str::before($lastMsg->sender_name, ' ') . ': ' : '');
+                $preview = Str::limit($prefix . $txt, 48);
+                $timeLabel = $this->shortTimeLabel($lastMsg->created_at);
+            }
+
+            $result[] = [
+                'id' => $cid,
+                'type' => (string) $c->type,
+                'is_group' => $isGroup,
+                'name' => $name,
+                'subtitle' => $subtitle,
+                'avatar' => $avatar,
+                'is_online' => $isGroup ? true : (bool) ($peer['is_online'] ?? false),
+                'last_message' => $preview,
+                'last_time' => $timeLabel,
+                'unread_count' => $unread,
+                'member_count' => (int) ($memberCounts[$cid] ?? 2),
+            ];
+        }
+
+        return $result;
+    }
+
+    public function fetchMessages(User $me, int $conversationId, int $afterId = 0): array
+    {
+        if (!$this->canAccessConversation($me, $conversationId)) {
+            return [];
+        }
+
+        // Mark as read for current user
+        DB::table('chat_participants')
+            ->where('conversation_id', $conversationId)
+            ->where('user_id', $me->id)
+            ->update(['last_read_at' => now(), 'updated_at' => now()]);
+
+        $msgs = DB::table('chat_messages as m')
+            ->leftJoin('users as u', 'u.id', '=', 'm.sender_id')
+            ->where('m.conversation_id', $conversationId)
+            ->when($afterId > 0, fn ($q) => $q->where('m.id', '>', $afterId))
+            ->select('m.*', 'u.name as sender_name', 'u.role as sender_role', 'u.photo as sender_photo', 'u.id_gtk as sender_id_gtk', 'u.id_siswa as sender_id_siswa')
+            ->orderBy('m.id', 'asc')
+            ->limit(150)
+            ->get();
+
+        if ($msgs->isEmpty()) {
+            return [];
+        }
+
+        $avatarMap = $this->resolveAvatarMap($msgs->map(fn ($m) => (object) [
+            'id' => $m->sender_id,
+            'photo' => $m->sender_photo,
+            'id_gtk' => $m->sender_id_gtk,
+            'id_siswa' => $m->sender_id_siswa,
+        ]));
+
+        return $msgs->map(function ($m) use ($me, $avatarMap) {
+            $mime = (string) ($m->attachment_mime ?? '');
+            $isImage = str_starts_with($mime, 'image/');
+            $attUrl = !empty($m->attachment_path) ? asset($m->attachment_path) : null;
+
+            return [
+                'id' => (int) $m->id,
+                'sender_id' => (int) $m->sender_id,
+                'sender_name' => (string) ($m->sender_name ?: 'Pengguna'),
+                'sender_avatar' => $avatarMap[(int) $m->sender_id] ?? asset('assets/images/user/owner.jpg'),
+                'is_mine' => (int) $m->sender_id === (int) $me->id,
+                'body' => (string) ($m->body ?? ''),
+                'attachment_url' => $attUrl,
+                'attachment_name' => $m->attachment_name,
+                'is_image' => $isImage,
+                'time' => $m->created_at ? Carbon::parse($m->created_at)->format('H:i') : '',
+                'date_label' => $m->created_at ? $this->dateGroupLabel($m->created_at) : '',
+            ];
+        })->values()->all();
+    }
+
+    public function sendMessage(User $me, int $conversationId, ?string $body, ?UploadedFile $attachment = null): ?array
+    {
+        if (!$this->canAccessConversation($me, $conversationId)) {
+            return null;
+        }
+
+        $cleanBody = trim((string) ($body ?? ''));
+        $attPath = null;
+        $attName = null;
+        $attMime = null;
+
+        if ($attachment && $attachment->isValid()) {
+            $dir = public_path('uploads/chat');
+            if (!is_dir($dir)) {
+                mkdir($dir, 0755, true);
+            }
+            $ext = strtolower($attachment->getClientOriginalExtension());
+            $safeName = time() . '_' . Str::random(8) . '.' . $ext;
+            $attMime = (string) ($attachment->getMimeType() ?: 'application/octet-stream');
+            $attName = Str::limit($attachment->getClientOriginalName(), 200, '');
+            $attachment->move($dir, $safeName);
+            $attPath = 'uploads/chat/' . $safeName;
+        }
+
+        if ($cleanBody === '' && $attPath === null) {
+            return null;
+        }
+
+        $now = now();
+        $msgId = (int) DB::table('chat_messages')->insertGetId([
+            'conversation_id' => $conversationId,
+            'sender_id' => $me->id,
+            'body' => $cleanBody !== '' ? $cleanBody : null,
+            'attachment_path' => $attPath,
+            'attachment_name' => $attName,
+            'attachment_mime' => $attMime,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        DB::table('chat_conversations')->where('id', $conversationId)->update([
+            'last_message_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        DB::table('chat_participants')
+            ->where('conversation_id', $conversationId)
+            ->where('user_id', $me->id)
+            ->update(['last_read_at' => $now, 'updated_at' => $now]);
+
+        $messages = $this->fetchMessages($me, $conversationId, $msgId - 1);
+        return $messages[0] ?? null;
+    }
+
+    /**
+     * Unread chat messages for Android APK notification poller & header badges.
+     */
+    public function unreadNotificationsFor(User $me, int $limit = 5): array
+    {
+        if (!$this->tablesReady()) {
+            return ['total_unread' => 0, 'items' => []];
+        }
+
+        $rows = DB::table('chat_messages as m')
+            ->join('chat_participants as cp', 'cp.conversation_id', '=', 'm.conversation_id')
+            ->join('chat_conversations as c', 'c.id', '=', 'm.conversation_id')
+            ->leftJoin('users as u', 'u.id', '=', 'm.sender_id')
+            ->where('cp.user_id', $me->id)
+            ->where('m.sender_id', '!=', $me->id)
+            ->where(function ($q) {
+                $q->whereNull('cp.last_read_at')
+                  ->orWhereColumn('m.created_at', '>', 'cp.last_read_at');
+            })
+            ->select('m.id', 'm.conversation_id', 'm.body', 'm.attachment_name', 'm.created_at', 'c.type', 'c.title', 'u.name as sender_name')
+            ->orderByDesc('m.id')
+            ->limit(50)
+            ->get();
+
+        $total = $rows->count();
+        $items = [];
+        foreach ($rows->take($limit) as $r) {
+            $sender = $r->sender_name ?: 'Pengguna';
+            $title = $r->type !== 'direct'
+                ? "Pesan di {$r->title}"
+                : "Pesan baru dari {$sender}";
+            $body = trim((string) ($r->body ?? ''));
+            if ($body === '' && !empty($r->attachment_name)) {
+                $body = 'Mengirim lampiran: ' . $r->attachment_name;
+            }
+            if ($r->type !== 'direct') {
+                $body = "{$sender}: {$body}";
+            }
+            $items[] = [
+                'id' => 'chat_msg_' . $r->id,
+                'title' => $title,
+                'body' => Str::limit($body, 120),
+                'url' => '/chat?c=' . $r->conversation_id,
+            ];
+        }
+
+        return ['total_unread' => $total, 'items' => $items];
+    }
+
+    private function hydrateUserSummaries($users, array $onlineSet): array
+    {
+        $avatarMap = $this->resolveAvatarMap($users);
+        $kelasBySiswa = [];
+        $siswaIds = $users->pluck('id_siswa')->filter()->unique()->all();
+        if (!empty($siswaIds) && Schema::hasTable('siswa') && Schema::hasTable('kelas')) {
+            $kelasBySiswa = DB::table('siswa')
+                ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                ->whereIn('siswa.id', $siswaIds)
+                ->pluck('kelas.nama', 'siswa.id')
+                ->all();
+        }
+        $ptkByGtk = [];
+        $gtkIds = $users->pluck('id_gtk')->filter()->unique()->all();
+        if (!empty($gtkIds) && Schema::hasTable('gtk')) {
+            $ptkByGtk = DB::table('gtk')->whereIn('id', $gtkIds)->pluck('jenis_ptk', 'id')->all();
+        }
+
+        return $users->map(function ($u) use ($avatarMap, $onlineSet, $kelasBySiswa, $ptkByGtk) {
+            $roleLower = strtolower((string) ($u->role ?? 'user'));
+            if (in_array($roleLower, ['admin', 'superadmin', 'operator'], true)) {
+                $sub = 'Administrator Sekolah';
+            } elseif ($roleLower === 'siswa') {
+                $kls = $kelasBySiswa[$u->id_siswa ?? 0] ?? '';
+                $sub = 'Siswa' . ($kls ? ' • ' . $kls : '');
+            } else {
+                $sub = $ptkByGtk[$u->id_gtk ?? 0] ?? 'Guru / GTK';
+            }
+
+            return [
+                'id' => (int) $u->id,
+                'name' => (string) $u->name,
+                'role' => $roleLower,
+                'subtitle' => $sub,
+                'avatar' => $avatarMap[(int) $u->id] ?? asset('assets/images/user/owner.jpg'),
+                'is_online' => isset($onlineSet[(int) $u->id]),
+            ];
+        })->values()->all();
+    }
+
+    private function resolveAvatarMap($users): array
+    {
+        $gtkIds = $users->pluck('id_gtk')->filter()->unique()->all();
+        $siswaIds = $users->pluck('id_siswa')->filter()->unique()->all();
+
+        $gtkPhotos = (!empty($gtkIds) && Schema::hasTable('gtk'))
+            ? DB::table('gtk')->whereIn('id', $gtkIds)->get(['id', 'foto', 'jk'])->keyBy('id')
+            : collect();
+        $siswaPhotos = (!empty($siswaIds) && Schema::hasTable('siswa'))
+            ? DB::table('siswa')->whereIn('id', $siswaIds)->get(['id', 'foto', 'jk'])->keyBy('id')
+            : collect();
+
+        $map = [];
+        foreach ($users as $u) {
+            $uid = (int) $u->id;
+            if (!empty($u->id_gtk) && $gtkPhotos->has($u->id_gtk)) {
+                $g = $gtkPhotos->get($u->id_gtk);
+                $map[$uid] = person_avatar($g->foto ?? ($u->photo ?? null), $g->jk ?? null, 'gtk');
+            } elseif (!empty($u->id_siswa) && $siswaPhotos->has($u->id_siswa)) {
+                $s = $siswaPhotos->get($u->id_siswa);
+                $map[$uid] = person_avatar($s->foto ?? ($u->photo ?? null), $s->jk ?? null, 'siswa');
+            } elseif (!empty($u->photo)) {
+                $map[$uid] = upload_url($u->photo);
+            } else {
+                $map[$uid] = person_avatar(null, null, 'gtk');
+            }
+        }
+        return $map;
+    }
+
+    private function shortTimeLabel($timestamp): string
+    {
+        try {
+            $dt = Carbon::parse($timestamp);
+            if ($dt->isToday()) {
+                return $dt->format('H:i');
+            }
+            if ($dt->isYesterday()) {
+                return 'Kemarin';
+            }
+            return $dt->format('d/m');
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
+    private function dateGroupLabel($timestamp): string
+    {
+        try {
+            $dt = Carbon::parse($timestamp);
+            if ($dt->isToday()) {
+                return 'Hari Ini';
+            }
+            if ($dt->isYesterday()) {
+                return 'Kemarin';
+            }
+            return function_exists('format_tanggal_indo') ? format_tanggal_indo($dt->toDateString()) : $dt->format('d M Y');
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+}

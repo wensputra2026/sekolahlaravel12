@@ -123,6 +123,16 @@ Route::post('/notifications/mark-all-read', [\App\Http\Controllers\NotificationC
     ->middleware('auth')
     ->name('notifications.mark_all_read');
 
+// TailAdmin Chat (Web Desktop, Tablet & Native APK — Admin, GTK, Siswa)
+Route::middleware('auth')->prefix('chat')->name('chat.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\ChatController::class, 'index'])->name('index');
+    Route::get('/conversations', [\App\Http\Controllers\ChatController::class, 'conversations'])->name('conversations');
+    Route::get('/contacts', [\App\Http\Controllers\ChatController::class, 'contacts'])->name('contacts');
+    Route::post('/direct', [\App\Http\Controllers\ChatController::class, 'startDirect'])->name('direct');
+    Route::get('/{conversationId}/messages', [\App\Http\Controllers\ChatController::class, 'messages'])->whereNumber('conversationId')->name('messages');
+    Route::post('/{conversationId}/send', [\App\Http\Controllers\ChatController::class, 'send'])->whereNumber('conversationId')->name('send');
+});
+
 // chart pages
 Route::get('/line-chart', function () {
     return view('pages.chart.line-chart', ['title' => 'Line Chart']);

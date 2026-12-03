@@ -437,6 +437,55 @@ CREATE TABLE IF NOT EXISTS `categories` (
   UNIQUE KEY `slug` (`slug`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Struktur tabel `chat_conversations`
+CREATE TABLE IF NOT EXISTS `chat_conversations` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'direct',
+  `title` varchar(160) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `group_key` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `kelas_id` bigint unsigned DEFAULT NULL,
+  `created_by` bigint unsigned DEFAULT NULL,
+  `last_message_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `chat_conversations_group_key_unique` (`group_key`),
+  KEY `chat_conversations_type_index` (`type`),
+  KEY `chat_conversations_kelas_id_index` (`kelas_id`),
+  KEY `chat_conversations_last_message_at_index` (`last_message_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Struktur tabel `chat_messages`
+CREATE TABLE IF NOT EXISTS `chat_messages` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `conversation_id` bigint unsigned NOT NULL,
+  `sender_id` bigint unsigned NOT NULL,
+  `body` text COLLATE utf8mb4_unicode_ci,
+  `attachment_path` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `attachment_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `attachment_mime` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_chat_conv_msg` (`conversation_id`,`id`),
+  KEY `chat_messages_conversation_id_index` (`conversation_id`),
+  KEY `chat_messages_sender_id_index` (`sender_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Struktur tabel `chat_participants`
+CREATE TABLE IF NOT EXISTS `chat_participants` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `conversation_id` bigint unsigned NOT NULL,
+  `user_id` bigint unsigned NOT NULL,
+  `last_read_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_chat_conv_user` (`conversation_id`,`user_id`),
+  KEY `chat_participants_conversation_id_index` (`conversation_id`),
+  KEY `chat_participants_user_id_index` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Struktur tabel `comments`
 CREATE TABLE IF NOT EXISTS `comments` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,

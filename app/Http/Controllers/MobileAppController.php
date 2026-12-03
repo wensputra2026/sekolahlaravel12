@@ -235,6 +235,11 @@ class MobileAppController extends Controller
                     ];
                 }
             }
+            // 5. Pesan Chat Internal Belum Dibaca (TailAdmin Chat Web & APK)
+            $chatUnread = app(\App\Services\ChatService::class)->unreadNotificationsFor($user, 5);
+            foreach ($chatUnread['items'] as $chatNotif) {
+                $items[] = $chatNotif;
+            }
         } catch (\Throwable $e) {
             // Keep endpoint resilient
         }

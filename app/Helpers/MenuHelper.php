@@ -161,6 +161,11 @@ class MenuHelper
                 'items' => [
                     [
                         'icon' => 'chat',
+                        'name' => 'Chat Sekolah',
+                        'path' => '/chat',
+                    ],
+                    [
+                        'icon' => 'chat',
                         'name' => 'Interaksi',
                         'subItems' => [
                             ['name' => 'Buku Tamu', 'path' => '/admin/bukutamu'],

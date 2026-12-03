@@ -101,11 +101,17 @@ class MobilePortalController extends Controller
     public function pesan(Request $request)
     {
         $ctx = $this->baseContext();
+        $chatService = app(\App\Services\ChatService::class);
+        $chatConversations = $chatService->listConversationsFor($ctx['user']);
+        $chatUnread = collect($chatConversations)->sum('unread_count');
 
         return view('pages.mobile.pesan', $ctx + [
-            'title' => 'Pesan & Notifikasi',
+            'title' => 'Pesan & Chat',
             'activeTab' => 'pesan',
             'notifications' => $ctx['liveNotifications'],
+            'chatConversations' => $chatConversations,
+            'chatUnread' => $chatUnread,
+            'unreadCount' => (int) ($ctx['unreadCount'] ?? 0) + (int) $chatUnread,
         ]);
     }
 
