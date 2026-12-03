@@ -16,6 +16,7 @@ class UtilityController extends Controller
         try {
             Cache::forget('global_school_data');
             Cache::forget('global_ppdb_setting');
+            Cache::forget('app_chat_enabled');
         } catch (\Throwable $e) {
         }
     }

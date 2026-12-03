@@ -325,3 +325,28 @@ if (!function_exists('is_native_mobile_app')) {
         return false;
     }
 }
+
+if (!function_exists('is_chat_enabled')) {
+    /**
+     * Checks whether the internal school Chat feature is enabled by Admin in settings (`chat_enabled`).
+     * Defaults to true when not yet configured.
+     */
+    function is_chat_enabled(): bool {
+        try {
+            return \Illuminate\Support\Facades\Cache::remember('app_chat_enabled', 300, function () {
+                if (!\Illuminate\Support\Facades\Schema::hasTable('settings')) {
+                    return true;
+                }
+                $valCol = \Illuminate\Support\Facades\Schema::hasColumn('settings', 'value') ? 'value' : 'setting_value';
+                $keyCol = \Illuminate\Support\Facades\Schema::hasColumn('settings', 'setting_key') ? 'setting_key' : 'key';
+                $raw = \Illuminate\Support\Facades\DB::table('settings')->where($keyCol, 'chat_enabled')->value($valCol);
+                if ($raw === null) {
+                    return true;
+                }
+                return in_array(strtolower(trim((string) $raw)), ['1', 'true', 'yes', 'aktif', 'active', 'on'], true);
+            });
+        } catch (\Throwable) {
+            return true;
+        }
+    }
+}

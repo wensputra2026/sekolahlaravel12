@@ -14,6 +14,14 @@ class ChatController extends Controller
 
     public function index(Request $request)
     {
+        if (!is_chat_enabled()) {
+            $user = $request->user();
+            $fallback = $user && $user->isAdmin()
+                ? route('admin.utility.index', ['tab' => 'general'])
+                : ($user && $user->isSiswa() ? url('/siswa/dashboard') : url('/gtk/dashboard'));
+            return redirect($fallback)->with('error', 'Fitur Chat Sekolah sedang dinonaktifkan oleh Administrator.');
+        }
+
         $user = $request->user();
         $conversations = $this->chatService->listConversationsFor($user);
         $contacts = $this->chatService->allowedContactsFor($user, '', 50, 'all');
@@ -41,6 +49,9 @@ class ChatController extends Controller
 
     public function conversations(Request $request): JsonResponse
     {
+        if (!is_chat_enabled()) {
+            return response()->json(['disabled' => true, 'message' => 'Fitur Chat sedang dinonaktifkan oleh Administrator.'], 403);
+        }
         return response()->json([
             'conversations' => $this->chatService->listConversationsFor($request->user()),
         ]);
@@ -48,6 +59,9 @@ class ChatController extends Controller
 
     public function contacts(Request $request): JsonResponse
     {
+        if (!is_chat_enabled()) {
+            return response()->json(['disabled' => true, 'message' => 'Fitur Chat sedang dinonaktifkan oleh Administrator.'], 403);
+        }
         $q = trim((string) $request->query('q', ''));
         $scope = trim((string) $request->query('scope', 'all'));
         return response()->json([
@@ -57,6 +71,9 @@ class ChatController extends Controller
 
     public function startDirect(Request $request): JsonResponse
     {
+        if (!is_chat_enabled()) {
+            return response()->json(['disabled' => true, 'message' => 'Fitur Chat sedang dinonaktifkan oleh Administrator.'], 403);
+        }
         $v = $request->validate([
             'user_id' => 'required|integer|min:1',
         ]);
@@ -75,6 +92,9 @@ class ChatController extends Controller
 
     public function messages(Request $request, int $conversationId): JsonResponse
     {
+        if (!is_chat_enabled()) {
+            return response()->json(['disabled' => true, 'message' => 'Fitur Chat sedang dinonaktifkan oleh Administrator.'], 403);
+        }
         if (!$this->chatService->canAccessConversation($request->user(), $conversationId)) {
             return response()->json(['message' => 'Akses percakapan ditolak.'], 403);
         }
@@ -87,6 +107,9 @@ class ChatController extends Controller
 
     public function send(Request $request, int $conversationId): JsonResponse
     {
+        if (!is_chat_enabled()) {
+            return response()->json(['disabled' => true, 'message' => 'Fitur Chat sedang dinonaktifkan oleh Administrator.'], 403);
+        }
         if (!$this->chatService->canAccessConversation($request->user(), $conversationId)) {
             return response()->json(['message' => 'Akses percakapan ditolak.'], 403);
         }

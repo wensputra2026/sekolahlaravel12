@@ -99,7 +99,7 @@
                     $authorPhoto = $defaultAuthorPhoto;
                     if (!empty($author->photo)) {
                         $resolvedPhoto = person_avatar($author->photo, null, 'users');
-                        if (!str_ends_with($resolvedPhoto, 'avatars/male.svg') && !str_ends_with($resolvedPhoto, 'avatars/female.svg')) {
+                        if (!str_contains($resolvedPhoto, 'assets/images/avatars/')) {
                             $authorPhoto = $resolvedPhoto;
                         }
                     }

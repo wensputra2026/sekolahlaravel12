@@ -165,7 +165,7 @@
                     @php $no = ($gtk->currentPage() - 1) * $gtk->perPage() + 1; @endphp
                     @forelse($gtk as $person)
                         @php
-                            $defaultFile = ($person->jk === 'P') ? 'assets/images/avatars/female.svg' : 'assets/images/avatars/male.svg';
+                            $defaultFile = person_avatar(null, $person->jk ?? $person->jenis_kelamin ?? null, 'gtk');
                             $fotoUrl = person_avatar($person->foto ?? null, $person->jk ?? $person->jenis_kelamin ?? null, 'gtk');
                             $statusLabel = $person->status_kepegawaian ?: '-';
                             $isAsn = in_array(strtoupper($statusLabel), ['PNS', 'PPPK'], true);

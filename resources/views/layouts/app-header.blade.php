@@ -259,7 +259,8 @@
             <x-svg.moon x-show="$store.theme.resolvedTheme !== 'dark'" />
         </x-ui.button>
 
-        <!-- Chat Sekolah Quick Icon (Web & APK — Admin, GTK, Siswa) -->
+        <!-- Chat Sekolah Quick Icon (Web & APK — Admin, GTK, Siswa; controlled by Admin setting) -->
+        @if(function_exists('is_chat_enabled') && is_chat_enabled())
         @php
             $hdrChatUnread = auth()->check()
                 ? (int) (app(\App\Services\ChatService::class)->unreadNotificationsFor(auth()->user(), 1)['total_unread'] ?? 0)
@@ -276,6 +277,7 @@
                 </span>
             @endif
         </a>
+        @endif
 
         <!-- Notification dropdown -->
         <x-header.notification-dropdown />

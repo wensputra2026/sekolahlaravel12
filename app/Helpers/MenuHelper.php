@@ -124,6 +124,7 @@ class MenuHelper
                             ['name' => 'Tag', 'path' => '/admin/tag'],
                             ['name' => 'Quote', 'path' => '/admin/quote'],
                             ['name' => 'Sambutan Kepsek', 'path' => '/admin/sambutan'],
+                            ['name' => 'Struktur Organisasi', 'path' => '/admin/struktur-organisasi'],
                             ['name' => 'Komentar', 'path' => '/admin/komentar'],
                             ['name' => 'Link Terkait', 'path' => '/admin/link'],
                             ['name' => 'Ekstrakurikuler', 'path' => '/admin/ekstrakurikuler'],
@@ -158,12 +159,12 @@ class MenuHelper
             ],
             [
                 'title' => 'Interaksi & Pengguna',
-                'items' => [
-                    [
+                'items' => array_values(array_filter([
+                    (function_exists('is_chat_enabled') && is_chat_enabled()) ? [
                         'icon' => 'chat',
                         'name' => 'Chat Sekolah',
                         'path' => '/chat',
-                    ],
+                    ] : null,
                     [
                         'icon' => 'chat',
                         'name' => 'Interaksi',
@@ -177,7 +178,7 @@ class MenuHelper
                         'name' => 'Permintaan Data',
                         'path' => '/admin/perubahan_data',
                     ],
-                ],
+                ])),
             ],
             [
                 'title' => 'Sistem',

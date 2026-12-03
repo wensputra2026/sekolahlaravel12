@@ -500,6 +500,22 @@ if (! function_exists('person_avatar')) {
 
         $g = strtoupper(trim((string) $gender));
         $isFemale = in_array($g, ['P', 'PEREMPUAN', 'F', 'FEMALE', 'WANITA', 'W'], true);
+        $folderLower = strtolower(trim($folder, "/ \t\n\r\0\x0B"));
+        $isGuru = in_array($folderLower, ['gtk', 'guru', 'staff', 'ptk', 'admin', 'users', 'user', 'sambutan'], true);
+
+        if ($isGuru) {
+            $fallback = $isFemale
+                ? 'assets/images/avatars/avatar-guru-perempuan-fixed.webp'
+                : 'assets/images/avatars/avatar-guru-laki-laki-fixed.webp';
+        } else {
+            $fallback = $isFemale
+                ? 'assets/images/avatars/avatar-siswi-sma-perempuan-fixed.webp'
+                : 'assets/images/avatars/avatar-siswa-sma-laki-laki-fixed.webp';
+        }
+
+        if (file_exists(public_path($fallback))) {
+            return asset($fallback);
+        }
 
         return asset($isFemale ? 'assets/images/avatars/female.svg' : 'assets/images/avatars/male.svg');
     }

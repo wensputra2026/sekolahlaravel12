@@ -153,7 +153,7 @@ class PublicSiteData
         $gtkColumns = Schema::hasTable('gtk') ? Schema::getColumnListing('gtk') : [];
         $gtkList = collect();
         if (in_array('nama', $gtkColumns, true)) {
-            $select = array_values(array_intersect(['id', 'nama', 'foto', 'jabatan', 'jenis_ptk', 'tugas_tambahan'], $gtkColumns));
+            $select = array_values(array_intersect(['id', 'nama', 'foto', 'jk', 'jabatan', 'jenis_ptk', 'tugas_tambahan'], $gtkColumns));
             $gtkList = DB::table('gtk')
                 ->when(in_array('keluar_karena', $gtkColumns, true), fn ($q) => $q->where(fn ($sub) => $sub->whereNull('keluar_karena')->orWhere('keluar_karena', '')))
                 ->select($select)

@@ -296,6 +296,14 @@ Route::prefix('admin')->group(function () {
     Route::post('/sambutan/update/{id?}', [PublikasiController::class, 'update_sambutan'])->name('admin.sambutan.update');
     Route::post('/sambutan/delete/{id}', [PublikasiController::class, 'delete_sambutan'])->name('admin.sambutan.delete');
 
+    // Struktur Organisasi (CRUD & Visual Bagan Designer)
+    Route::get('/struktur-organisasi', [\App\Http\Controllers\Admin\OrganizationStructureController::class, 'index'])->name('admin.struktur_organisasi.index');
+    Route::post('/struktur-organisasi/store', [\App\Http\Controllers\Admin\OrganizationStructureController::class, 'store'])->name('admin.struktur_organisasi.store');
+    Route::post('/struktur-organisasi/update/{id}', [\App\Http\Controllers\Admin\OrganizationStructureController::class, 'update'])->name('admin.struktur_organisasi.update');
+    Route::delete('/struktur-organisasi/delete/{id}', [\App\Http\Controllers\Admin\OrganizationStructureController::class, 'destroy'])->name('admin.struktur_organisasi.delete');
+    Route::post('/struktur-organisasi/save-design', [\App\Http\Controllers\Admin\OrganizationStructureController::class, 'saveDesign'])->name('admin.struktur_organisasi.save_design');
+    Route::post('/struktur-organisasi/sync-gtk', [\App\Http\Controllers\Admin\OrganizationStructureController::class, 'syncFromGtk'])->name('admin.struktur_organisasi.sync_gtk');
+
     Route::get('/komentar', [PublikasiController::class, 'komentar'])->name('admin.komentar.index');
     Route::post('/komentar/approve/{id}', [PublikasiController::class, 'approve_komentar'])->name('admin.komentar.approve');
     Route::post('/komentar/reject/{id}', [PublikasiController::class, 'reject_komentar'])->name('admin.komentar.reject');

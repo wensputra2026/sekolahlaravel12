@@ -1,20 +1,24 @@
 @extends('layouts.mobile-app')
 
 @section('mobile_content')
-<div x-data="{ subTab: '{{ ($chatUnread ?? 0) > 0 || !empty($chatConversations) ? 'chat' : 'notif' }}' }">
+@php $isChatOn = ($chatEnabled ?? is_chat_enabled()); @endphp
+<div x-data="{ subTab: '{{ $isChatOn && (($chatUnread ?? 0) > 0 || !empty($chatConversations)) ? 'chat' : 'notif' }}' }">
     <header class="mobile-school-header sticky top-0 z-20 px-4 sm:px-6 pt-4 pb-3.5 text-white shadow-theme-xs">
         <div class="mx-auto max-w-3xl">
             <div class="flex items-center justify-between gap-3">
                 <div>
-                    <h1 class="text-xl font-extrabold tracking-tight">Pesan &amp; Chat</h1>
-                    <p class="mt-0.5 text-xs text-warning-200/90">Chat internal sekolah &amp; pengingat notifikasi</p>
+                    <h1 class="text-xl font-extrabold tracking-tight">{{ $isChatOn ? 'Pesan & Chat' : 'Notifikasi Sekolah' }}</h1>
+                    <p class="mt-0.5 text-xs text-warning-200/90">{{ $isChatOn ? 'Chat internal sekolah & pengingat notifikasi' : 'Pengingat & pemberitahuan resmi sekolah' }}</p>
                 </div>
+                @if($isChatOn)
                 <a href="{{ route('chat.index') }}" data-no-spa
                    class="inline-flex items-center gap-1.5 rounded-xl bg-warning-400 px-3 py-1.5 text-xs font-extrabold text-[#071b4d] shadow-xs active:scale-95 transition">
                     <span>+ Chat Baru</span>
                 </a>
+                @endif
             </div>
 
+            @if($isChatOn)
             <div class="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-white/10 p-1">
                 <button type="button" @click="subTab = 'chat'"
                     :class="subTab === 'chat' ? 'bg-white text-[#071b4d] shadow-xs' : 'text-white/85 hover:bg-white/10'"
@@ -33,6 +37,7 @@
                     @endif
                 </button>
             </div>
+            @endif
         </div>
     </header>
 

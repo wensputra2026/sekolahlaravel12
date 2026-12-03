@@ -24,6 +24,8 @@ Route::middleware(MinifyPublicHtml::class)->group(function () {
     Route::get('/profil', fn (PublicController $site) => $site->page('profile'))->name('public.profile');
     Route::get('/profil/visi-misi', fn (PublicController $site) => $site->page('mission'))->name('public.mission');
     Route::get('/visi-misi', fn (PublicController $site) => $site->page('mission'));
+    Route::get('/struktur-organisasi', [PublicController::class, 'organization'])->name('public.organization');
+    Route::get('/profil/struktur-organisasi', [PublicController::class, 'organization']);
     Route::get('/profil/guru', fn (PublicController $site) => $site->page('staff'))->name('public.staff');
     Route::get('/profil/siswa', fn (PublicController $site) => $site->page('students'))->name('public.students');
     Route::get('/siswa', fn (PublicController $site) => $site->page('students'))->name('public.students.index');

@@ -48,6 +48,7 @@ class SeoController extends Controller
             $corePages = [
                 ['/profil', 'monthly', '0.9'],
                 ['/profil/visi-misi', 'monthly', '0.9'],
+                ['/struktur-organisasi', 'monthly', '0.9'],
                 ['/profil/guru', 'monthly', '0.8'],
                 ['/sambutan', 'monthly', '0.8'],
                 ['/berita', 'daily', '0.9'],

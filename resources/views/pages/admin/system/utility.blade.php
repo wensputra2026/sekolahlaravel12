@@ -633,6 +633,32 @@
             </div>
         </div>
     @else
+        <!-- Toggle Aktif / Nonaktif Fitur Chat Sekolah -->
+        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                <div>
+                    <h3 class="text-base font-bold text-gray-800 dark:text-white">Kontrol Fitur Chat &amp; Pesan Internal Sekolah</h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Aktifkan atau nonaktifkan akses chat antar Admin, GTK, Wali Kelas, Guru Wali, dan Siswa (berlaku serentak di Web &amp; APK Mobile).</p>
+                </div>
+                <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold {{ ($settings['chat_enabled'] ?? '1') === '1' ? 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300' : 'bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-300' }}">
+                    <span class="size-2 rounded-full {{ ($settings['chat_enabled'] ?? '1') === '1' ? 'bg-success-500' : 'bg-error-500' }}"></span>
+                    {{ ($settings['chat_enabled'] ?? '1') === '1' ? 'Chat Aktif' : 'Chat Nonaktif' }}
+                </span>
+            </div>
+            <form action="{{ route('admin.utility.save') }}" method="POST" class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl border border-gray-200 bg-gray-50/60 p-4 dark:border-gray-700 dark:bg-gray-800/40">
+                @csrf
+                <label class="flex items-start gap-3 cursor-pointer">
+                    <input type="hidden" name="chat_enabled" value="0">
+                    <input type="checkbox" name="chat_enabled" value="1" {{ ($settings['chat_enabled'] ?? '1') === '1' ? 'checked' : '' }} class="mt-0.5 size-4 rounded border-gray-300 text-brand-500">
+                    <div>
+                        <span class="block text-sm font-semibold text-gray-800 dark:text-white">Aktifkan Fitur Chat Sekolah (<code>/chat</code> &amp; APK)</span>
+                        <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Jika dinonaktifkan, ikon chat, menu chat, dan akses percakapan otomatis disembunyikan untuk seluruh pengguna.</span>
+                    </div>
+                </label>
+                <button type="submit" class="shrink-0 px-5 py-2 rounded-xl bg-brand-500 text-xs font-semibold text-white hover:bg-brand-600 cursor-pointer">Simpan Status Chat</button>
+            </form>
+        </div>
+
         <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
             <h3 class="text-base font-bold text-gray-800 dark:text-white mb-1">Akses Dokumen &amp; Pengumuman Kelulusan Portal Siswa</h3>
             <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">Menu SKL, E-Ijazah, dan Info Kelulusan (khusus Kelas XII) pada sidebar siswa hanya akan muncul ketika diaktifkan di sini.</p>
@@ -688,7 +714,7 @@
                 @csrf
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     @forelse($settings as $k => $v)
-                        @if(in_array($k, ['siswa_skl_enabled', 'siswa_e_ijazah_enabled', 'siswa_kelulusan_enabled', 'siswa_kelulusan_sk', 'siswa_kelulusan_pesan'], true)) @continue @endif
+                        @if(in_array($k, ['chat_enabled', 'siswa_skl_enabled', 'siswa_e_ijazah_enabled', 'siswa_kelulusan_enabled', 'siswa_kelulusan_sk', 'siswa_kelulusan_pesan'], true)) @continue @endif
                         <div>
                             <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1 font-mono">{{ $k }}</label>
                             <input type="text" name="{{ $k }}" value="{{ $v }}" class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white" />

@@ -101,13 +101,19 @@ class MobilePortalController extends Controller
     public function pesan(Request $request)
     {
         $ctx = $this->baseContext();
-        $chatService = app(\App\Services\ChatService::class);
-        $chatConversations = $chatService->listConversationsFor($ctx['user']);
-        $chatUnread = collect($chatConversations)->sum('unread_count');
+        $chatEnabled = is_chat_enabled();
+        $chatConversations = [];
+        $chatUnread = 0;
+        if ($chatEnabled) {
+            $chatService = app(\App\Services\ChatService::class);
+            $chatConversations = $chatService->listConversationsFor($ctx['user']);
+            $chatUnread = collect($chatConversations)->sum('unread_count');
+        }
 
         return view('pages.mobile.pesan', $ctx + [
-            'title' => 'Pesan & Chat',
+            'title' => $chatEnabled ? 'Pesan & Chat' : 'Notifikasi Sekolah',
             'activeTab' => 'pesan',
+            'chatEnabled' => $chatEnabled,
             'notifications' => $ctx['liveNotifications'],
             'chatConversations' => $chatConversations,
             'chatUnread' => $chatUnread,

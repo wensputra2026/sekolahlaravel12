@@ -28,6 +28,26 @@ class PublicController extends Controller
         return view('public.data-page', $this->siteData->pageData($page, $parameter));
     }
 
+    public function organization(): View
+    {
+        $site = $this->siteData->globalData();
+        $schoolName = (string) data_get($site, 'school.nama_sekolah', 'SMA Negeri Benlutu');
+        $nodes = app(\App\Services\OrganizationChartService::class)->getNodes(true);
+
+        return view('public.organization', [
+            'publicSite' => $site,
+            'site' => $site,
+            'title' => 'Struktur Organisasi',
+            'meta_description' => "Bagan dan susunan resmi Struktur Organisasi {$schoolName}, meliputi Kepala Sekolah, Wakasek, Kepala TU, dan Komite Sekolah.",
+            'canonical_url' => url('/struktur-organisasi'),
+            'seo_breadcrumbs' => [
+                ['name' => 'Beranda', 'url' => url('/')],
+                ['name' => 'Struktur Organisasi', 'url' => url('/struktur-organisasi')],
+            ],
+            'nodes' => $nodes,
+        ]);
+    }
+
     public function contactSubmit(Request $request)
     {
         $validated = $request->validate([
