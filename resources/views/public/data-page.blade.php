@@ -167,8 +167,8 @@
                                 </div>
                             @endif
 
-                            <!-- Rich Content Body -->
-                            <div class="mt-6 text-gray-800 leading-relaxed space-y-4 text-sm sm:text-base [&_p]:leading-relaxed [&_p]:mb-4 [&_h2]:text-xl sm:[&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-gray-900 [&_h2]:mt-6 [&_h2]:mb-3 [&_h3]:text-lg sm:[&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-gray-900 [&_h3]:mt-5 [&_h3]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1.5 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-4 [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl [&_blockquote]:border-l-4 [&_blockquote]:border-brand-500 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-gray-600 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-gray-200 [&_th]:p-2.5 [&_th]:bg-gray-50 [&_td]:border [&_td]:border-gray-200 [&_td]:p-2.5">
+                            <!-- Rich Content Body (normalizes accidental Summernote h2 block wrappers so normal text never turns bold) -->
+                            <div class="mt-6 text-gray-800 font-normal leading-relaxed space-y-4 text-sm sm:text-base [&_p]:leading-relaxed [&_p]:mb-4 [&_p]:font-normal [&_b]:font-bold [&_strong]:font-bold [&_h2]:text-xl sm:[&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-gray-900 [&_h2]:mt-6 [&_h2]:mb-3 [&_h2_div]:text-sm sm:[&_h2_div]:text-base [&_h2_div]:font-normal [&_h2_p]:text-sm sm:[&_h2_p]:text-base [&_h2_p]:font-normal [&_h2_ol]:text-sm sm:[&_h2_ol]:text-base [&_h2_ol]:font-normal [&_h2_ul]:text-sm sm:[&_h2_ul]:text-base [&_h2_ul]:font-normal [&_h2_li]:font-normal [&_h3]:text-lg sm:[&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-gray-900 [&_h3]:mt-5 [&_h3]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1.5 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-4 [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl [&_blockquote]:border-l-4 [&_blockquote]:border-brand-500 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-gray-600 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-gray-200 [&_th]:p-2.5 [&_th]:bg-gray-50 [&_td]:border [&_td]:border-gray-200 [&_td]:p-2.5">
                                 {!! $contentHtml !!}
                             </div>
 
@@ -389,32 +389,105 @@
                         this.showModal = true;
                     }
                 }">
+                    @php
+                        $gStats = $gtkStats ?? ['total' => $items->total(), 'gender' => ['Laki-laki' => 0, 'Perempuan' => 0], 'status' => [], 'jenis_ptk' => [], 'asn' => 0];
+                        $hasGtkFilter = request()->filled('keyword') || request()->filled('jenis_ptk') || request()->filled('status_kepegawaian') || request()->filled('jk');
+                    @endphp
+
+                    <!-- Statistik Ringkas GTK -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6" data-aos="fade-up">
+                        <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-theme-xs">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Total GTK</p>
+                            <p class="mt-1 text-2xl sm:text-3xl font-extrabold text-brand-700">{{ $gStats['total'] }}</p>
+                            <p class="text-[11px] text-gray-500 mt-0.5">Guru &amp; Tenaga Kependidikan</p>
+                        </div>
+                        <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-theme-xs">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Laki-laki</p>
+                            <p class="mt-1 text-2xl sm:text-3xl font-extrabold text-blue-600">{{ $gStats['gender']['Laki-laki'] ?? 0 }}</p>
+                            <p class="text-[11px] text-gray-500 mt-0.5">Pendidik &amp; Staf Pria</p>
+                        </div>
+                        <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-theme-xs">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Perempuan</p>
+                            <p class="mt-1 text-2xl sm:text-3xl font-extrabold text-pink-600">{{ $gStats['gender']['Perempuan'] ?? 0 }}</p>
+                            <p class="text-[11px] text-gray-500 mt-0.5">Pendidik &amp; Staf Wanita</p>
+                        </div>
+                        <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-theme-xs">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">ASN (PNS / PPPK)</p>
+                            <p class="mt-1 text-2xl sm:text-3xl font-extrabold text-emerald-600">{{ $gStats['asn'] ?? 0 }}</p>
+                            <p class="text-[11px] text-gray-500 mt-0.5">Non-ASN: {{ max(0, ($gStats['total'] ?? 0) - ($gStats['asn'] ?? 0)) }}</p>
+                        </div>
+                    </div>
+
+                    @if(!empty($gStats['status']) || !empty($gStats['jenis_ptk']))
+                    <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-theme-xs mb-6 flex flex-wrap items-center gap-2" data-aos="fade-up">
+                        <span class="text-xs font-bold text-gray-700 me-1">Komposisi Status:</span>
+                        @foreach($gStats['status'] as $stName => $stCount)
+                            <a href="{{ url()->current() . '?' . http_build_query(array_filter(['status_kepegawaian' => $stName, 'jenis_ptk' => $selectedJenisPtk ?? '', 'jk' => $selectedJk ?? '', 'keyword' => $keyword ?? ''])) }}"
+                                class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition {{ ($selectedStatusKepeg ?? '') === $stName ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-brand-300 hover:bg-brand-50' }}">
+                                <span>{{ $stName }}</span>
+                                <span class="rounded-full px-1.5 py-0.2 text-[10px] {{ ($selectedStatusKepeg ?? '') === $stName ? 'bg-white/20 text-white' : 'bg-white text-brand-700' }}">{{ $stCount }}</span>
+                            </a>
+                        @endforeach
+                    </div>
+                    @endif
+
                     <!-- Filter & Search Toolbar (TailAdmin Card) -->
                     <div class="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 shadow-theme-xs mb-8" data-aos="fade-up">
-                        <form method="GET" action="{{ url()->current() }}" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                            <div class="relative flex-1">
+                        <form method="GET" action="{{ url()->current() }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+                            <div class="relative lg:col-span-4">
                                 <span class="absolute inset-y-0 start-0 flex items-center ps-3.5 pointer-events-none text-gray-400">
                                     <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                                 </span>
-                                <input type="text" name="keyword" value="{{ request('keyword') }}" placeholder="Cari Guru atau Staff berdasarkan nama, NIP, atau mata pelajaran..."
+                                <input type="text" name="keyword" value="{{ request('keyword') }}" placeholder="Cari nama, NIP, atau mapel..."
                                     class="w-full h-11 ps-10 pe-4 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-500 focus:outline-hidden transition">
                             </div>
-                            <div class="flex items-center gap-2">
-                                <button type="submit" class="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-semibold shadow-theme-xs transition">
+                            <div class="lg:col-span-3">
+                                <select name="jenis_ptk" onchange="this.form.submit()"
+                                    class="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm text-gray-800 focus:border-brand-500 focus:outline-hidden">
+                                    <option value="">Semua Jenis PTK</option>
+                                    @foreach(($gtkJenisList ?? collect()) as $jp)
+                                        <option value="{{ $jp }}" {{ ($selectedJenisPtk ?? '') === $jp ? 'selected' : '' }}>{{ $jp }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="lg:col-span-2">
+                                <select name="status_kepegawaian" onchange="this.form.submit()"
+                                    class="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm text-gray-800 focus:border-brand-500 focus:outline-hidden">
+                                    <option value="">Semua Status</option>
+                                    @foreach(($gtkStatusList ?? collect()) as $sk)
+                                        <option value="{{ $sk }}" {{ ($selectedStatusKepeg ?? '') === $sk ? 'selected' : '' }}>{{ $sk }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="lg:col-span-1">
+                                <select name="jk" onchange="this.form.submit()"
+                                    class="w-full h-11 px-2.5 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm text-gray-800 focus:border-brand-500 focus:outline-hidden">
+                                    <option value="">L/P</option>
+                                    <option value="L" {{ ($selectedJk ?? '') === 'L' ? 'selected' : '' }}>Laki-laki</option>
+                                    <option value="P" {{ ($selectedJk ?? '') === 'P' ? 'selected' : '' }}>Perempuan</option>
+                                </select>
+                            </div>
+                            <div class="lg:col-span-2 flex items-center gap-2">
+                                <button type="submit" class="flex-1 inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-semibold shadow-theme-xs transition cursor-pointer">
                                     <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                                     <span>Cari</span>
                                 </button>
-                                @if(request()->filled('keyword'))
-                                    <a href="{{ url()->current() }}" class="inline-flex items-center justify-center h-11 px-4 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 text-xs sm:text-sm font-medium transition" title="Reset Pencarian">
+                                @if($hasGtkFilter)
+                                    <a href="{{ url()->current() }}" class="inline-flex items-center justify-center h-11 px-3.5 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 text-xs font-semibold transition" title="Reset Filter">
                                         Reset
                                     </a>
                                 @endif
                             </div>
                         </form>
-                        <div class="mt-4 pt-3.5 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                        <div class="mt-4 pt-3.5 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
                             <span>Menampilkan <strong>{{ $items->total() }}</strong> Guru &amp; Tenaga Kependidikan</span>
-                            @if(request()->filled('keyword'))
-                                <span>Hasil pencarian untuk: <strong class="text-brand-500 font-semibold">"{{ request('keyword') }}"</strong></span>
+                            @if($hasGtkFilter)
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    @if(!empty($selectedJenisPtk))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">PTK: {{ $selectedJenisPtk }}</span>@endif
+                                    @if(!empty($selectedStatusKepeg))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">Status: {{ $selectedStatusKepeg }}</span>@endif
+                                    @if(!empty($selectedJk))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">{{ $selectedJk === 'L' ? 'Laki-laki' : 'Perempuan' }}</span>@endif
+                                    @if(request()->filled('keyword'))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">"{{ request('keyword') }}"</span>@endif
+                                </div>
                             @endif
                         </div>
                     </div>

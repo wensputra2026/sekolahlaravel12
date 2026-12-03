@@ -20,24 +20,24 @@
     x-init="init()"
     class="w-full"
 >
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-4">
-        <div>
-            <h2 class="text-xl font-bold text-gray-800 dark:text-white/90">Pesan &amp; Chat Sekolah</h2>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+    <div class="flex flex-row items-center justify-between gap-3 {{ $isMobileView ? 'mb-2.5' : 'mb-4' }}">
+        <div class="min-w-0">
+            <h2 class="{{ $isMobileView ? 'text-base sm:text-xl' : 'text-xl' }} font-bold text-gray-800 dark:text-white/90 truncate">Pesan &amp; Chat Sekolah</h2>
+            <p class="{{ $isMobileView ? 'hidden sm:block' : 'hidden sm:block' }} text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                 Komunikasi internal real-time antar Admin, GTK, Wali Kelas, Guru Wali, Guru BK, dan Siswa (tersinkronisasi otomatis dengan APK Mobile).
             </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 shrink-0">
             <button type="button" @click="openNewChatModal()"
-                class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-brand-600 shadow-theme-xs transition cursor-pointer">
+                class="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-brand-600 shadow-theme-xs transition cursor-pointer">
                 <x-svg.plus class="size-4" />
                 <span>Chat Baru</span>
             </button>
         </div>
     </div>
 
-    <!-- TailAdmin Chat Split Container (exact demo.tailadmin.com/chat structure) -->
-    <div class="grid grid-cols-12 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] {{ $isMobileView ? 'h-[calc(100vh-235px)] min-h-[460px]' : 'h-[calc(100vh-210px)] min-h-[540px]' }}">
+    <!-- TailAdmin Chat Split Container (responsive height keeps composer cleanly ABOVE mobile/APK bottom nav) -->
+    <div class="grid grid-cols-12 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] {{ $isMobileView ? 'h-[calc(100dvh-265px)] min-h-[360px] mb-16' : 'h-[calc(100dvh-245px)] min-h-[420px] mb-16 lg:mb-0 lg:h-[calc(100vh-210px)] lg:min-h-[540px]' }}">
 
         <!-- LEFT COLUMN: Chat List Sidebar -->
         <aside
@@ -216,7 +216,7 @@
                     </div>
 
                     <!-- Message Composer -->
-                    <form @submit.prevent="sendMessage()" class="border-t border-gray-200 bg-white p-3 sm:p-4 dark:border-gray-800 dark:bg-gray-900/80 shrink-0">
+                    <form @submit.prevent="sendMessage()" class="sticky bottom-0 z-10 border-t border-gray-200 bg-white p-2.5 sm:p-4 dark:border-gray-800 dark:bg-gray-900 shrink-0">
                         <div x-show="selectedFileName" x-cloak
                             class="mb-2 flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/70 px-3 py-1.5 text-xs text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300">
                             <span class="truncate font-semibold" x-text="'Lampiran: ' + selectedFileName"></span>

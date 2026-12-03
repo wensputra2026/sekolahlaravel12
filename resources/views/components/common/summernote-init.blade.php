@@ -14,7 +14,10 @@
     .dark .note-editor .note-btn:hover { background: #374151; color: #ffffff; }
     .dark .note-editor .note-editable { background: #111827; color: #f3f4f6; }
     .dark .note-editor .note-statusbar { background: #1f2937; border-color: #374151; }
-    .note-editor .note-editable { min-height: {{ (int) $height }}px; font-family: 'Outfit', sans-serif; font-size: 14px; line-height: 1.7; padding: 14px 16px; }
+    .note-editor .note-editable { min-height: {{ (int) $height }}px; font-family: 'Outfit', sans-serif; font-size: 14px; font-weight: 400; line-height: 1.7; padding: 14px 16px; }
+    .note-editor .note-editable h2 { font-size: 1.35rem; font-weight: 700; margin: 1rem 0 0.5rem; }
+    .note-editor .note-editable h3 { font-size: 1.15rem; font-weight: 700; margin: 0.85rem 0 0.4rem; }
+    .note-editor .note-editable b, .note-editor .note-editable strong { font-weight: 700; }
     .note-editor .note-editable ul { list-style-type: disc; padding-inline-start: 1.25rem; margin: 0.4rem 0; }
     .note-editor .note-editable ol { list-style-type: decimal; padding-inline-start: 1.25rem; margin: 0.4rem 0; }
 </style>

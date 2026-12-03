@@ -18,11 +18,21 @@
                     <h2 class="text-lg font-bold text-gray-900">Daftar Peserta Didik</h2>
                     <p class="text-xs text-gray-500">Menampilkan <strong>{{ $items->total() }}</strong> siswa aktif</p>
                 </div>
-                @if(request()->filled('keyword'))
-                    <span class="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-600">
-                        Pencarian: "{{ request('keyword') }}"
-                    </span>
-                @endif
+                <div class="flex flex-wrap items-center gap-1.5">
+                    @if(!empty($selectedKelasId))
+                        @php $selKelasObj = ($kelasList ?? collect())->firstWhere('id', (int) $selectedKelasId); @endphp
+                        @if($selKelasObj)
+                            <span class="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+                                Kelas: {{ $selKelasObj->nama }}
+                            </span>
+                        @endif
+                    @endif
+                    @if(request()->filled('keyword'))
+                        <span class="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-600">
+                            Pencarian: "{{ request('keyword') }}"
+                        </span>
+                    @endif
+                </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -106,7 +116,19 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-gray-600 mb-1">Cari Nama / NIS / Kelas</label>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Filter Per Kelas</label>
+                        <select name="kelas" onchange="this.form.submit()"
+                            class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 focus:border-brand-500 focus:outline-none">
+                            <option value="">Semua Kelas ({{ ($kelasList ?? collect())->count() }} rombel)</option>
+                            @foreach(($kelasList ?? collect()) as $kl)
+                                <option value="{{ $kl->id }}" {{ (string) ($selectedKelasId ?? '') === (string) $kl->id ? 'selected' : '' }}>
+                                    {{ $kl->nama }} ({{ $kl->total_siswa }} siswa)
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Cari Nama / NIS / NISN</label>
                         <div class="flex gap-2">
                             <input type="text" name="keyword" value="{{ $keyword ?? '' }}" placeholder="Kata kunci..."
                                 class="h-10 flex-1 rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 focus:border-brand-500 focus:outline-none" />
@@ -115,8 +137,8 @@
                             </button>
                         </div>
                     </div>
-                    @if(request()->filled('keyword'))
-                        <a href="{{ url()->current() }}?tahun_ajaran={{ $selectedYearId }}" class="inline-block text-xs font-semibold text-gray-500 hover:text-brand-600">Reset pencarian</a>
+                    @if(request()->filled('keyword') || request()->filled('kelas'))
+                        <a href="{{ url()->current() }}?tahun_ajaran={{ $selectedYearId }}" class="inline-block text-xs font-semibold text-gray-500 hover:text-brand-600">Reset filter</a>
                     @endif
                 </form>
             </div>

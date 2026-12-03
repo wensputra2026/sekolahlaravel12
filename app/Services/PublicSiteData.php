@@ -226,9 +226,33 @@ class PublicSiteData
             case 'staff':
                 $data['title'] = 'Guru dan Tenaga Kependidikan';
                 $keyword = trim((string) request('keyword'));
+                $selectedJenisPtk = trim((string) request('jenis_ptk', ''));
+                $selectedStatusKepeg = trim((string) request('status_kepegawaian', ''));
+                $selectedJk = strtoupper(trim((string) request('jk', '')));
+
                 $allGtkCols = Schema::hasTable('gtk') ? Schema::getColumnListing('gtk') : [];
-                $gtkQuery = DB::table('gtk')
+                $baseGtkQuery = DB::table('gtk')
                     ->where(fn ($sub) => $sub->whereNull('keluar_karena')->orWhere('keluar_karena', ''));
+
+                // Options for filter dropdowns (from all active GTK)
+                $gtkJenisList = (clone $baseGtkQuery)
+                    ->whereNotNull('jenis_ptk')->where('jenis_ptk', '!=', '')
+                    ->distinct()->orderBy('jenis_ptk')->pluck('jenis_ptk')->values();
+                $gtkStatusList = (clone $baseGtkQuery)
+                    ->whereNotNull('status_kepegawaian')->where('status_kepegawaian', '!=', '')
+                    ->distinct()->orderBy('status_kepegawaian')->pluck('status_kepegawaian')->values();
+
+                $gtkQuery = (clone $baseGtkQuery);
+
+                if ($selectedJenisPtk !== '') {
+                    $gtkQuery->where('jenis_ptk', $selectedJenisPtk);
+                }
+                if ($selectedStatusKepeg !== '') {
+                    $gtkQuery->where('status_kepegawaian', $selectedStatusKepeg);
+                }
+                if (in_array($selectedJk, ['L', 'P'], true)) {
+                    $gtkQuery->where('jk', $selectedJk);
+                }
 
                 if ($keyword !== '') {
                     $gtkQuery->where(function ($sub) use ($keyword) {
@@ -261,6 +285,29 @@ class PublicSiteData
                     });
                 }
 
+                $allFilteredGtk = (clone $gtkQuery)->get(['id', 'jk', 'status_kepegawaian', 'jenis_ptk']);
+                $gtkStats = [
+                    'total' => $allFilteredGtk->count(),
+                    'gender' => [
+                        'Laki-laki' => $allFilteredGtk->filter(fn ($g) => strtoupper((string) ($g->jk ?? '')) === 'L')->count(),
+                        'Perempuan' => $allFilteredGtk->filter(fn ($g) => strtoupper((string) ($g->jk ?? '')) === 'P')->count(),
+                    ],
+                    'status' => $allFilteredGtk
+                        ->groupBy(fn ($g) => trim((string) ($g->status_kepegawaian ?? '')) ?: 'Lainnya')
+                        ->map(fn ($grp) => $grp->count())
+                        ->sortDesc()
+                        ->all(),
+                    'jenis_ptk' => $allFilteredGtk
+                        ->groupBy(fn ($g) => trim((string) ($g->jenis_ptk ?? '')) ?: 'Lainnya')
+                        ->map(fn ($grp) => $grp->count())
+                        ->sortDesc()
+                        ->all(),
+                    'asn' => $allFilteredGtk->filter(function ($g) {
+                        $st = strtoupper(trim((string) ($g->status_kepegawaian ?? '')));
+                        return str_contains($st, 'PNS') || str_contains($st, 'PPPK') || str_contains($st, 'ASN');
+                    })->count(),
+                ];
+
                 $gtkColumns = [
                     'id', 'nama', 'foto', 'nip', 'nuptk', 'jk', 'tempat_lahir',
                     'tanggal_lahir', 'status_kepegawaian', 'jenis_ptk', 'agama',
@@ -276,10 +323,17 @@ class PublicSiteData
 
                 $this->normalizeGtkDisplay($data['items']->getCollection());
                 $data['keyword'] = $keyword;
+                $data['gtkStats'] = $gtkStats;
+                $data['gtkJenisList'] = $gtkJenisList;
+                $data['gtkStatusList'] = $gtkStatusList;
+                $data['selectedJenisPtk'] = $selectedJenisPtk;
+                $data['selectedStatusKepeg'] = $selectedStatusKepeg;
+                $data['selectedJk'] = $selectedJk;
                 break;
             case 'students':
                 $data['title'] = 'Direktori Siswa';
                 $keyword = trim((string) request('keyword'));
+                $selectedKelasId = trim((string) request('kelas', ''));
                 $schoolYears = Schema::hasTable('school_years')
                     ? DB::table('school_years')->orderByDesc('id')->get()
                     : collect();
@@ -290,10 +344,27 @@ class PublicSiteData
                     $selectedYearId = (string) $activeYear->id;
                 }
 
+                // Build available class list for selected academic year (with student counts)
+                $kelasList = collect();
+                if (Schema::hasTable('kelas')) {
+                    $kelasList = DB::table('siswa')
+                        ->join('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                        ->where('siswa.status', 'Aktif')
+                        ->when(!empty($selectedYearId), fn ($q) => $q->where('siswa.school_year_id', $selectedYearId))
+                        ->select('kelas.id', 'kelas.nama', DB::raw('COUNT(siswa.id) as total_siswa'))
+                        ->groupBy('kelas.id', 'kelas.nama')
+                        ->orderBy('kelas.nama')
+                        ->get();
+                }
+
                 $studentQuery = DB::table('siswa')->where('siswa.status', 'Aktif');
 
                 if (!empty($selectedYearId)) {
                     $studentQuery->where('siswa.school_year_id', $selectedYearId);
+                }
+
+                if ($selectedKelasId !== '' && ctype_digit($selectedKelasId)) {
+                    $studentQuery->where('siswa.id_kelas', (int) $selectedKelasId);
                 }
 
                 if ($keyword !== '') {
@@ -339,6 +410,8 @@ class PublicSiteData
                 $data['items'] = $studentQuery->orderBy('siswa.nama')->paginate(12)->withQueryString();
                 $data['schoolYears'] = $schoolYears;
                 $data['selectedYearId'] = $selectedYearId;
+                $data['kelasList'] = $kelasList;
+                $data['selectedKelasId'] = $selectedKelasId;
                 $data['keyword'] = $keyword;
                 $data['studentStats'] = [
                     'total' => $allFilteredStudents->count(),
