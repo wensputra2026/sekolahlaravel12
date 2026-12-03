@@ -1,64 +1,77 @@
 # Sistem Informasi Manajemen & Portal Sekolah Terpadu (Laravel 12)
 
-Aplikasi manajemen sekolah modern berbasis **Laravel 12**, **Tailwind CSS v4**, **Alpine.js v3**, **Vite 7**, serta paket **Aplikasi Mobile Native Android (Kotlin)** dan **iOS (SwiftUI)**. Dirancang ringan, modular, aman, dan siap diinstal oleh SMA/SMK/MA/SMP di seluruh Indonesia.
+Aplikasi manajemen sekolah modern berbasis **Laravel 12**, **PHP 8.4+**, **Tailwind CSS v4**, **Alpine.js v3**, **Vite 7**, serta paket **Aplikasi Mobile Native Android (Kotlin)** dan **iOS (SwiftUI)**. Dirancang ringan, aman, modular, dan **siap diinstal di sekolah lain** (SMA/SMK/MA/SMP) di seluruh Indonesia.
+
+> **Panduan Instalasi Langkah-demi-Langkah Lengkap (aaPanel, Ubuntu, Laragon, Rebranding Sekolah Baru, Build APK & Migrasi Aman):** lihat [PANDUAN_INSTALASI.md](PANDUAN_INSTALASI.md).
 
 ---
 
-## Fitur Utama
+## Ringkasan Fitur Utama
 
-### 1. Website Publik Sekolah
-- Beranda interaktif (Slider, Sambutan Kepala Sekolah, Berita/Artikel/Pengumuman, Agenda, Ekstrakurikuler, Fasilitas, Prestasi, Galeri Foto & Video, Direktori GTK/Siswa/Alumni, Polling, Buku Tamu, dan Statistik Pengunjung).
+### 1. Website Publik Sekolah (Desain Navy Blue · White · Gold)
+- Beranda responsif (HP, Tablet, Desktop): Hero Slider, Sambutan Kepala Sekolah, Statistik Sekolah, Carousel GTK, Berita/Artikel/Pengumuman (6 kartu seimbang), Agenda, Ekstrakurikuler, Fasilitas, Prestasi, Galeri Foto & Video, Direktori GTK/Siswa/Alumni, Polling AJAX, Buku Tamu, dan Statistik Pengunjung.
 - **Pusat Unduhan (`/unduhan`)** lengkap dengan ukuran file, tanggal unggah, jumlah unduhan real-time, dan pencarian cepat.
 - **PPDB Online (`/ppdb`)** (pendaftaran, cek status seleksi, cetak bukti, gelombang & kuota).
-- **Halaman Unduh APK Resmi (`/download-apk`)** dengan deteksi versi otomatis.
+- **Smart Mobile APK Gate (`/buka-aplikasi` & `/download-apk`)**: khusus GTK & Siswa yang mengakses lewat browser HP/Tablet (Android/iOS) diarahkan otomatis membuka APK jika sudah terpasang, atau mengunduh APK jika belum; pengguna Laptop/PC tetap bekerja di web desktop tanpa terganggu.
 
 ### 2. Portal Administrator (`/admin`)
-- **Master Data Berbasis Modal:** Mata Pelajaran, Jurusan, Tahun Ajaran, Kelas, Guru Wali, Data GTK, Data Siswa, Alumni, dan Leger Rapor Semester 1–6.
-- **Manajemen Jadwal Pelajaran Cerdas:** Mode Tabel & Grid Mingguan, Auto-Plotting relasi Guru-Mapel-Kelas, Preset Jam Pelajaran, *Live Cek Bentrok* guru/kelas, Salin Jadwal antar Tahun Ajaran, dan Import Excel anti-bentrok.
-- **Sistem Kunci Arsip Tahun Ajaran (*Archive Lock*):** Tahun ajaran non-aktif otomatis terkunci *read-only* agar data historis aman (Admin dapat membuka kunci sementara bila perlu).
-- **Sinkronisasi Dapodik Aman:** Import Excel Dapodik untuk Siswa, GTK, Formulir PTK, dan Alumni dengan **Auto-Arsip Riwayat Pangkat & KGB** (tidak menimpa riwayat karier lama).
-- **Absensi GPS + Pengenalan Wajah (*Face Recognition*):** Validasi radius koordinat sekolah, uji kehidupan (*liveness*), izin luar lokasi, Dinas Luar, dan **Scheduler Pengingat WA Fonnte** otomatis (jadwal mengajar & GTK/Siswa belum absen).
-- **Manajemen Aplikasi Mobile (APK):** Unggah rilis `.apk` baru langsung dari menu *Utility & Settings → Aplikasi Mobile (APK)* dengan sistem **Auto-Update** otomatis ke seluruh HP GTK & Siswa.
+- **Master Data:** Mata Pelajaran, Jurusan, Tahun Ajaran, Kelas, Guru Wali, Data GTK, Data Siswa, Alumni, dan Leger Rapor Semester 1–6.
+- **Jadwal Pelajaran Cerdas:** Mode Tabel & Grid Mingguan, Auto-Plotting Guru-Mapel-Kelas, Preset Jam Pelajaran, *Live Cek Bentrok*, Salin Jadwal antar Tahun Ajaran, dan Import Excel.
+- **Sistem Kunci Arsip Tahun Ajaran (*Archive Lock*):** Tahun ajaran non-aktif otomatis terkunci *read-only* agar data historis aman.
+- **Sinkronisasi Dapodik Aman:** Import Excel Dapodik untuk Siswa, GTK, Formulir PTK, dan Alumni dengan **Auto-Arsip Riwayat Pangkat & KGB**.
+- **Absensi GPS + Pengenalan Wajah (*Face Recognition*):** Validasi radius koordinat sekolah, *liveness check*, Pendaftaran Wajah Mandiri 1× terkunci, izin luar lokasi, Dinas Luar, dan **Scheduler Pengingat WA Fonnte** otomatis.
+- **Manajemen Aplikasi Mobile (APK):** Unggah file `.apk` baru langsung dari *Utility & Settings → Aplikasi Mobile (APK)* lengkap dengan **SHA-256 verification** dan **In-App Auto-Update**.
 
 ### 3. Portal GTK & 11 Tugas Tambahan (`/gtk`)
-- **Guru / GTK:** Absensi GPS + Wajah, Daftar Wajah Mandiri (1× daftar lalu terkunci), Rekap Absensi, Jadwal Mengajar, Jurnal Mengajar KBM (dengan pemilih jam 24 jam digital+analog), Asesmen & Nilai, Remedial & Pengayaan, Materi LMS, Perangkat Ajar, dan Guru Wali (modal catatan + mini editor).
-- **Multi-Peran Tugas Tambahan:** Kepala Sekolah, Wali Kelas, Kurikulum, Perpustakaan (Scan Barcode + Kartu Anggota + Sirkulasi + Stock Opname), Tata Usaha (Surat Masuk/Keluar, Notulen Rapat, Kartu Pelajar CR80, Masa Kerja, Kelulusan), Sarpras, Bimbingan Konseling (BK), Humas, Kesiswaan, dan Bendahara BOS.
+- **Guru / GTK:** Absensi GPS + Wajah, Daftar Wajah Mandiri, Rekap Absensi, Jadwal Mengajar, Jurnal Mengajar KBM, Asesmen & Nilai, Remedial & Pengayaan, Materi LMS, Perangkat Ajar, dan Guru Wali.
+- **Multi-Peran Tugas Tambahan:** Kepala Sekolah, Wali Kelas, Kurikulum, Perpustakaan (Scan Barcode + Kartu Anggota + Sirkulasi + Stock Opname), Tata Usaha (Surat Masuk/Keluar, Notulen Rapat, Kartu Pelajar CR80, Masa Kerja, Kelulusan), Sarpras, BK, Humas, Kesiswaan, dan Bendahara BOS.
 
 ### 4. Portal Siswa (`/siswa`)
 - Absensi GPS & Pengenalan Wajah, Jadwal Pelajaran, Mata Pelajaran, Materi LMS, Informasi Wali Kelas, Cek Kelulusan, SKL, e-Ijazah, dan Profil Siswa.
 
 ### 5. Aplikasi Mobile Native Android (`mobile-android/`) & iOS (`mobile-ios/`)
-- Antarmuka mobile khusus (`/app`) dengan 4 tab utama (**Beranda**, **Informasi**, **Pesan**, **Profil**) dan menu otomatis adaptif sesuai level (khusus GTK & Siswa; Admin tetap di Web).
-- **Login Permanen:** Sekali login tersimpan otomatis (Remember Me + flush cookie disk).
-- **Notifikasi Real-Time Bersuara Jelas:** Channel prioritas tinggi (`IMPORTANCE_HIGH`) + getar + banner *heads-up* (cek tiap 30 detik saat aktif & background worker tiap 15 menit).
-- **Auto-Update APK Otomatis** via `GET /api/mobile/version` + GitHub Actions auto-build di `.github/workflows/build-apk.yml`.
+- Antarmuka mobile khusus (`/app`) dengan 4 tab utama (**Beranda**, **Informasi**, **Pesan**, **Profil**) untuk seluruh peran (Admin, GTK + 11 sub-peran, Siswa).
+- **Login Permanen & Aman:** Cookie terenkripsi AndroidKeyStore (`AES-256-GCM`), Deep Links (`https://domain-sekolah.sch.id/app` & `smanben://open/...`), Adaptive Icon, dan Auto-Update APK terverifikasi SHA-256.
+- **Notifikasi Real-Time:** Foreground polling & background WorkManager + channel prioritas tinggi (`IMPORTANCE_HIGH`).
 
 ---
 
 ## Spesifikasi Server & VPS
 
-| Kebutuhan | Minimum (≤ 300 User) | Rekomendasi (500–1.500 User) | Optimal / Skala Besar |
+| Komponen | Minimum (≤ 300 User) | Rekomendasi (500–1.500 User) | Optimal (> 1.500 User) |
 |---|---|---|---|
-| **CPU** | 2 vCPU | 4 vCPU | 6+ vCPU |
+| **CPU** | 2 vCPU | 4 vCPU | 6–8 vCPU |
 | **RAM** | 2 GB | 4–8 GB | 16 GB |
-| **Storage** | 25 GB SSD | 50 GB SSD / NVMe | 75+ GB SSD / NVMe |
+| **Storage** | 25 GB SSD | 50 GB SSD / NVMe | 100+ GB SSD / NVMe |
 | **OS** | Ubuntu 22.04 / 24.04 LTS | Ubuntu 22.04 / 24.04 LTS | Ubuntu 24.04 LTS |
-| **Web Server** | Nginx / Apache | Nginx + PHP-FPM | Nginx + PHP-FPM |
-| **PHP** | PHP 8.2+ | PHP 8.3 + OPcache | PHP 8.3/8.4 + OPcache + JIT |
+| **Control Panel** | aaPanel / Nginx manual | **aaPanel** (Nginx + PHP-FPM) | aaPanel (Nginx + PHP-FPM) |
+| **PHP** | **PHP 8.4+** *(wajib sesuai `composer.json`)* | **PHP 8.4 + OPcache** | **PHP 8.4 + OPcache + JIT** |
 | **Database** | MySQL 8.0 / MariaDB 10.6+ | MySQL 8.0 / MariaDB 10.11+ | MySQL 8.0 / MariaDB 11+ |
-| **Cache/Session** | Database / File | **Redis** | **Redis** |
-| **SSL** | **Wajib HTTPS** (Let's Encrypt gratis — syarat Kamera & GPS) | Wajib HTTPS | Wajib HTTPS |
+| **Cache & Session** | Database / File | **Redis** | **Redis** |
+| **SSL / HTTPS** | **WAJIB HTTPS** *(syarat Kamera Wajah & GPS)* | Wajib HTTPS (Let's Encrypt) | Wajib HTTPS |
 
 ### Ekstensi PHP Wajib
-`bcmath`, `ctype`, `curl`, `dom`, `fileinfo`, `gd`, `intl`, `json`, `mbstring`, `openssl`, `pdo_mysql`, `tokenizer`, `xml`, `zip`, serta `redis` dan `opcache` (sangat disarankan di VPS).
+`bcmath`, `ctype`, `curl`, `dom`, `fileinfo`, `gd`, `intl`, `json`, `mbstring`, `openssl`, `pdo_mysql`, `tokenizer`, `xml`, `zip`, serta sangat disarankan `opcache` dan `redis`.
 
-### Software Pendukung Saat Build
+### Pengaturan `php.ini` yang Direkomendasikan
+```ini
+memory_limit = 512M
+upload_max_filesize = 64M
+post_max_size = 64M
+max_execution_time = 120
+max_input_vars = 5000
+```
+
+### Kebutuhan Build (Lokal / VPS)
 - **Composer 2.x**
-- **Node.js 20 LTS** & **NPM 10+** (untuk `npm run build` aset Tailwind v4 + Vite 7)
+- **Node.js 20 LTS** & **NPM 10+** (untuk kompilasi aset Tailwind v4 + Vite 7; hasil build juga sudah tersedia di `public/build` & `public/public-build`)
+- **JDK 17 + Android SDK 34** *(hanya jika build APK lokal; jika via GitHub Actions tidak perlu instal apa pun)*
 
 ---
 
-## Panduan Instalasi Lengkap (Untuk Sekolah Baru)
+## Instalasi Cepat Untuk Sekolah Baru (5 Langkah)
+
+> Untuk panduan detail aaPanel, Laragon Windows, migrasi dari CI4, dan kustomisasi sekolah, baca [PANDUAN_INSTALASI.md](PANDUAN_INSTALASI.md).
 
 ### 1. Clone Repository
 ```bash
@@ -66,113 +79,71 @@ git clone https://github.com/wensputra2026/sekolahlaravel12.git /www/wwwroot/dom
 cd /www/wwwroot/domain-sekolah.sch.id
 ```
 
-### 2. Install Dependensi & Build Aset Frontend
+### 2. Install Dependensi & Build Aset
 ```bash
 composer install --no-dev --optimize-autoloader
-npm ci
-npm run build
+npm ci && npm run build
 ```
 
-### 3. Konfigurasi `.env`
+### 3. Konfigurasi Environment (`.env`)
 ```bash
 cp .env.example .env
 php artisan key:generate
 ```
-Edit file `.env` dan sesuaikan:
-- `APP_NAME`, `APP_URL=https://domain-sekolah.sch.id`, `APP_TIMEZONE=Asia/Makassar` (atau `Asia/Jakarta` / `Asia/Jayapura`).
-- `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`.
-- Jika Redis aktif di VPS, ubah:
-  ```env
-  SESSION_DRIVER=redis
-  CACHE_STORE=redis
-  ```
+Edit `.env` dan isi:
+- `APP_NAME="Nama Sekolah Anda"`
+- `APP_URL=https://domain-sekolah.sch.id`
+- `APP_TIMEZONE=Asia/Jakarta` *(atau `Asia/Makassar` / `Asia/Jayapura`)*
+- `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`
 
-### 4. Database & Direktori Uploads
-- Buat database MySQL kosong lalu jalankan migrasi (atau impor database sekolah yang sudah ada):
-  ```bash
-  php artisan migrate --force
-  ```
-- Pastikan folder `public/uploads` dan `storage` dapat ditulis oleh web server (`www` di aaPanel atau `www-data` di Ubuntu):
-  ```bash
-  mkdir -p public/uploads/apk public/uploads/downloads public/uploads/images
-  chown -R www:www storage bootstrap/cache public/uploads
-  chmod -R 775 storage bootstrap/cache public/uploads
-  ```
-
-### 5. Konfigurasi Nginx (Penting: Root ke `/public`!)
-Pada aaPanel (**Website → Site Directory**), arahkan **Running Directory** ke `/public` dan pastikan URL Rewrite memakai aturan Laravel:
-```nginx
-location / {
-    try_files $uri $uri/ /index.php?$query_string;
-}
-```
-Aktifkan **SSL (Let's Encrypt)** + centang **Force HTTPS** agar fitur **Kamera Wajah** dan **GPS Absensi** berjalan lancar di HP.
-
-### 6. Optimasi Produksi Laravel & Cron Scheduler
+### 4. Siapkan Database Kosong (143 Tabel) & Data Awal Sekolah
+Buat database kosong di phpMyAdmin/MySQL, lalu impor skema kosong (tanpa data pribadi sekolah lain) dan jalankan seeder awal:
 ```bash
+mysql -u user_db -p nama_database_sekolah < database/install/schema_sekolah_kosong.sql
+php artisan migrate --force
+php artisan db:seed --class=SchoolInstallSeeder
+```
+> **Login Administrator Perdana (dari `SchoolInstallSeeder`):**
+> - URL Login: `https://domain-sekolah.sch.id/signin`
+> - Email: `admin@sekolah.sch.id`
+> - Password: `AdminSekolah#2026` *(**WAJIB segera ubah password** di menu Profil setelah login pertama!)*
+>
+> Setelah login, buka **Admin → Profil Sekolah / Utility & Settings** untuk mengisi Nama Sekolah, NPSN, Logo, Alamat, Visi-Misi, dan Koordinat GPS Absensi.
+
+### 5. Permission Folder, Nginx (`/public`), SSL & Cron
+```bash
+mkdir -p public/uploads/apk public/uploads/albums public/uploads/downloads public/uploads/gallery public/uploads/images public/uploads/sliders
+chown -R www:www storage bootstrap/cache public/uploads
+chmod -R 775 storage bootstrap/cache public/uploads
+
+php artisan optimize:clear
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 ```
-Tambahkan 1 baris cron agar **Scheduler Pengingat WA Fonnte** berjalan otomatis (di aaPanel → **Cron** atau `crontab -e`):
-```cron
-* * * * * cd /www/wwwroot/domain-sekolah.sch.id && php artisan schedule:run >> /dev/null 2>&1
-```
-
----
-
-## Optimasi Performa VPS (PHP OPcache + JIT & Redis)
-
-Untuk VPS 4–6 Core / 8–16 GB RAM, aktifkan **OPcache + JIT** di konfigurasi `php.ini` (aaPanel → **App Store → PHP 8.x → Configuration**):
-
-```ini
-opcache.enable=1
-opcache.enable_cli=0
-opcache.memory_consumption=256
-opcache.interned_strings_buffer=32
-opcache.max_accelerated_files=20000
-opcache.validate_timestamps=0
-opcache.revalidate_freq=0
-opcache.jit=tracing
-opcache.jit_buffer_size=128M
-```
-> Setelah update kode di VPS saat `validate_timestamps=0`, selalu reload PHP-FPM (`systemctl reload php-fpm-83` atau klik **Reload** di aaPanel).
-
----
-
-## Panduan Migrasi Aman dari Aplikasi Lama (CI4) di aaPanel
-
-Jika sekolah Anda sebelumnya memakai versi CI4 di folder `/www/wwwroot/smanben.sch.id` dan **tidak ingin mengganggu database di phpMyAdmin maupun folder `uploads/`**:
-
-1. **Jangan hapus database lama** — Laravel 12 ini 100% kompatibel dengan skema tabel existing.
-2. Clone repository ini ke folder terpisah sementara, misal `/www/wwwroot/smanben-laravel12`:
-   ```bash
-   git clone https://github.com/wensputra2026/sekolahlaravel12.git /www/wwwroot/smanben-laravel12
-   cd /www/wwwroot/smanben-laravel12
-   composer install --no-dev --optimize-autoloader
-   npm ci && npm run build
-   ```
-3. Hubungkan folder `uploads/` lama dengan **symlink** (atau salin tanpa menghapus aslinya) sehingga foto, dokumen, galeri, dan avatar sekolah tetap utuh 100%:
-   ```bash
-   rm -rf /www/wwwroot/smanben-laravel12/public/uploads
-   ln -s /www/wwwroot/smanben.sch.id/public/uploads /www/wwwroot/smanben-laravel12/public/uploads
-   ```
-   *(Jika di CI4 folder uploads berada di `/www/wwwroot/smanben.sch.id/uploads`, arahkan symlink ke path tersebut.)*
-4. Salin konfigurasi DB ke `/www/wwwroot/smanben-laravel12/.env` (`DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` sama persis dengan phpMyAdmin), lalu jalankan `php artisan key:generate` dan `php artisan optimize`.
-5. Di **aaPanel → Website → `smanben.sch.id` → Site Directory**, cukup ubah Site Path ke `/www/wwwroot/smanben-laravel12` dengan Running Directory `/public` dan aktifkan URL Rewrite `laravel5`. Folder CI4 lama tetap aman tersimpan sebagai cadangan (*zero downtime* & bisa *rollback* dalam 5 detik!).
+- Arahkan **Document Root / Running Directory** Nginx ke `/public` dengan URL Rewrite Laravel (`try_files $uri $uri/ /index.php?$query_string;`).
+- Aktifkan **SSL (Let's Encrypt)** + **Force HTTPS**.
+- Tambahkan Cron Scheduler (setiap menit):
+  ```cron
+  * * * * * cd /www/wwwroot/domain-sekolah.sch.id && /www/server/php/84/bin/php artisan schedule:run >> /dev/null 2>&1
+  ```
 
 ---
 
 ## Build Aplikasi Android (APK) & iOS Untuk Sekolah Anda
 
-- **Android APK Otomatis via GitHub Actions (Tanpa Android Studio):**
-  1. Fork/push repo ini ke GitHub sekolah Anda.
-  2. Buka **Actions → Build Android APK → Run workflow**.
-  3. Isi `base_url` dengan domain HTTPS sekolah Anda (misal `https://sman-anda.sch.id`), `version_code`, dan `version_name`.
-  4. Unduh file `.apk` dari **Artifacts**, lalu unggah di **Admin → Utility & Settings → Aplikasi Mobile (APK)**.
-  5. Detail lengkap lihat di [mobile-android/README.md](mobile-android/README.md).
-- **iOS Native (SwiftUI):**
-  - Kode sumber siap buka di Xcode tersedia di folder [mobile-ios/](mobile-ios/README.md).
+### Android APK Otomatis via GitHub Actions (Tanpa Android Studio)
+1. Fork / push repository ini ke akun GitHub sekolah Anda.
+2. Buka **Actions → Build Android APK → Run workflow**.
+3. Isi parameter:
+   - `base_url`: `https://domain-sekolah.sch.id`
+   - `version_code`: `1` *(naikkan jadi `2`, `3`, dst. setiap merilis pembaruan APK)*
+   - `version_name`: `1.0.0`
+4. Unduh file `.apk` dari **Artifacts**, lalu unggah di **Admin → Utility & Settings → Aplikasi Mobile (APK)** dan samakan angka **Version Code** & **Version Name**.
+5. Panduan lengkap signing keystore & kustomisasi nama/ikon APK tersedia di [mobile-android/README.md](mobile-android/README.md) dan [PANDUAN_INSTALASI.md](PANDUAN_INSTALASI.md).
+
+### iOS Native (SwiftUI)
+- Kode sumber siap buka di Xcode tersedia di [mobile-ios/README.md](mobile-ios/README.md).
 
 ---
 
