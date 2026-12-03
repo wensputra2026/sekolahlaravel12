@@ -39,10 +39,10 @@
                 <h4 class="text-sm font-bold text-gray-900">Sambutan Kepala Sekolah</h4>
             </div>
             @php
-                $sambutanPhoto = $sambutan->photo ? $imageFor($sambutan->photo) : asset('assets/images/user/owner.jpg');
+                $sambutanPhoto = $sambutan->photo ? $imageFor($sambutan->photo) : person_avatar(null, null, 'gtk');
             @endphp
             <div class="relative w-24 h-24 rounded-full overflow-hidden mx-auto mb-3 bg-gray-100 ring-4 ring-brand-50 shadow-sm shrink-0">
-                <img src="{{ $sambutanPhoto }}" alt="{{ $sambutan->name }}" class="w-full h-full object-cover object-top" loading="lazy">
+                <img src="{{ $sambutanPhoto }}" alt="{{ $sambutan->name }}" class="w-full h-full object-cover object-top" loading="lazy" onerror="this.onerror=null; this.src='{{ person_avatar(null, null, 'gtk') }}'">
             </div>
             <h5 class="text-sm font-bold text-gray-900 leading-snug">{{ $sambutan->name }}</h5>
             <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-50 text-brand-700 mt-1 mb-2">

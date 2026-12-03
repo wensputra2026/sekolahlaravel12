@@ -93,11 +93,16 @@
             @elseif($record && data_get($record, 'title'))
                 @php
                     $authorName = data_get($author, 'name', data_get($record, 'author_name', 'Admin'));
-                    $authorPhoto = null;
+                    $isAdminAuthor = in_array(strtolower(trim((string) $authorName)), ['admin', 'administrator', 'operator', 'superadmin'], true)
+                        || in_array(strtolower((string) data_get($author, 'role', '')), ['admin', 'superadmin', 'operator'], true);
+                    $defaultAuthorPhoto = $isAdminAuthor ? school_logo() : person_avatar(null, null, 'gtk');
+                    $authorPhoto = $defaultAuthorPhoto;
                     if (!empty($author->photo)) {
-                        $authorPhoto = upload_url($author->photo);
+                        $resolvedPhoto = person_avatar($author->photo, null, 'users');
+                        if (!str_ends_with($resolvedPhoto, 'avatars/male.svg') && !str_ends_with($resolvedPhoto, 'avatars/female.svg')) {
+                            $authorPhoto = $resolvedPhoto;
+                        }
                     }
-                    $authorPhoto = $authorPhoto ?: asset('assets/images/user/owner.jpg');
 
                     $detailThumb = null;
                     if (!empty($record->thumbnail)) {
@@ -129,8 +134,8 @@
                             <!-- Post Meta Row -->
                             <div class="mt-5 pb-6 border-b border-gray-100 flex flex-wrap items-center gap-y-3 gap-x-5 text-xs sm:text-sm text-gray-500">
                                 <div class="inline-flex items-center gap-2.5">
-                                    <div class="w-7 h-7 rounded-full overflow-hidden bg-gray-100 ring-2 ring-brand-100 shrink-0">
-                                        <img src="{{ $authorPhoto }}" alt="{{ $authorName }}" class="w-full h-full object-cover">
+                                    <div class="w-7 h-7 rounded-full overflow-hidden {{ $authorPhoto === school_logo() ? 'bg-white p-0.5' : 'bg-gray-100' }} ring-2 ring-brand-100 shrink-0">
+                                        <img src="{{ $authorPhoto }}" alt="{{ $authorName }}" class="w-full h-full {{ $authorPhoto === school_logo() ? 'object-contain' : 'object-cover' }}" onerror="this.onerror=null; this.src='{{ $defaultAuthorPhoto }}'">
                                     </div>
                                     <span class="font-semibold text-gray-800">{{ $authorName }}</span>
                                 </div>
@@ -498,7 +503,7 @@
                                     <div>
                                         <div class="text-center mb-6">
                                             <div class="w-24 h-24 mx-auto rounded-full overflow-hidden bg-gray-100 border-4 border-white shadow-md mb-3">
-                                                <img :src="selected.foto || '{{ asset('assets/images/user/owner.jpg') }}'" :alt="selected.nama" class="w-full h-full object-cover object-top" onerror="this.onerror=null; this.src='{{ asset('assets/images/user/owner.jpg') }}'">
+                                                <img :src="selected.foto || '{{ person_avatar(null, null, 'gtk') }}'" :alt="selected.nama" class="w-full h-full object-cover object-top" onerror="this.onerror=null; this.src='{{ person_avatar(null, null, 'gtk') }}'">
                                             </div>
                                             <h3 class="text-lg font-bold text-gray-900" x-text="selected.nama"></h3>
                                             <span class="inline-block mt-1 px-3 py-0.5 rounded-full text-xs font-semibold bg-brand-50 text-brand-600" x-text="selected.display_role || selected.jenis_ptk"></span>

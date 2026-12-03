@@ -73,7 +73,7 @@
                             $isAktif = in_array(strtolower((string) ($s->status ?? '')), ['aktif', 'active', '1'], true);
                             $photoUrl = (!empty($s->photo) && $s->photo !== 'default.png')
                                 ? upload_url($s->photo, 'sambutan')
-                                : asset('assets/images/user/owner.jpg');
+                                : person_avatar(null, null, 'gtk');
                         @endphp
                         <tr class="transition hover:bg-gray-50/60 dark:hover:bg-white/[0.02]">
                             <td class="px-5 py-3.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400">
@@ -81,7 +81,7 @@
                             </td>
                             <td class="px-5 py-3.5 text-center">
                                 <img src="{{ $photoUrl }}" alt="{{ $s->name }}"
-                                    onerror="this.src='{{ asset('assets/images/user/owner.jpg') }}'"
+                                    onerror="this.onerror=null; this.src='{{ person_avatar(null, null, 'gtk') }}'"
                                     class="mx-auto size-12 rounded-full border-2 border-white object-cover shadow-theme-xs dark:border-gray-700"
                                     loading="lazy" />
                             </td>

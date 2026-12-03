@@ -387,7 +387,7 @@ class ChatService
                 : ($peer['subtitle'] ?? 'Pengguna Portal');
             $avatar = $isGroup
                 ? (function_exists('school_logo') ? school_logo() : asset('uploads/images/logo.png'))
-                : ($peer['avatar'] ?? asset('assets/images/user/owner.jpg'));
+                : ($peer['avatar'] ?? person_avatar(null, null, 'gtk'));
 
             $preview = 'Belum ada pesan';
             $timeLabel = '';
@@ -462,7 +462,7 @@ class ChatService
                 'id' => (int) $m->id,
                 'sender_id' => (int) $m->sender_id,
                 'sender_name' => (string) ($m->sender_name ?: 'Pengguna'),
-                'sender_avatar' => $avatarMap[(int) $m->sender_id] ?? asset('assets/images/user/owner.jpg'),
+                'sender_avatar' => $avatarMap[(int) $m->sender_id] ?? person_avatar(null, null, 'gtk'),
                 'is_mine' => (int) $m->sender_id === (int) $me->id,
                 'body' => (string) ($m->body ?? ''),
                 'attachment_url' => $attUrl,
@@ -611,7 +611,7 @@ class ChatService
                 'name' => (string) $u->name,
                 'role' => $roleLower,
                 'subtitle' => $sub,
-                'avatar' => $avatarMap[(int) $u->id] ?? asset('assets/images/user/owner.jpg'),
+                'avatar' => $avatarMap[(int) $u->id] ?? person_avatar(null, null, 'gtk'),
                 'is_online' => isset($onlineSet[(int) $u->id]),
             ];
         })->values()->all();

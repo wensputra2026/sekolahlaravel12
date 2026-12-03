@@ -54,7 +54,7 @@
                                 <div class="size-11 rounded-full overflow-hidden bg-brand-50 text-brand-600 flex items-center justify-center font-bold text-sm shrink-0 border border-gray-200 dark:border-gray-700">
                                     @if($photoSrc)
                                         <img src="{{ $photoSrc }}" alt="{{ $tp['nama'] }}" class="w-full h-full object-cover"
-                                            onerror="this.onerror=null; this.src='{{ asset('assets/images/user/owner.jpg') }}'">
+                                            onerror="this.onerror=null; this.src='{{ person_avatar(null, null, 'gtk') }}'">
                                     @else
                                         {{ mb_substr($tp['nama'], 0, 1) }}
                                     @endif
