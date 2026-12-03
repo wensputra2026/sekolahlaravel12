@@ -32,19 +32,22 @@ class PublicController extends Controller
     {
         $site = $this->siteData->globalData();
         $schoolName = (string) data_get($site, 'school.nama_sekolah', 'SMA Negeri Benlutu');
-        $nodes = app(\App\Services\OrganizationChartService::class)->getNodes(true);
+        $orgService = app(\App\Services\OrganizationChartService::class);
+        $nodes = $orgService->getNodes(true);
+        $chart = $orgService->getOfficialChartData();
 
         return view('public.organization', [
             'publicSite' => $site,
             'site' => $site,
             'title' => 'Struktur Organisasi',
-            'meta_description' => "Bagan dan susunan resmi Struktur Organisasi {$schoolName}, meliputi Kepala Sekolah, Wakasek, Kepala TU, dan Komite Sekolah.",
+            'meta_description' => "Bagan dan susunan resmi Struktur Organisasi {$schoolName}, meliputi Kepala Sekolah, Komite Sekolah, Kepala Tata Usaha, Wakasek, Kepala Laboratorium, Kepala Perpustakaan, dan Wali Kelas.",
             'canonical_url' => url('/struktur-organisasi'),
             'seo_breadcrumbs' => [
                 ['name' => 'Beranda', 'url' => url('/')],
                 ['name' => 'Struktur Organisasi', 'url' => url('/struktur-organisasi')],
             ],
             'nodes' => $nodes,
+            'chart' => $chart,
         ]);
     }
 

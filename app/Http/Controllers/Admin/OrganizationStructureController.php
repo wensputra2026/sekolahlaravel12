@@ -293,30 +293,58 @@ class OrganizationStructureController extends Controller
             ]);
         }
 
-        $leaders = DB::table('gtk_tugas as gt')
-            ->join('tugas_tambahan as tt', 'tt.id', '=', 'gt.tugas_tambahan_id')
-            ->join('gtk as g', 'g.id', '=', 'gt.gtk_id')
-            ->whereRaw("(LOWER(tt.nama_tugas) LIKE '%wakil kepala%' OR LOWER(tt.nama_tugas) LIKE '%wakasek%' OR LOWER(tt.nama_tugas) LIKE '%kepala tata usaha%' OR LOWER(tt.nama_tugas) LIKE '%kepala lab%' OR LOWER(tt.nama_tugas) LIKE '%kepala perpus%' OR LOWER(tt.nama_tugas) LIKE '%koordinator%')")
-            ->select('g.id as gtk_id', 'g.nama', 'g.nip', 'g.foto', 'tt.nama_tugas')
-            ->orderBy('tt.nama_tugas')
-            ->get();
-
         $added = 0;
         $order = (int) DB::table('organization_structure')->max('order_index') + 1;
-        foreach ($leaders as $ld) {
-            $exists = DB::table('organization_structure')
-                ->where('gtk_id', $ld->gtk_id)
-                ->whereRaw('LOWER(position) = ?', [strtolower(trim($ld->nama_tugas))])
-                ->exists();
-            if ($exists) {
+
+        // 1. Pull directly from gtk.tugas_tambahan (Wakasek, Kepala Lab, Kepala Perpus, Kepala TU)
+        $directLeaders = DB::table('gtk')
+            ->where(fn ($q) => $q->whereNull('keluar_karena')->orWhere('keluar_karena', ''))
+            ->whereNotNull('tugas_tambahan')
+            ->where('tugas_tambahan', '!=', '')
+            ->get(['id as gtk_id', 'nama', 'nip', 'foto', 'tugas_tambahan as nama_tugas']);
+
+        // 2. Also check gtk_tugas + tugas_tambahan
+        $relLeaders = DB::table('gtk_tugas as gt')
+            ->join('tugas_tambahan as tt', 'tt.id', '=', 'gt.tugas_tambahan_id')
+            ->join('gtk as g', 'g.id', '=', 'gt.gtk_id')
+            ->whereRaw("(LOWER(tt.nama_tugas) LIKE '%wakil kepala%' OR LOWER(tt.nama_tugas) LIKE '%wakasek%' OR LOWER(tt.nama_tugas) LIKE '%kurikulum%' OR LOWER(tt.nama_tugas) LIKE '%kesiswaan%' OR LOWER(tt.nama_tugas) LIKE '%sarpras%' OR LOWER(tt.nama_tugas) LIKE '%humas%' OR LOWER(tt.nama_tugas) LIKE '%tata usaha%' OR LOWER(tt.nama_tugas) LIKE '%laboratorium%' OR LOWER(tt.nama_tugas) LIKE '%perpustakaan%')")
+            ->select('g.id as gtk_id', 'g.nama', 'g.nip', 'g.foto', 'tt.nama_tugas')
+            ->orderBy('tt.id')
+            ->get();
+
+        $allCandidates = $directLeaders->concat($relLeaders);
+        $addedGtkIds = DB::table('organization_structure')->whereNotNull('gtk_id')->pluck('gtk_id')->map(fn ($v) => (int) $v)->all();
+
+        foreach ($allCandidates as $ld) {
+            $posLower = strtolower(trim((string) $ld->nama_tugas));
+            if ($posLower === '' || str_contains($posLower, 'wali kelas') || (str_contains($posLower, 'kepala sekolah') && !str_contains($posLower, 'wakil'))) {
                 continue;
             }
-            $isTu = str_contains(strtolower($ld->nama_tugas), 'tata usaha');
+            if (in_array((int) $ld->gtk_id, $addedGtkIds, true)) {
+                continue;
+            }
+            $isTu = str_contains($posLower, 'tata usaha');
+            $prettyPos = match (true) {
+                str_contains($posLower, 'kurikulum') => 'Wakasek Bidang Kurikulum',
+                str_contains($posLower, 'kesiswaan') => 'Wakasek Bidang Kesiswaan',
+                str_contains($posLower, 'sarpras') || str_contains($posLower, 'sarpen') => 'Wakasek Bidang Sarpras',
+                str_contains($posLower, 'humas') => 'Wakasek Bidang Humas',
+                str_contains($posLower, 'laboratorium') => 'Kepala Laboratorium',
+                str_contains($posLower, 'perpustakaan') => 'Kepala Perpustakaan',
+                $isTu => 'Kepala Tata Usaha',
+                default => trim((string) $ld->nama_tugas),
+            };
+
+            // Avoid duplicate slot for same standard role
+            if (DB::table('organization_structure')->whereRaw('LOWER(position) = ?', [strtolower($prettyPos)])->exists()) {
+                continue;
+            }
+
             DB::table('organization_structure')->insert([
                 'parent_id' => (int) $rootId,
                 'gtk_id' => (int) $ld->gtk_id,
                 'name' => $ld->nama,
-                'position' => trim($ld->nama_tugas),
+                'position' => $prettyPos,
                 'nip' => $ld->nip,
                 'photo' => $ld->foto,
                 'order_index' => $order++,
@@ -326,6 +354,7 @@ class OrganizationStructureController extends Controller
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
+            $addedGtkIds[] = (int) $ld->gtk_id;
             $added++;
         }
 
