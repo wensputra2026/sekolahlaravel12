@@ -293,11 +293,13 @@
             </div>
             <div class="flex items-center gap-2">
                 <span class="hidden md:inline text-xs text-gray-500">Klik foto atau nama untuk melihat profil singkat</span>
-                <button type="button" onclick="window.print()"
-                    class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 shadow-2xs transition cursor-pointer">
-                    <svg class="w-4 h-4 text-[#0b3d91]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                    <span>Cetak Bagan</span>
-                </button>
+                @if(!empty($isAdminPrint))
+                    <button type="button" onclick="window.print()"
+                        class="inline-flex items-center gap-1.5 rounded-xl bg-[#0b3d91] px-4 py-2 text-xs font-bold text-white hover:bg-[#071b4d] shadow-2xs transition cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                        <span>Cetak Bagan</span>
+                    </button>
+                @endif
             </div>
         </div>
 
@@ -611,4 +613,11 @@
         </div>
     </div>
 </section>
+@if(!empty($isAdminPrint))
+<script>
+    window.addEventListener('load', function () {
+        setTimeout(function () { window.print(); }, 450);
+    });
+</script>
+@endif
 @endsection

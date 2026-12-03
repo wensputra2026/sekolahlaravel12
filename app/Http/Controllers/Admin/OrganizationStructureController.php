@@ -58,6 +58,19 @@ class OrganizationStructureController extends Controller
         ]);
     }
 
+    public function printChart()
+    {
+        $site = app(\App\Services\PublicSiteData::class)->globalData();
+        return view('public.organization', [
+            'publicSite' => $site,
+            'site' => $site,
+            'title' => 'Cetak Struktur Organisasi',
+            'nodes' => $this->orgService->getNodes(true),
+            'chart' => $this->orgService->getOfficialChartData(),
+            'isAdminPrint' => true,
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $v = $request->validate([

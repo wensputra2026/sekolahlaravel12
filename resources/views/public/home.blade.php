@@ -6,8 +6,8 @@
 @endphp
 
 @section('content')
-    <!-- 1. HERO SLIDER CAROUSEL (TailAdmin Carousel: demo.tailadmin.com/carousel) -->
-    <section class="public-hero-carousel relative overflow-hidden bg-slate-950 w-full min-h-[460px] sm:min-h-[580px] lg:min-h-[720px] xl:h-[calc(100vh-110px)] max-h-[900px]" x-data="{ heroSwiper: null }" x-init="
+    <!-- 1. HERO SLIDER CAROUSEL (Responsive aspect/height — zero black gap on mobile) -->
+    <section class="public-hero-carousel relative overflow-hidden bg-slate-950 w-full h-[230px] sm:h-[420px] md:h-[520px] lg:h-[640px] xl:h-[calc(100vh-148px)] max-h-[820px]" x-data="{ heroSwiper: null }" x-init="
         $nextTick(() => {
             heroSwiper = new Swiper($refs.heroContainer, {
                 loop: true,
@@ -35,42 +35,44 @@
                         $hasDesc = !empty(trim((string)$slider->description));
                         $hasCaption = $hasTitle || $hasDesc;
                     @endphp
-                    <div class="swiper-slide relative h-full w-full flex items-center text-white bg-slate-900 overflow-hidden">
+                    <div class="swiper-slide relative h-full w-full flex items-end sm:items-center text-white bg-slate-900 overflow-hidden">
                         @if($slider->image && $imageFor($slider->image))
                             <img src="{{ $imageFor($slider->image) }}" alt="{{ $slider->title ?? $schoolName }}" class="absolute inset-0 w-full h-full object-cover object-center">
                         @endif
 
                         @if($hasCaption)
-                            <!-- Prestigious Navy & Gold gradient overlay when caption is present -->
-                            <div class="absolute inset-0 bg-gradient-to-r from-[#071b4d]/95 via-[#0b3d91]/70 to-transparent"></div>
-                            <div class="public-container relative z-10 py-12 sm:py-20 max-w-4xl">
-                                <span class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-extrabold bg-warning-400/20 backdrop-blur-md text-warning-300 border border-warning-400/40 mb-4" data-aos="fade-down">
-                                    <span class="w-2 h-2 rounded-full bg-warning-400 animate-pulse"></span>
+                            <!-- Gentle bottom gradient on mobile (keeps banner graphic clear) & prestigious left gradient on desktop -->
+                            <div class="absolute inset-0 bg-gradient-to-t from-[#071b4d]/85 via-[#071b4d]/30 to-transparent sm:bg-gradient-to-r sm:from-[#071b4d]/90 sm:via-[#0b3d91]/60 sm:to-transparent"></div>
+                            <div class="public-container relative z-10 pb-8 pt-4 sm:py-16 max-w-4xl">
+                                <span class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-xs font-extrabold bg-warning-400/20 backdrop-blur-md text-warning-300 border border-warning-400/40 mb-2 sm:mb-4" data-aos="fade-down">
+                                    <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-warning-400 animate-pulse"></span>
                                     {{ $schoolName }} &bull; {{ data_get($school, 'motto', 'Ilmu Untuk Masa Depanku') }}
                                 </span>
                                 @if($hasTitle)
-                                    <h1 class="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight drop-shadow-md" data-aos="fade-up">
+                                    <h1 class="text-xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight drop-shadow-md" data-aos="fade-up">
                                         {{ $slider->title }}
                                     </h1>
                                 @endif
                                 @if($hasDesc)
-                                    <p class="mt-4 text-base sm:text-lg text-slate-100/90 line-clamp-3 max-w-2xl leading-relaxed drop-shadow-sm" data-aos="fade-up" data-aos-delay="100">
+                                    <p class="mt-1.5 sm:mt-4 text-xs sm:text-lg text-slate-100/90 line-clamp-2 sm:line-clamp-3 max-w-2xl leading-relaxed drop-shadow-sm" data-aos="fade-up" data-aos-delay="100">
                                         {{ $slider->description }}
                                     </p>
                                 @endif
-                                <div class="mt-8 flex flex-wrap items-center gap-3" data-aos="fade-up" data-aos-delay="200">
-                                    @if($slider->button_1_text && $slider->button_1_url)
-                                        <a href="{{ str_starts_with($slider->button_1_url, 'http') ? $slider->button_1_url : url(ltrim($slider->button_1_url, '/')) }}" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-extrabold text-[#071b4d] bg-warning-400 hover:bg-warning-300 transition-all shadow-md">
-                                            <span>{{ $slider->button_1_text }}</span>
-                                            <span>→</span>
-                                        </a>
-                                    @endif
-                                    @if($slider->button_2_text && $slider->button_2_url)
-                                        <a href="{{ str_starts_with($slider->button_2_url, 'http') ? $slider->button_2_url : url(ltrim($slider->button_2_url, '/')) }}" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold text-white bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/25 transition-all">
-                                            <span>{{ $slider->button_2_text }}</span>
-                                        </a>
-                                    @endif
-                                </div>
+                                @if(($slider->button_1_text && $slider->button_1_url) || ($slider->button_2_text && $slider->button_2_url))
+                                    <div class="mt-3 sm:mt-8 flex flex-wrap items-center gap-2 sm:gap-3" data-aos="fade-up" data-aos-delay="200">
+                                        @if($slider->button_1_text && $slider->button_1_url)
+                                            <a href="{{ str_starts_with($slider->button_1_url, 'http') ? $slider->button_1_url : url(ltrim($slider->button_1_url, '/')) }}" class="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-6 py-1.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold text-[#071b4d] bg-warning-400 hover:bg-warning-300 transition-all shadow-md">
+                                                <span>{{ $slider->button_1_text }}</span>
+                                                <span>→</span>
+                                            </a>
+                                        @endif
+                                        @if($slider->button_2_text && $slider->button_2_url)
+                                            <a href="{{ str_starts_with($slider->button_2_url, 'http') ? $slider->button_2_url : url(ltrim($slider->button_2_url, '/')) }}" class="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-6 py-1.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold text-white bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/25 transition-all">
+                                                <span>{{ $slider->button_2_text }}</span>
+                                            </a>
+                                        @endif
+                                    </div>
+                                @endif
                             </div>
                         @elseif(!empty($slider->link))
                             <a href="{{ str_starts_with($slider->link, 'http') ? $slider->link : url(ltrim($slider->link, '/')) }}" class="absolute inset-0 z-10" aria-label="Lihat Informasi"></a>
@@ -78,9 +80,9 @@
                     </div>
                 @empty
                     <div class="swiper-slide relative h-full w-full flex items-center text-white bg-slate-900">
-                        <div class="public-container relative z-10 py-16 sm:py-24">
-                            <h1 class="text-4xl sm:text-6xl font-extrabold text-white">{{ $schoolName }}</h1>
-                            <p class="mt-4 text-lg text-slate-200">{{ data_get($settings, 'site_description', '') }}</p>
+                        <div class="public-container relative z-10 py-12 sm:py-24">
+                            <h1 class="text-2xl sm:text-6xl font-extrabold text-white">{{ $schoolName }}</h1>
+                            <p class="mt-2 sm:mt-4 text-sm sm:text-lg text-slate-200">{{ data_get($settings, 'site_description', '') }}</p>
                         </div>
                     </div>
                 @endforelse
@@ -89,49 +91,49 @@
             <!-- TailAdmin Carousel Navigation Controls -->
             <div x-ref="heroPrev" class="swiper-button-prev !hidden sm:!flex" aria-label="Slide Sebelumnya"></div>
             <div x-ref="heroNext" class="swiper-button-next !hidden sm:!flex" aria-label="Slide Selanjutnya"></div>
-            <!-- Pagination Bullets -->
-            <div x-ref="heroPagination" class="swiper-pagination {{ (isset($quotes) && $quotes->isNotEmpty()) ? '!bottom-14' : '!bottom-6' }}"></div>
+            <!-- Pagination Bullets (cleanly docked at bottom of slide) -->
+            <div x-ref="heroPagination" class="swiper-pagination !bottom-2.5 sm:!bottom-5"></div>
         </div>
+    </section>
 
-        @if(isset($quotes) && $quotes->isNotEmpty())
-            <style>
-                @keyframes quote-marquee {
-                    0% { transform: translateX(0); }
-                    100% { transform: translateX(-50%); }
-                }
-                .quote-marquee-track {
-                    display: inline-flex;
-                    width: max-content;
-                    animation: quote-marquee 38s linear infinite;
-                }
-                .quote-marquee-wrap:hover .quote-marquee-track {
-                    animation-play-state: paused;
-                }
-            </style>
-            <div class="quote-marquee-wrap absolute inset-x-0 bottom-0 z-20 bg-[#071b4d]/90 backdrop-blur-md border-t border-warning-400/35 text-white">
-                <div class="public-container flex items-center gap-3 py-2.5">
-                    <span class="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-warning-400 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#071b4d] shadow-xs">
-                        Kutipan
-                    </span>
-                    <div class="relative flex-1 overflow-hidden">
-                        <div class="quote-marquee-track items-center gap-10 whitespace-nowrap text-xs sm:text-sm">
-                            @for($loopCopy = 0; $loopCopy < 2; $loopCopy++)
-                                @foreach($quotes as $q)
-                                    <span class="inline-flex items-center gap-2 text-white/95">
-                                        <span class="italic">&ldquo;{{ trim(strip_tags($q->quote ?? $q->content ?? '')) }}&rdquo;</span>
-                                        @if(!empty($q->author))
-                                            <strong class="font-semibold text-brand-300">&mdash; {{ $q->author }}</strong>
-                                        @endif
-                                        <span class="ms-4 text-white/30">&bull;</span>
-                                    </span>
-                                @endforeach
-                            @endfor
-                        </div>
+    @if(isset($quotes) && $quotes->isNotEmpty())
+        <style>
+            @keyframes quote-marquee {
+                0% { transform: translateX(0); }
+                100% { transform: translateX(-50%); }
+            }
+            .quote-marquee-track {
+                display: inline-flex;
+                width: max-content;
+                animation: quote-marquee 38s linear infinite;
+            }
+            .quote-marquee-wrap:hover .quote-marquee-track {
+                animation-play-state: paused;
+            }
+        </style>
+        <div class="quote-marquee-wrap relative z-20 bg-[#071b4d] border-t border-warning-400/35 text-white">
+            <div class="public-container flex items-center gap-3 py-2.5">
+                <span class="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-warning-400 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#071b4d] shadow-xs">
+                    Kutipan
+                </span>
+                <div class="relative flex-1 overflow-hidden">
+                    <div class="quote-marquee-track items-center gap-10 whitespace-nowrap text-xs sm:text-sm">
+                        @for($loopCopy = 0; $loopCopy < 2; $loopCopy++)
+                            @foreach($quotes as $q)
+                                <span class="inline-flex items-center gap-2 text-white/95">
+                                    <span class="italic">&ldquo;{{ trim(strip_tags($q->quote ?? $q->content ?? '')) }}&rdquo;</span>
+                                    @if(!empty($q->author))
+                                        <strong class="font-semibold text-brand-300">&mdash; {{ $q->author }}</strong>
+                                    @endif
+                                    <span class="ms-4 text-white/30">&bull;</span>
+                                </span>
+                            @endforeach
+                        @endfor
                     </div>
                 </div>
             </div>
-        @endif
-    </section>
+        </div>
+    @endif
 
     <!-- 2. STATS BAND (Prestigious Navy & Gold Strip) -->
     <div class="public-gold-bar h-1 w-full"></div>

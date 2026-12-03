@@ -115,8 +115,8 @@
 
                 <div class="grid grid-cols-12 gap-8 items-start">
                     <!-- Left: Main Article Column (TailAdmin Card & Prose) -->
-                    <div class="col-span-12 lg:col-span-8 space-y-8" data-aos="fade-up">
-                        <article class="rounded-2xl border border-gray-200 bg-white p-5 sm:p-7 md:p-8 shadow-theme-xs">
+                    <div class="col-span-12 lg:col-span-8 min-w-0 space-y-8" data-aos="fade-up">
+                        <article class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-7 md:p-8 shadow-theme-xs overflow-hidden">
                             <!-- Category Badge & Breadcrumb Info -->
                             <div class="flex flex-wrap items-center gap-2 mb-4">
                                 <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-brand-50 text-brand-500">
@@ -167,8 +167,8 @@
                                 </div>
                             @endif
 
-                            <!-- Rich Content Body (normalizes accidental Summernote h2 block wrappers so normal text never turns bold) -->
-                            <div class="mt-6 text-gray-800 font-normal leading-relaxed space-y-4 text-sm sm:text-base [&_p]:leading-relaxed [&_p]:mb-4 [&_p]:font-normal [&_b]:font-bold [&_strong]:font-bold [&_h2]:text-xl sm:[&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-gray-900 [&_h2]:mt-6 [&_h2]:mb-3 [&_h2_div]:text-sm sm:[&_h2_div]:text-base [&_h2_div]:font-normal [&_h2_p]:text-sm sm:[&_h2_p]:text-base [&_h2_p]:font-normal [&_h2_ol]:text-sm sm:[&_h2_ol]:text-base [&_h2_ol]:font-normal [&_h2_ul]:text-sm sm:[&_h2_ul]:text-base [&_h2_ul]:font-normal [&_h2_li]:font-normal [&_h3]:text-lg sm:[&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-gray-900 [&_h3]:mt-5 [&_h3]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1.5 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-4 [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl [&_blockquote]:border-l-4 [&_blockquote]:border-brand-500 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-gray-600 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-gray-200 [&_th]:p-2.5 [&_th]:bg-gray-50 [&_td]:border [&_td]:border-gray-200 [&_td]:p-2.5">
+                            <!-- Rich Content Body (responsive on mobile, zero horizontal overflow, normalizes Summernote h2 wrappers) -->
+                            <div class="public-article-prose mt-6 text-gray-800 font-normal leading-relaxed space-y-4 text-sm sm:text-base break-words overflow-x-auto [&_p]:leading-relaxed [&_p]:mb-4 [&_p]:font-normal [&_b]:font-bold [&_strong]:font-bold [&_h2]:text-xl sm:[&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-gray-900 [&_h2]:mt-6 [&_h2]:mb-3 [&_h2_div]:text-sm sm:[&_h2_div]:text-base [&_h2_div]:font-normal [&_h2_p]:text-sm sm:[&_h2_p]:text-base [&_h2_p]:font-normal [&_h2_ol]:text-sm sm:[&_h2_ol]:text-base [&_h2_ol]:font-normal [&_h2_ul]:text-sm sm:[&_h2_ul]:text-base [&_h2_ul]:font-normal [&_h2_li]:font-normal [&_h3]:text-lg sm:[&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-gray-900 [&_h3]:mt-5 [&_h3]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1.5 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-4 [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl [&_blockquote]:border-l-4 [&_blockquote]:border-brand-500 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-gray-600 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-gray-200 [&_th]:p-2.5 [&_th]:bg-gray-50 [&_td]:border [&_td]:border-gray-200 [&_td]:p-2.5">
                                 {!! $contentHtml !!}
                             </div>
 

@@ -298,6 +298,7 @@ Route::prefix('admin')->group(function () {
 
     // Struktur Organisasi (CRUD & Visual Bagan Designer)
     Route::get('/struktur-organisasi', [\App\Http\Controllers\Admin\OrganizationStructureController::class, 'index'])->name('admin.struktur_organisasi.index');
+    Route::get('/struktur-organisasi/cetak', [\App\Http\Controllers\Admin\OrganizationStructureController::class, 'printChart'])->name('admin.struktur_organisasi.print');
     Route::post('/struktur-organisasi/store', [\App\Http\Controllers\Admin\OrganizationStructureController::class, 'store'])->name('admin.struktur_organisasi.store');
     Route::post('/struktur-organisasi/update/{id}', [\App\Http\Controllers\Admin\OrganizationStructureController::class, 'update'])->name('admin.struktur_organisasi.update');
     Route::delete('/struktur-organisasi/delete/{id}', [\App\Http\Controllers\Admin\OrganizationStructureController::class, 'destroy'])->name('admin.struktur_organisasi.delete');
