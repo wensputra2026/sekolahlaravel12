@@ -138,13 +138,13 @@ class MobileAppController extends Controller
         try {
             // 1. Pengingat Jadwal Mengajar (15 menit sebelum mulai — khusus GTK)
             if ($hariIni !== 'Minggu' && !empty($user->id_gtk) && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
-                $activeTa = DB::table('tahun_ajaran')->where('is_active', 1)->first(['id']);
+                $activeTa = official_school_year();
                 $schedules = DB::table('jadwal_pelajaran as jp')
                     ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
                     ->join('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
                     ->join('kelas', 'kelas.id', '=', 'gm.kelas_id')
                     ->where('gm.gtk_id', $user->id_gtk)
-                    ->when($activeTa, fn ($q) => $q->where('gm.tahun_ajaran_id', $activeTa->id))
+                    ->when($activeTa && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('gm.tahun_ajaran_id', $activeTa->id))
                     ->where('jp.hari', $hariIni)
                     ->where('jp.jam_mulai', '>=', $now->format('H:i:s'))
                     ->where('jp.jam_mulai', '<=', $now->copy()->addMinutes(15)->format('H:i:s'))

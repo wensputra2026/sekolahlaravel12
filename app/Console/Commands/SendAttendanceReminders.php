@@ -106,13 +106,13 @@ class SendAttendanceReminders extends Command
         $windowStart = $now->format('H:i:s');
         $windowEnd = $now->copy()->addMinutes($leadMinutes)->format('H:i:s');
 
-        $activeTa = DB::table('tahun_ajaran')->where('is_active', 1)->first(['id']);
+        $activeTa = official_school_year();
         $rows = DB::table('jadwal_pelajaran as jp')
             ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
             ->join('gtk', 'gtk.id', '=', 'gm.gtk_id')
             ->join('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
             ->join('kelas', 'kelas.id', '=', 'gm.kelas_id')
-            ->when($activeTa, fn ($q) => $q->where('gm.tahun_ajaran_id', $activeTa->id))
+            ->when($activeTa && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('gm.tahun_ajaran_id', $activeTa->id))
             ->where('jp.hari', $hariIni)
             ->where('jp.jam_mulai', '>=', $windowStart)
             ->where('jp.jam_mulai', '<=', $windowEnd)
@@ -236,10 +236,12 @@ class SendAttendanceReminders extends Command
             ->map(fn ($v) => (int) $v)
             ->all();
 
+        $activeTa = official_school_year();
         $unattended = DB::table('siswa')
             ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
             ->leftJoin('gtk as wk', 'wk.id', '=', 'kelas.wali_kelas_id')
             ->where('siswa.status', 'Aktif')
+            ->when($activeTa && Schema::hasColumn('siswa', 'school_year_id'), fn ($q) => $q->where('siswa.school_year_id', $activeTa->id))
             ->when(!empty($attendedSiswaIds), fn ($q) => $q->whereNotIn('siswa.id', $attendedSiswaIds))
             ->select(
                 'siswa.id',

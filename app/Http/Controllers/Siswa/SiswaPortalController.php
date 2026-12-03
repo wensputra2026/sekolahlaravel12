@@ -301,11 +301,36 @@ class SiswaPortalController extends Controller
     public function materi(Request $request)
     {
         $siswa = $this->resolveSiswa($request);
+        $activeYear = active_school_year();
+        $kelasId = $siswa->id_kelas ?? 0;
+
+        $allowedMapelIds = ($kelasId && Schema::hasTable('guru_mapel'))
+            ? DB::table('guru_mapel')
+                ->where('kelas_id', $kelasId)
+                ->when($activeYear && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+                ->pluck('mata_pelajaran_id')
+                ->unique()
+                ->values()
+                ->all()
+            : [];
+
         $query = DB::table('materi_belajar')
             ->leftJoin('gtk', 'gtk.id', '=', 'materi_belajar.gtk_id')
             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'materi_belajar.mata_pelajaran_id')
-            ->where(fn ($q) => $q->whereNull('materi_belajar.kelas_id')->orWhere('materi_belajar.kelas_id', $siswa->id_kelas ?? 0))
+            ->where(function ($q) use ($kelasId, $allowedMapelIds) {
+                $q->where('materi_belajar.kelas_id', $kelasId)
+                    ->orWhere(function ($sub) use ($allowedMapelIds) {
+                        $sub->whereNull('materi_belajar.kelas_id');
+                        if (!empty($allowedMapelIds)) {
+                            $sub->whereIn('materi_belajar.mata_pelajaran_id', $allowedMapelIds);
+                        }
+                    });
+            })
             ->select('materi_belajar.*', 'gtk.nama as nama_guru', 'mata_pelajaran.nama as nama_mapel');
+
+        if ($request->filled('mata_pelajaran_id')) {
+            $query->where('materi_belajar.mata_pelajaran_id', (int) $request->mata_pelajaran_id);
+        }
 
         if ($request->filled('keyword')) {
             $kw = trim((string) $request->keyword);

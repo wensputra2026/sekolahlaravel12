@@ -170,25 +170,122 @@ trait HandlesGtkProfileDashboard
     {
         $gtk = $this->resolveGtk($request);
         $activeYear = $this->activeYear();
+        $isAdmin = (bool) auth()->user()?->isAdmin();
+        $yearId = $activeYear?->id;
 
-        $materi = DB::table('materi_belajar')
+        // 1. Resolve teaching assignments (guru_mapel) for active school year
+        $assignments = collect();
+        if (Schema::hasTable('guru_mapel') && Schema::hasTable('mata_pelajaran') && Schema::hasTable('kelas')) {
+            $assignments = DB::table('guru_mapel as gm')
+                ->join('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
+                ->join('kelas as k', 'k.id', '=', 'gm.kelas_id')
+                ->when($yearId && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('gm.tahun_ajaran_id', $yearId))
+                ->when($gtk && !$isAdmin, fn ($q) => $q->where('gm.gtk_id', $gtk->id))
+                ->select('gm.mata_pelajaran_id', 'mp.nama as nama_mapel', 'gm.kelas_id', 'k.nama as nama_kelas', 'k.tingkat')
+                ->orderBy('mp.nama')
+                ->orderBy('k.tingkat')
+                ->orderBy('k.nama')
+                ->get();
+        }
+
+        // Active student counts per class (strictly scoped to active school year)
+        $siswaCountByKelas = Schema::hasTable('siswa')
+            ? DB::table('siswa')
+                ->where('status', 'Aktif')
+                ->when($yearId && Schema::hasColumn('siswa', 'school_year_id'), fn ($q) => $q->where('school_year_id', $yearId))
+                ->whereNotNull('id_kelas')
+                ->select('id_kelas', DB::raw('COUNT(*) as total'))
+                ->groupBy('id_kelas')
+                ->pluck('total', 'id_kelas')
+                ->map(fn ($v) => (int) $v)
+                ->all()
+            : [];
+
+        // Mapel & Kelas lists strictly filtered by guru's active teaching assignments (with fallback for Admin / unassigned GTK)
+        if ($assignments->isNotEmpty() && !$isAdmin) {
+            $mapelIds = $assignments->pluck('mata_pelajaran_id')->unique()->values()->all();
+            $kelasIds = $assignments->pluck('kelas_id')->unique()->values()->all();
+            $mapelList = DB::table('mata_pelajaran')->whereIn('id', $mapelIds)->orderBy('nama')->get();
+            $kelasList = DB::table('kelas')->whereIn('id', $kelasIds)->orderBy('tingkat')->orderBy('nama')->get();
+        } else {
+            $mapelList = DB::table('mata_pelajaran')
+                ->whereRaw("LOWER(COALESCE(status, 'aktif')) IN ('aktif','active')")
+                ->orderBy('nama')
+                ->get();
+            $kelasList = DB::table('kelas')
+                ->when($yearId && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $yearId))
+                ->orderBy('tingkat')
+                ->orderBy('nama')
+                ->get();
+        }
+
+        // Build Mapel -> Kelas cascading map with student counts for the Tambah Materi modal
+        $mapelKelasMap = [];
+        foreach ($assignments as $a) {
+            $mId = (string) $a->mata_pelajaran_id;
+            $kId = (int) $a->kelas_id;
+            $mapelKelasMap[$mId][$kId] = [
+                'id' => $kId,
+                'nama' => (string) $a->nama_kelas,
+                'siswa_count' => $siswaCountByKelas[$kId] ?? 0,
+            ];
+        }
+        foreach ($mapelKelasMap as $mId => $rows) {
+            $mapelKelasMap[$mId] = array_values($rows);
+        }
+
+        $allKelasOptions = $kelasList->map(fn ($k) => [
+            'id' => (int) $k->id,
+            'nama' => (string) $k->nama,
+            'siswa_count' => $siswaCountByKelas[(int) $k->id] ?? 0,
+        ])->values()->all();
+
+        $totalSiswaTarget = array_sum(array_map(fn ($k) => $k['siswa_count'], $allKelasOptions));
+
+        // 2. Filtered Materi listing (scoped to active school year's classes + keyword/mapel/kelas filters)
+        $filterKeyword = trim((string) $request->get('keyword', ''));
+        $filterMapel = $request->filled('mata_pelajaran_id') ? (int) $request->get('mata_pelajaran_id') : null;
+        $filterKelas = $request->filled('kelas_id') ? (int) $request->get('kelas_id') : null;
+
+        $materiQuery = DB::table('materi_belajar')
             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'materi_belajar.mata_pelajaran_id')
             ->leftJoin('kelas', 'kelas.id', '=', 'materi_belajar.kelas_id')
-            ->when($gtk && !auth()->user()?->isAdmin(), fn ($q) => $q->where('materi_belajar.gtk_id', $gtk->id))
+            ->when($gtk && !$isAdmin, fn ($q) => $q->where('materi_belajar.gtk_id', $gtk->id))
+            ->when($yearId && Schema::hasColumn('kelas', 'tahun_ajaran_id'), function ($q) use ($yearId) {
+                $q->where(function ($sub) use ($yearId) {
+                    $sub->whereNull('materi_belajar.kelas_id')
+                        ->orWhere('kelas.tahun_ajaran_id', $yearId);
+                });
+            })
+            ->when($filterKeyword !== '', function ($q) use ($filterKeyword) {
+                $q->where(function ($sub) use ($filterKeyword) {
+                    $sub->where('materi_belajar.judul', 'like', "%{$filterKeyword}%")
+                        ->orWhere('materi_belajar.deskripsi', 'like', "%{$filterKeyword}%")
+                        ->orWhere('mata_pelajaran.nama', 'like', "%{$filterKeyword}%")
+                        ->orWhere('kelas.nama', 'like', "%{$filterKeyword}%");
+                });
+            })
+            ->when($filterMapel, fn ($q) => $q->where('materi_belajar.mata_pelajaran_id', $filterMapel))
+            ->when($filterKelas, fn ($q) => $q->where('materi_belajar.kelas_id', $filterKelas));
+
+        $materi = $materiQuery
             ->select('materi_belajar.*', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas')
             ->orderBy('materi_belajar.id', 'desc')
-            ->paginate(10);
+            ->paginate(10)
+            ->withQueryString();
 
-        $mapelList = DB::table('mata_pelajaran')
-            ->whereRaw("LOWER(COALESCE(status, 'aktif')) IN ('aktif','active')")
-            ->orderBy('nama')
-            ->get();
-
-        $kelasList = DB::table('kelas')
-            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
-            ->orderBy('tingkat')
-            ->orderBy('nama')
-            ->get();
+        // Count unique students who accessed each materi
+        $accessCounts = [];
+        $materiIds = collect($materi->items())->pluck('id')->all();
+        if (!empty($materiIds) && Schema::hasTable('materi_belajar_log')) {
+            $accessCounts = DB::table('materi_belajar_log')
+                ->whereIn('materi_id', $materiIds)
+                ->select('materi_id', DB::raw('COUNT(DISTINCT siswa_id) as total'))
+                ->groupBy('materi_id')
+                ->pluck('total', 'materi_id')
+                ->map(fn ($v) => (int) $v)
+                ->all();
+        }
 
         return view('pages.gtk.materi', [
             'title' => 'Materi Belajar (LMS Siswa)',
@@ -197,6 +294,12 @@ trait HandlesGtkProfileDashboard
             'materi' => $materi,
             'mapelList' => $mapelList,
             'kelasList' => $kelasList,
+            'mapelKelasMap' => $mapelKelasMap,
+            'allKelasOptions' => $allKelasOptions,
+            'siswaCountByKelas' => $siswaCountByKelas,
+            'totalSiswaTarget' => $totalSiswaTarget,
+            'accessCounts' => $accessCounts,
+            'hasGuruAssignments' => $assignments->isNotEmpty() && !$isAdmin,
         ]);
     }
 
