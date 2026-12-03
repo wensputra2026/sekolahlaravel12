@@ -898,6 +898,7 @@ class ChatService
             }
             $items[] = [
                 'id' => 'chat_msg_' . $r->id,
+                'type' => 'chat',
                 'title' => $title,
                 'body' => Str::limit($body, 120),
                 'url' => '/chat?c=' . $r->conversation_id,

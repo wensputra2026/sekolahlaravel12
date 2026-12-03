@@ -71,6 +71,43 @@ class OrganizationStructureController extends Controller
         ]);
     }
 
+    private function storeNodePhoto(Request $request, ?string $currentPhoto = null): array
+    {
+        $photoPath = $currentPhoto;
+        if ($request->boolean('remove_photo')) {
+            $photoPath = null;
+        }
+
+        if (!$request->hasFile('photo')) {
+            return ['ok' => true, 'path' => $photoPath];
+        }
+
+        $file = $request->file('photo');
+        if (!$file || !$file->isValid()) {
+            return ['ok' => false, 'error' => 'File foto gagal diunggah (ukuran melebihi batas server atau file rusak).'];
+        }
+
+        $ext = strtolower($file->getClientOriginalExtension() ?: ($file->guessExtension() ?: 'jpg'));
+        $filename = time() . '_' . Str::random(8) . '.' . $ext;
+
+        foreach (['uploads/organization', 'uploads/sambutan', 'uploads'] as $relDir) {
+            $dir = public_path($relDir);
+            try {
+                if (!is_dir($dir)) {
+                    @mkdir($dir, 0775, true);
+                }
+                if (is_dir($dir) && is_writable($dir)) {
+                    $file->move($dir, $filename);
+                    return ['ok' => true, 'path' => $relDir . '/' . $filename];
+                }
+            } catch (\Throwable) {
+                continue;
+            }
+        }
+
+        return ['ok' => false, 'error' => 'Folder unggahan server tidak dapat ditulisi. Periksa izin folder uploads.'];
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $v = $request->validate([
@@ -84,6 +121,10 @@ class OrganizationStructureController extends Controller
             'connector_from' => 'nullable|in:bottom,left,right,top',
             'status' => 'nullable|in:Active,Inactive',
             'photo' => 'nullable|image|max:3072',
+        ], [
+            'position.required' => 'Nama jabatan wajib diisi.',
+            'photo.image' => 'File foto harus berupa gambar (JPG/PNG/WebP).',
+            'photo.max' => 'Ukuran foto maksimal 3 MB.',
         ]);
 
         $gtkId = !empty($v['gtk_id']) ? (int) $v['gtk_id'] : null;
@@ -98,15 +139,11 @@ class OrganizationStructureController extends Controller
             }
         }
 
-        $photoPath = null;
-        if ($request->hasFile('photo') && $request->file('photo')->isValid()) {
-            $dir = public_path('uploads/organization');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $ext = strtolower($request->file('photo')->getClientOriginalExtension() ?: 'jpg');
-            $filename = time() . '_' . Str::random(8) . '.' . $ext;
-            $request->file('photo')->move($dir, $filename);
-            $photoPath = 'uploads/organization/' . $filename;
+        $upload = $this->storeNodePhoto($request, null);
+        if (!$upload['ok']) {
+            return redirect()->back()->withInput()->with('error', $upload['error']);
         }
+        $photoPath = $upload['path'];
 
         $branchSide = $v['branch_side'] ?? 'center';
         $connectorFrom = $v['connector_from'] ?? match ($branchSide) {
@@ -120,10 +157,11 @@ class OrganizationStructureController extends Controller
             : ((int) DB::table('organization_structure')->max('order_index') + 1);
 
         $now = now();
-        DB::table('organization_structure')->insert([
+        $cols = Schema::getColumnListing('organization_structure');
+        $payload = array_intersect_key([
             'parent_id' => !empty($v['parent_id']) ? (int) $v['parent_id'] : null,
             'gtk_id' => $gtkId,
-            'name' => $name !== '' ? $name : null,
+            'name' => $name !== '' ? $name : trim($v['position']),
             'position' => trim($v['position']),
             'nip' => $nip !== '' ? $nip : null,
             'photo' => $photoPath,
@@ -133,7 +171,9 @@ class OrganizationStructureController extends Controller
             'status' => $v['status'] ?? 'Active',
             'created_at' => $now,
             'updated_at' => $now,
-        ]);
+        ], array_flip($cols));
+
+        DB::table('organization_structure')->insert($payload);
 
         $this->clearCaches();
 
@@ -160,10 +200,14 @@ class OrganizationStructureController extends Controller
             'status' => 'nullable|in:Active,Inactive',
             'photo' => 'nullable|image|max:3072',
             'remove_photo' => 'nullable|boolean',
+        ], [
+            'position.required' => 'Nama jabatan wajib diisi.',
+            'photo.image' => 'File foto harus berupa gambar (JPG/PNG/WebP).',
+            'photo.max' => 'Ukuran foto maksimal 3 MB.',
         ]);
 
         $parentId = !empty($v['parent_id']) ? (int) $v['parent_id'] : null;
-        if ($parentId === $id) {
+        if ($parentId === $id || ($parentId !== null && !DB::table('organization_structure')->where('id', $parentId)->exists())) {
             $parentId = null;
         }
 
@@ -179,18 +223,11 @@ class OrganizationStructureController extends Controller
             }
         }
 
-        $photoPath = $existing->photo;
-        if ($request->boolean('remove_photo')) {
-            $photoPath = null;
+        $upload = $this->storeNodePhoto($request, $existing->photo ?? null);
+        if (!$upload['ok']) {
+            return redirect()->back()->withInput()->with('error', $upload['error']);
         }
-        if ($request->hasFile('photo') && $request->file('photo')->isValid()) {
-            $dir = public_path('uploads/organization');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $ext = strtolower($request->file('photo')->getClientOriginalExtension() ?: 'jpg');
-            $filename = time() . '_' . Str::random(8) . '.' . $ext;
-            $request->file('photo')->move($dir, $filename);
-            $photoPath = 'uploads/organization/' . $filename;
-        }
+        $photoPath = $upload['path'];
 
         $branchSide = $v['branch_side'] ?? ($existing->branch_side ?? 'center');
         $connectorFrom = $v['connector_from'] ?? match ($branchSide) {
@@ -199,10 +236,11 @@ class OrganizationStructureController extends Controller
             default => 'bottom',
         };
 
-        DB::table('organization_structure')->where('id', $id)->update([
+        $cols = Schema::getColumnListing('organization_structure');
+        $payload = array_intersect_key([
             'parent_id' => $parentId,
             'gtk_id' => $gtkId,
-            'name' => $name !== '' ? $name : null,
+            'name' => $name !== '' ? $name : trim($v['position']),
             'position' => trim($v['position']),
             'nip' => $nip !== '' ? $nip : null,
             'photo' => $photoPath,
@@ -211,7 +249,9 @@ class OrganizationStructureController extends Controller
             'connector_from' => $connectorFrom,
             'status' => $v['status'] ?? ($existing->status ?? 'Active'),
             'updated_at' => now(),
-        ]);
+        ], array_flip($cols));
+
+        DB::table('organization_structure')->where('id', $id)->update($payload);
 
         $this->clearCaches();
 

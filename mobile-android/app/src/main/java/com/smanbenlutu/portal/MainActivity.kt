@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.view.View
@@ -72,6 +73,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var lastBackPressedMs: Long = 0L
+    private var lastUpdateCheckMs: Long = 0L
     private var hasLoadedOnce = false
     private var fallbackTried = false
 
@@ -180,6 +182,12 @@ class MainActivity : AppCompatActivity() {
 
         updateManager = AppUpdateManager(this)
         updateManager.checkForUpdate()
+        lastUpdateCheckMs = System.currentTimeMillis()
+
+        if (NotificationHelper.hasSavedSession(this)) {
+            ChatSyncService.start(this)
+            NotificationAlarmReceiver.schedule(this)
+        }
 
         val initialUrl = resolveStartUrl(intent)
         webView.loadUrl(initialUrl)
@@ -302,8 +310,35 @@ class MainActivity : AppCompatActivity() {
         val scheduler = Executors.newSingleThreadScheduledExecutor()
         scheduler.scheduleWithFixedDelay({
             NotificationHelper.pollAndNotify(applicationContext)
-        }, 5, 30, TimeUnit.SECONDS)
+        }, 3, 10, TimeUnit.SECONDS)
         notifScheduler = scheduler
+    }
+
+    private fun promptBatteryOptimizationExemptionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        if (pm.isIgnoringBatteryOptimizations(packageName)) return
+
+        val prefs = getSharedPreferences("smanben_notifs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("battery_prompt_shown", false)) return
+        prefs.edit().putBoolean("battery_prompt_shown", true).apply()
+
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle("Aktifkan Notifikasi Chat Latar Belakang")
+            .setMessage("Agar pesan chat dari Guru, Wali Kelas, atau Siswa tetap berbunyi meski aplikasi sedang tidak dibuka, izinkan aplikasi berjalan di latar belakang tanpa pembatasan baterai.")
+            .setPositiveButton("Izinkan Sekarang") { _, _ ->
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:$packageName")
+                    )
+                    startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+            .setNegativeButton("Nanti", null)
+            .show()
     }
 
     private fun stopForegroundNotificationPolling() {
@@ -421,14 +456,22 @@ class MainActivity : AppCompatActivity() {
                     val path = Uri.parse(url).path.orEmpty()
                     if (path.startsWith("/logout")) {
                         SecurePrefs.clearSession(this@MainActivity)
+                        ChatSyncService.stop(this@MainActivity)
+                        NotificationAlarmReceiver.cancel(this@MainActivity)
                     } else if (path.startsWith("/signin") || path.startsWith("/login")) {
                         SecurePrefs.clearSession(this@MainActivity)
+                        ChatSyncService.stop(this@MainActivity)
+                        NotificationAlarmReceiver.cancel(this@MainActivity)
                     } else {
                         if (liveCookies.isNotBlank()) {
                             SecurePrefs.saveAuthCookies(this@MainActivity, liveCookies)
                         }
-                        if (path.startsWith("/app") || path.startsWith("/gtk") || path.startsWith("/siswa") || path.startsWith("/admin")) {
+                        if (path.startsWith("/app") || path.startsWith("/gtk") || path.startsWith("/siswa") || path.startsWith("/admin") || path.startsWith("/chat")) {
                             SecurePrefs.saveLastPortalUrl(this@MainActivity, url!!)
+                            NotificationWorker.schedule(this@MainActivity)
+                            NotificationAlarmReceiver.schedule(this@MainActivity)
+                            ChatSyncService.start(this@MainActivity)
+                            promptBatteryOptimizationExemptionOnce()
                         }
                     }
                 }
@@ -585,6 +628,11 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         startForegroundNotificationPolling()
+        val now = System.currentTimeMillis()
+        if (now - lastUpdateCheckMs > 15 * 60 * 1000L) {
+            lastUpdateCheckMs = now
+            updateManager.checkForUpdate()
+        }
     }
 
     override fun onPause() {

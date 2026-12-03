@@ -56,6 +56,15 @@
     @if(session('error'))
         <div class="rounded-xl border border-error-200 bg-error-50/80 p-3.5 text-xs sm:text-sm font-medium text-error-800 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-300">{{ session('error') }}</div>
     @endif
+    @if($errors->any())
+        <div class="rounded-xl border border-error-200 bg-error-50/80 p-3.5 text-xs sm:text-sm font-medium text-error-800 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-300">
+            <ul class="list-disc ps-4 space-y-0.5">
+                @foreach($errors->all() as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
     <!-- Tabs & Quick Stats -->
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -236,7 +245,7 @@
                         class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                         <option value="">— Input Manual (mis. Komite Sekolah / Pengawas) —</option>
                         <template x-for="g in gtkList" :key="g.id">
-                            <option :value="g.id" x-text="g.nama + (g.nip ? ' — ' + g.nip : '')"></option>
+                            <option :value="String(g.id)" x-text="g.nama + (g.nip ? ' — ' + g.nip : '')"></option>
                         </template>
                     </select>
                 </div>
@@ -266,7 +275,7 @@
                             class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                             <option value="">— Puncak / Root (Kepala Sekolah) —</option>
                             <template x-for="p in nodes.filter(n => n.id !== form.id)" :key="'p-' + p.id">
-                                <option :value="p.id" x-text="p.position + ' (' + p.display_name + ')'"></option>
+                                <option :value="String(p.id)" x-text="p.position + ' (' + p.display_name + ')'"></option>
                             </template>
                         </select>
                     </div>
@@ -301,6 +310,10 @@
                     <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Upload Foto Khusus (Opsional — jika kosong pakai foto/avatar GTK)</label>
                     <input type="file" name="photo" accept="image/*"
                         class="block w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300" />
+                    <label x-show="form.id && form.has_custom_photo" x-cloak class="mt-2 inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
+                        <input type="checkbox" name="remove_photo" value="1" class="rounded border-gray-300 text-error-500">
+                        <span>Hapus foto khusus saat ini</span>
+                    </label>
                 </div>
 
                 <div class="flex items-center justify-end gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
@@ -341,7 +354,8 @@ function orgChartAdmin(cfg) {
             parent_id: '',
             branch_side: 'center',
             order_index: 1,
-            status: 'Active'
+            status: 'Active',
+            has_custom_photo: false
         },
 
         get formAction() {
@@ -544,10 +558,11 @@ function orgChartAdmin(cfg) {
                 position: '',
                 name: '',
                 nip: '',
-                parent_id: parentId || '',
+                parent_id: parentId ? String(parentId) : '',
                 branch_side: 'center',
                 order_index: this.nodes.length + 1,
-                status: 'Active'
+                status: 'Active',
+                has_custom_photo: false
             };
             this.modalOpen = true;
         },
@@ -555,14 +570,15 @@ function orgChartAdmin(cfg) {
         openEditModal(node) {
             this.form = {
                 id: node.id,
-                gtk_id: node.gtk_id || '',
+                gtk_id: node.gtk_id ? String(node.gtk_id) : '',
                 position: node.position || '',
                 name: node.name || '',
                 nip: node.nip || '',
-                parent_id: node.parent_id || '',
+                parent_id: node.parent_id ? String(node.parent_id) : '',
                 branch_side: node.branch_side || 'center',
-                order_index: node.order_index || 0,
-                status: node.status || 'Active'
+                order_index: node.order_index ?? 0,
+                status: node.status || 'Active',
+                has_custom_photo: Boolean(node.photo)
             };
             this.modalOpen = true;
         },

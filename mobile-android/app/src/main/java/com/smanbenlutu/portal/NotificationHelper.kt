@@ -1,6 +1,7 @@
 package com.smanbenlutu.portal
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -21,40 +22,111 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Manages high-priority native Android notifications with monochrome status icon,
- * sound, vibration, and trusted-host URL validation.
+ * Manages high-priority native Android notifications (including dedicated loud Chat channel),
+ * silent background sync channel, session cookie refresh, and trusted-host URL routing.
  */
 object NotificationHelper {
 
     const val CHANNEL_ID = "smanben_alerts_high_v1"
+    const val CHANNEL_CHAT_ID = "smanben_chat_high_v1"
+    const val CHANNEL_SERVICE_ID = "smanben_bg_sync_silent_v1"
+
     private const val CHANNEL_NAME = "Notifikasi Sekolah (Suara & Prioritas Tinggi)"
+    private const val CHANNEL_CHAT_NAME = "Pesan Chat Sekolah (Suara Real-Time)"
+    private const val CHANNEL_SERVICE_NAME = "Sinkronisasi Latar Belakang"
+
     private const val PREF_NOTIFS = "smanben_notifs"
     private const val KEY_SEEN_IDS = "seen_ids_csv"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
 
         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        val audioAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
 
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            CHANNEL_NAME,
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "Pengingat jadwal mengajar, absensi masuk, dan pengumuman resmi SMA Negeri Benlutu."
-            enableLights(true)
-            enableVibration(true)
-            vibrationPattern = longArrayOf(0, 350, 150, 350)
-            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
-            setSound(soundUri, audioAttrs)
+        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+            val audioAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                CHANNEL_NAME,
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Pengingat jadwal mengajar, absensi masuk, dan pengumuman resmi SMA Negeri Benlutu."
+                enableLights(true)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 350, 150, 350)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+                setSound(soundUri, audioAttrs)
+            }
+            nm.createNotificationChannel(channel)
         }
-        nm.createNotificationChannel(channel)
+
+        if (nm.getNotificationChannel(CHANNEL_CHAT_ID) == null) {
+            val chatAudioAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+
+            val chatChannel = NotificationChannel(
+                CHANNEL_CHAT_ID,
+                CHANNEL_CHAT_NAME,
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Notifikasi suara dan getar real-time saat ada pesan chat baru dari Guru, Wali Kelas, Admin, atau Siswa."
+                enableLights(true)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 300, 140, 300)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+                setShowBadge(true)
+                setSound(soundUri, chatAudioAttrs)
+            }
+            nm.createNotificationChannel(chatChannel)
+        }
+
+        if (nm.getNotificationChannel(CHANNEL_SERVICE_ID) == null) {
+            val serviceChannel = NotificationChannel(
+                CHANNEL_SERVICE_ID,
+                CHANNEL_SERVICE_NAME,
+                NotificationManager.IMPORTANCE_MIN
+            ).apply {
+                description = "Menjaga notifikasi chat sekolah tetap berbunyi meski aplikasi tidak dibuka."
+                enableLights(false)
+                enableVibration(false)
+                setShowBadge(false)
+                setSound(null, null)
+            }
+            nm.createNotificationChannel(serviceChannel)
+        }
+    }
+
+    fun buildServiceNotification(context: Context): Notification {
+        ensureChannel(context)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_URL, "${BuildConfig.BASE_URL}/chat")
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            9001,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(context, CHANNEL_SERVICE_ID)
+            .setSmallIcon(R.drawable.ic_stat_notification)
+            .setColor(ContextCompat.getColor(context, R.color.brand_primary))
+            .setContentTitle("SMAN BENLUTU MOBILE")
+            .setContentText("Siaga notifikasi pesan chat & pengingat sekolah")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setContentIntent(pi)
+            .build()
     }
 
     fun showNotification(
@@ -62,7 +134,8 @@ object NotificationHelper {
         uniqueKey: String,
         title: String,
         body: String,
-        targetPath: String? = null
+        targetPath: String? = null,
+        isChat: Boolean = false
     ) {
         ensureChannel(context)
 
@@ -72,6 +145,7 @@ object NotificationHelper {
             return
         }
 
+        val chatMode = isChat || uniqueKey.startsWith("chat_msg_")
         val baseHost = Uri.parse(BuildConfig.BASE_URL).host.orEmpty()
         val fullUrl = when {
             targetPath.isNullOrBlank() -> "${BuildConfig.BASE_URL}/app"
@@ -98,8 +172,10 @@ object NotificationHelper {
 
         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val largeIcon = BitmapFactory.decodeResource(context.resources, R.drawable.school_logo)
+        val channelId = if (chatMode) CHANNEL_CHAT_ID else CHANNEL_ID
+        val category = if (chatMode) NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_REMINDER
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_notification)
             .setColor(ContextCompat.getColor(context, R.color.brand_primary))
             .setLargeIcon(largeIcon)
@@ -107,13 +183,17 @@ object NotificationHelper {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(category)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setSound(soundUri)
-            .setVibrate(longArrayOf(0, 350, 150, 350))
+            .setVibrate(if (chatMode) longArrayOf(0, 300, 140, 300) else longArrayOf(0, 350, 150, 350))
             .setDefaults(NotificationCompat.DEFAULT_LIGHTS)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
+
+        if (chatMode) {
+            builder.setGroup("smanben_chat_group")
+        }
 
         try {
             NotificationManagerCompat.from(context).notify(notifId, builder.build())
@@ -123,19 +203,21 @@ object NotificationHelper {
     }
 
     /**
-     * Fetches `/api/mobile/notifications/poll` using encrypted persisted session cookies
-     * and rings once for each unseen notification.
+     * Fetches `/api/mobile/notifications/poll` using encrypted persisted session cookies,
+     * refreshes rotated session cookies back into SecurePrefs, and rings loudly for each unseen notification.
      */
     fun pollAndNotify(context: Context) {
         val cookieHeader = resolveCookies(context)
         if (cookieHeader.isBlank()) return
 
+        var conn: HttpURLConnection? = null
         try {
             val url = URL("${BuildConfig.BASE_URL}/api/mobile/notifications/poll")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8000
                 readTimeout = 8000
+                useCaches = false
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Cache-Control", "no-cache")
                 setRequestProperty("Cookie", cookieHeader)
@@ -143,13 +225,19 @@ object NotificationHelper {
             }
 
             if (conn.responseCode != HttpURLConnection.HTTP_OK) {
-                conn.disconnect()
                 return
             }
 
-            val bodyText = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
+            // Persist any refreshed Laravel session / remember_web cookies returned by server
+            val setCookies = conn.headerFields?.get("Set-Cookie")
+            if (!setCookies.isNullOrEmpty()) {
+                val merged = mergeCookieStrings(cookieHeader, setCookies)
+                if (merged.isNotBlank() && merged != cookieHeader) {
+                    SecurePrefs.saveAuthCookies(context, merged)
+                }
+            }
 
+            val bodyText = conn.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(bodyText)
             if (!json.optBoolean("authenticated", false)) return
 
@@ -162,13 +250,15 @@ object NotificationHelper {
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
                 val id = item.optString("id", "").trim()
+                val type = item.optString("type", "").trim()
                 val title = item.optString("title", "SMAN Benlutu Mobile").trim()
                 val body = item.optString("body", "").trim()
                 val targetUrl = item.optString("url", "/app").trim()
 
                 if (id.isEmpty() || body.isEmpty() || seen.contains(id)) continue
 
-                showNotification(context, id, title, body, targetUrl)
+                val isChat = type.equals("chat", ignoreCase = true) || id.startsWith("chat_msg_")
+                showNotification(context, id, title, body, targetUrl, isChat)
                 seen.add(id)
                 changed = true
             }
@@ -178,17 +268,69 @@ object NotificationHelper {
             }
         } catch (_: Exception) {
             // Silent when offline or server temporarily unreachable
+        } finally {
+            conn?.disconnect()
         }
+    }
+
+    fun hasSavedSession(context: Context): Boolean {
+        return resolveCookies(context).isNotBlank()
     }
 
     private fun resolveCookies(context: Context): String {
         val encryptedCached = SecurePrefs.getAuthCookies(context)
-        return try {
-            val live = CookieManager.getInstance().getCookie(BuildConfig.BASE_URL).orEmpty()
-            if (live.isNotBlank()) live else encryptedCached
+        val live = try {
+            CookieManager.getInstance().getCookie(BuildConfig.BASE_URL).orEmpty()
         } catch (_: Exception) {
-            encryptedCached
+            ""
         }
+        if (live.isNotBlank() && encryptedCached.isNotBlank()) {
+            return mergeRawCookieHeaders(encryptedCached, live)
+        }
+        return if (live.isNotBlank()) live else encryptedCached
+    }
+
+    private fun mergeRawCookieHeaders(older: String, newer: String): String {
+        val map = LinkedHashMap<String, String>()
+        listOf(older, newer).forEach { header ->
+            header.split(";").forEach { part ->
+                val trimmed = part.trim()
+                val eq = trimmed.indexOf('=')
+                if (eq > 0) {
+                    val k = trimmed.substring(0, eq).trim()
+                    val v = trimmed.substring(eq + 1).trim()
+                    if (k.isNotEmpty() && v.isNotEmpty()) {
+                        map[k] = v
+                    }
+                }
+            }
+        }
+        return map.entries.joinToString("; ") { "${it.key}=${it.value}" }
+    }
+
+    private fun mergeCookieStrings(existingHeader: String, setCookieHeaders: List<String>): String {
+        val map = LinkedHashMap<String, String>()
+        existingHeader.split(";").forEach { part ->
+            val trimmed = part.trim()
+            val eq = trimmed.indexOf('=')
+            if (eq > 0) {
+                map[trimmed.substring(0, eq).trim()] = trimmed.substring(eq + 1).trim()
+            }
+        }
+        setCookieHeaders.forEach { raw ->
+            val firstPair = raw.substringBefore(";").trim()
+            val eq = firstPair.indexOf('=')
+            if (eq > 0) {
+                val k = firstPair.substring(0, eq).trim()
+                val v = firstPair.substring(eq + 1).trim()
+                if (v.equals("deleted", ignoreCase = true) || v.isEmpty()) {
+                    map.remove(k)
+                } else {
+                    map[k] = v
+                }
+            }
+        }
+        return map.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
     private fun loadSeenIds(context: Context): LinkedHashSet<String> {

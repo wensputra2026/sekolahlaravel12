@@ -237,7 +237,7 @@ class MobileAppController extends Controller
             }
             // 5. Pesan Chat Internal Belum Dibaca (TailAdmin Chat Web & APK — only when Chat enabled)
             if (is_chat_enabled()) {
-                $chatUnread = app(\App\Services\ChatService::class)->unreadNotificationsFor($user, 5);
+                $chatUnread = app(\App\Services\ChatService::class)->unreadNotificationsFor($user, 10);
                 foreach ($chatUnread['items'] as $chatNotif) {
                     $items[] = $chatNotif;
                 }

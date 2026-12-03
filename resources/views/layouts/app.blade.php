@@ -278,6 +278,7 @@
     <x-common.responsive-tables />
     <x-common.soft-nav />
     <x-mobile.offline-cache-script />
+    <x-chat.global-sound-notifier />
 </body>
 
 @stack('scripts')

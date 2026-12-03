@@ -134,5 +134,6 @@
 
     <x-common.toast />
     <x-mobile.offline-cache-script />
+    <x-chat.global-sound-notifier />
 </body>
 </html>
