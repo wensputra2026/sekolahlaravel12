@@ -98,7 +98,7 @@ class PublicSiteData
     {
         $site = $this->globalData();
         $sliders = $this->rows('sliders', fn ($q) => $q->where('status', 'Active')->orderBy('order_index')->limit(6));
-        $posts = $this->publishedPosts(['berita', 'artikel', 'pengumuman'])->filter(fn ($post) => !empty($post->published_at))->sortByDesc('published_at')->take(3)->values();
+        $posts = $this->publishedPosts(['berita', 'artikel', 'pengumuman'])->filter(fn ($post) => !empty($post->published_at))->sortByDesc('published_at')->take(6)->values();
         $albums = $this->rows('albums', fn ($q) => $q->where('status', 'Active')->orderByDesc('created_at')->limit(4));
         $photos = $this->galleryItems('Foto', 6);
         $videos = $this->galleryItems('Video', 4);

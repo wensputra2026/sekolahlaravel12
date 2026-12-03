@@ -20,8 +20,7 @@
 /node_modules
 /public/hot
 /public/storage
-/public/uploads/*
-!/public/uploads/.gitkeep
+/public/uploads
 /storage/*.key
 /storage/pail
 /storage/app/backups/*

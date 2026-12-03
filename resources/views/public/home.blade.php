@@ -367,10 +367,10 @@
                     </a>
                 </div>
 
-                <!-- 3-Column TailAdmin Cards Grid -->
+                <!-- Balanced Grid: 1 col phone, 2 cols tablet (no orphan gap), 3 cols desktop -->
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     @foreach($posts as $post)
-                        <div class="rounded-xl border border-gray-200 bg-white shadow-theme-xs hover:shadow-theme-md transition-all duration-300 overflow-hidden flex flex-col group" data-aos="fade-up">
+                        <div class="rounded-xl border border-gray-200 bg-white shadow-theme-xs hover:shadow-theme-md transition-all duration-300 overflow-hidden flex flex-col group {{ $loop->last && ($posts->count() % 2 === 1) ? 'md:col-span-2 lg:col-span-1' : '' }}" data-aos="fade-up">
                             <a href="{{ url($post->type . '/' . $post->slug) }}" class="block relative aspect-video overflow-hidden bg-slate-100">
                                 @if($imageFor($post->thumbnail))
                                     <img src="{{ $imageFor($post->thumbnail) }}" alt="{{ $post->title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy">
