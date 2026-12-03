@@ -99,8 +99,9 @@ class PublicSiteData
         $site = $this->globalData();
         $sliders = $this->rows('sliders', fn ($q) => $q->where('status', 'Active')->orderBy('order_index')->limit(6));
         $posts = $this->publishedPosts(['berita', 'artikel', 'pengumuman'])->filter(fn ($post) => !empty($post->published_at))->sortByDesc('published_at')->take(6)->values();
-        $albums = $this->rows('albums', fn ($q) => $q->where('status', 'Active')->orderByDesc('created_at')->limit(4));
-        $photos = $this->galleryItems('Foto', 6);
+        $albums = $this->rows('albums', fn ($q) => $q->where('status', 'Active')->whereRaw("LOWER(COALESCE(type, 'foto')) = 'foto'")->orderByDesc('created_at')->limit(4));
+        $this->hydrateAlbumCovers($albums);
+        $photos = $this->galleryItems('Foto', 4);
         $videos = $this->galleryItems('Video', 4);
         $facilities = $this->rows('facilities', fn ($q) => $q->where('status', 'Active')->orderBy('name')->limit(4));
         $extracurriculars = $this->rows('extracurriculars', fn ($q) => $q->orderBy('name')->limit(4));
@@ -468,6 +469,7 @@ class PublicSiteData
             case 'gallery':
                 $data['title'] = 'Galeri Sekolah';
                 $data['items'] = $this->rows('albums', fn ($q) => $q->where('status', 'Active')->orderByDesc('created_at'));
+                $this->hydrateAlbumCovers($data['items']);
                 if ($parameter) {
                     $data['record'] = DB::table('albums')->where('slug', $parameter)->where('status', 'Active')->first();
                     abort_unless($data['record'], 404);
@@ -687,6 +689,40 @@ class PublicSiteData
         $query = DB::table($table);
         $filter($query);
         return $query->count();
+    }
+
+    private function hydrateAlbumCovers($albums): void
+    {
+        if (!Schema::hasTable('gallery_items') || $albums->isEmpty()) {
+            return;
+        }
+        $missingIds = $albums->filter(fn ($a) => empty($a->cover))->pluck('id')->all();
+        if (empty($missingIds)) {
+            return;
+        }
+        $rows = DB::table('gallery_items')
+            ->whereIn('album_id', $missingIds)
+            ->orderByDesc('id')
+            ->get(['album_id', 'thumbnail', 'file_url']);
+        $fallbackByAlbum = [];
+        foreach ($rows as $row) {
+            if (isset($fallbackByAlbum[$row->album_id])) {
+                continue;
+            }
+            $raw = trim((string) ($row->file_url ?: $row->thumbnail ?: ''));
+            if (preg_match('/(?:youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $raw, $m)) {
+                $fallbackByAlbum[$row->album_id] = 'https://img.youtube.com/vi/' . $m[1] . '/hqdefault.jpg';
+            } elseif (!empty($row->thumbnail)) {
+                $fallbackByAlbum[$row->album_id] = $row->thumbnail;
+            } elseif (!empty($row->file_url)) {
+                $fallbackByAlbum[$row->album_id] = $row->file_url;
+            }
+        }
+        foreach ($albums as $album) {
+            if (empty($album->cover) && !empty($fallbackByAlbum[$album->id])) {
+                $album->cover = $fallbackByAlbum[$album->id];
+            }
+        }
     }
 
     private function galleryItems(string $type, ?int $limit = null)

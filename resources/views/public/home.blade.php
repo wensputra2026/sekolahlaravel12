@@ -610,9 +610,16 @@
                         @endforeach
 
                         @foreach($videos as $video)
+                            @php
+                                $vidRaw = trim((string) ($video->file_url ?: $video->thumbnail ?: ''));
+                                $vidYtId = preg_match('/(?:youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $vidRaw, $vm) ? $vm[1] : null;
+                                $vidThumb = $vidYtId
+                                    ? "https://img.youtube.com/vi/{$vidYtId}/hqdefault.jpg"
+                                    : $imageFor($video->thumbnail);
+                            @endphp
                             <a href="{{ route('public.videos') }}" class="relative group overflow-hidden rounded-xl aspect-square bg-slate-100 shadow-sm hover:shadow-md transition-all">
-                                @if($imageFor($video->thumbnail))
-                                    <img src="{{ $imageFor($video->thumbnail) }}" alt="{{ $video->title }}" class="w-full h-full object-cover rounded-xl transition-transform duration-300 group-hover:scale-105" loading="lazy">
+                                @if($vidThumb)
+                                    <img src="{{ $vidThumb }}" alt="{{ $video->title }}" class="w-full h-full object-cover rounded-xl transition-transform duration-300 group-hover:scale-105" loading="lazy">
                                 @else
                                     <div class="w-full h-full bg-slate-900 flex items-center justify-center"></div>
                                 @endif
