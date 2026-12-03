@@ -152,5 +152,46 @@ class SchoolInstallSeeder extends Seeder
             DB::table('users')->insert(array_intersect_key($payload, array_flip($cols)));
             $this->command?->warn('✔ Akun Admin awal dibuat -> Email: admin@sekolah.sch.id | Password: AdminSekolah#2026 (WAJIB SEGERA DIGANTI setelah login!)');
         }
+
+        // 8. Halaman Statis Awal (Visi & Misi Sekolah + Tentang Kami) agar langsung bisa dikelola di /admin/halaman
+        if (Schema::hasTable('posts')) {
+            $adminId = Schema::hasTable('users') ? DB::table('users')->orderBy('id')->value('id') : null;
+            $postCols = Schema::getColumnListing('posts');
+            $starterPages = [
+                [
+                    'title' => 'Visi dan Misi Sekolah',
+                    'slug' => 'visi-dan-misi-sekolah',
+                    'excerpt' => 'Visi dan Misi resmi sekolah.',
+                    'content' => '<h2>Visi</h2><p>Terwujudnya peserta didik yang beriman, berkarakter, unggul dalam prestasi, dan berwawasan global.</p><h2>Misi</h2><ol><li>Menyelenggarakan pembelajaran aktif, kreatif, dan berpusat pada peserta didik.</li><li>Mengembangkan karakter profil pelajar Pancasila.</li></ol>',
+                ],
+                [
+                    'title' => 'Tentang Kami',
+                    'slug' => 'tentang-kami',
+                    'excerpt' => 'Profil singkat dan sejarah sekolah.',
+                    'content' => '<h2>Tentang Sekolah Kami</h2><p>Silakan edit profil dan sejarah lengkap sekolah Anda melalui menu Admin &rarr; Publikasi &rarr; Halaman Statis.</p>',
+                ],
+            ];
+            foreach ($starterPages as $sp) {
+                if (!DB::table('posts')->where('slug', $sp['slug'])->exists()) {
+                    $row = [
+                        'title' => $sp['title'],
+                        'slug' => $sp['slug'],
+                        'type' => 'halaman',
+                        'excerpt' => $sp['excerpt'],
+                        'content' => $sp['content'],
+                        'status' => 'Publish',
+                        'is_featured' => 0,
+                        'views' => 0,
+                        'author_id' => $adminId,
+                        'author_name' => 'Administrator',
+                        'published_at' => now(),
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ];
+                    DB::table('posts')->insert(array_intersect_key($row, array_flip($postCols)));
+                }
+            }
+            $this->command?->info('✔ Halaman statis awal (Visi & Misi + Tentang Kami) tersedia di /admin/halaman.');
+        }
     }
 }
