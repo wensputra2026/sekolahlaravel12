@@ -66,19 +66,12 @@
         background: linear-gradient(90deg, #b8860b 0%, #facc15 50%, #f59e0b 100%);
     }
 
-    /* Official Chart Board — subtle warm geometric diamond lattice like GAMBAR STRUKTUR.jpg */
+    /* Official Chart Board — clean pure white background */
     .sman-chart-board {
-        background-color: #fbfaf4;
-        background-image:
-            linear-gradient(45deg, rgba(11, 61, 145, 0.04) 25%, transparent 25%),
-            linear-gradient(-45deg, rgba(11, 61, 145, 0.04) 25%, transparent 25%),
-            linear-gradient(45deg, transparent 75%, rgba(11, 61, 145, 0.04) 75%),
-            linear-gradient(-45deg, transparent 75%, rgba(11, 61, 145, 0.04) 75%);
-        background-size: 44px 44px;
-        background-position: 0 0, 0 22px, 22px -22px, -22px 0;
+        background: #ffffff;
         border: 1px solid #dbe2ee;
         border-radius: 24px;
-        box-shadow: 0 20px 50px -18px rgba(7, 27, 77, 0.16);
+        box-shadow: 0 20px 50px -18px rgba(7, 27, 77, 0.14);
         overflow: hidden;
     }
 
@@ -329,14 +322,15 @@
             <!-- Chart Body -->
             <div class="px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
 
-                <!-- TIER 1: KEPALA SEKOLAH (Tengah) <====> KOMITE SEKOLAH (Kanan) -->
-                <div class="grid grid-cols-1 lg:grid-cols-12 items-center gap-4 lg:gap-0">
-                    <div class="hidden lg:block lg:col-span-3"></div>
+                <!-- TIER 1: KEPALA SEKOLAH (Tengah) <====> KOMITE SEKOLAH (Kanan, garis nyambung penuh) -->
+                <div class="flex flex-col lg:flex-row items-center justify-center gap-4 lg:gap-0">
+                    <!-- Left spacer mirrors Right side so Kepala Sekolah stays dead-center over central spine -->
+                    <div class="hidden lg:block lg:flex-1"></div>
 
                     <!-- Center: Kepala Sekolah -->
-                    <div class="lg:col-span-6 flex justify-center">
+                    <div class="w-full max-w-[360px] lg:w-[350px] shrink-0">
                         @if($kepsek)
-                            <div @click="openDetail('{{ $kepsek['id'] }}')" class="sman-pill sman-pill-root w-full max-w-[360px]">
+                            <div @click="openDetail('{{ $kepsek['id'] }}')" class="sman-pill sman-pill-root w-full">
                                 <div class="sman-photo-lg">
                                     <img src="{{ $kepsek['avatar_url'] }}" alt="{{ $kepsek['display_name'] }}" class="sman-photo-img">
                                 </div>
@@ -351,12 +345,12 @@
                         @endif
                     </div>
 
-                    <!-- Right: Horizontal Line + Komite Sekolah -->
-                    <div class="lg:col-span-3 flex flex-col lg:flex-row items-center">
+                    <!-- Right: Full flush horizontal connector + Komite Sekolah -->
+                    <div class="w-full lg:flex-1 flex flex-col lg:flex-row items-center">
                         @if($komite)
-                            <div class="hidden lg:block flex-1 h-[3px] bg-slate-900 min-w-[28px] -ms-8"></div>
+                            <div class="hidden lg:block w-16 xl:w-28 h-[3px] bg-slate-900 shrink-0"></div>
                             <div class="lg:hidden w-[3px] h-5 bg-slate-900"></div>
-                            <div @click="openDetail('{{ $komite['id'] }}')" class="sman-pill sman-pill-sub w-full max-w-[300px] lg:max-w-[280px] shrink-0">
+                            <div @click="openDetail('{{ $komite['id'] }}')" class="sman-pill sman-pill-sub w-full max-w-[300px] lg:max-w-[270px] shrink-0">
                                 <div class="sman-photo-md">
                                     <img src="{{ $komite['avatar_url'] }}" alt="{{ $komite['display_name'] }}" class="sman-photo-img">
                                 </div>
