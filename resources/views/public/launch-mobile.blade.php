@@ -61,6 +61,12 @@
                     <span>Panduan Instalasi Aplikasi</span>
                 </a>
             @endif
+            @if(!$isAndroid && !$isIos)
+                <a href="{{ $targetPath }}"
+                   class="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-700 transition">
+                    <span>Lanjut di Browser Laptop/PC &rarr;</span>
+                </a>
+            @endif
         </div>
 
         <p class="mt-5 text-[11px] text-slate-400">

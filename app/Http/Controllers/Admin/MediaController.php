@@ -14,7 +14,7 @@ class MediaController extends Controller
         $albums = DB::table('albums')
             ->whereRaw("LOWER(COALESCE(type, 'foto')) = 'foto'")
             ->orderBy('id', 'desc')
-            ->paginate(10);
+            ->paginate(12);
 
         $itemCounts = DB::table('gallery_items')
             ->select('album_id', DB::raw('COUNT(*) as total'))
@@ -66,7 +66,7 @@ class MediaController extends Controller
             $query->where('gallery_items.album_id', $request->album_id);
         }
 
-        $videoItems = $query->orderBy('gallery_items.id', 'desc')->paginate(10)->withQueryString();
+        $videoItems = $query->orderBy('gallery_items.id', 'desc')->paginate(12)->withQueryString();
 
         return view('pages.admin.media.video', [
             'title' => 'Galeri Video Dokumentasi',
@@ -200,7 +200,7 @@ class MediaController extends Controller
 
     public function slider(Request $request)
     {
-        $sliders = DB::table('sliders')->orderBy('order_index', 'asc')->orderBy('id', 'desc')->paginate(10);
+        $sliders = DB::table('sliders')->orderBy('order_index', 'asc')->orderBy('id', 'desc')->paginate(12);
         return view('pages.admin.media.slider', [
             'title' => 'Slider & Banner Beranda',
             'sliders' => $sliders,

@@ -193,14 +193,19 @@
                     $uaStr = (string) request()->userAgent();
                     $isNativeMobileApp = (str_contains($uaStr, 'SMANBenlutuApp') || str_contains($uaStr, 'SMANBenlutuIOS'))
                         && auth()->check();
-                    $enforceTabletTouchGate = !$isNativeMobileApp && auth()->check() && !auth()->user()->isAdmin();
+                    $isDesktopOs = (bool) preg_match('/Windows NT|Win64|WOW64|CrOS/i', $uaStr);
+                    $enforceTabletTouchGate = !$isNativeMobileApp && !$isDesktopOs && auth()->check() && !auth()->user()->isAdmin();
                 @endphp
                 @if($enforceTabletTouchGate)
                     <script>
                         (function () {
-                            var isTouchTablet = (navigator.maxTouchPoints || 0) > 1 && Math.min(window.screen.width, window.screen.height) <= 1024;
-                            var isIpadDesktopMode = /Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1;
-                            if (isTouchTablet || isIpadDesktopMode) {
+                            var ua = navigator.userAgent || '';
+                            if (/Windows|Win64|WOW64|CrOS/i.test(ua)) return;
+                            var hasTouch = (navigator.maxTouchPoints || 0) > 1;
+                            var isIpadDesktopMode = /Macintosh/i.test(ua) && hasTouch;
+                            var isCoarseOnly = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches);
+                            var isAndroidTabletDesktopMode = /Linux/i.test(ua) && !/Macintosh/i.test(ua) && hasTouch && isCoarseOnly;
+                            if (isIpadDesktopMode || isAndroidTabletDesktopMode) {
                                 window.location.replace(@json(route('public.launch_mobile', ['next' => ltrim((string) request()->getRequestUri(), '/')])));
                             }
                         })();
