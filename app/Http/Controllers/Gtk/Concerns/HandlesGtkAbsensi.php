@@ -131,6 +131,15 @@ trait HandlesGtkAbsensi
                 'updated_at' => now(),
             ]);
 
+            app(\App\Services\AbsensiService::class)->notifyGroupGtkAttendance(
+                $gtk,
+                'Masuk',
+                (string) $manualStatus,
+                (string) $currentDate,
+                (string) $currentTime,
+                $keterangan
+            );
+
             $this->logGtkActivity('absensi_manual_gtk', "Mengajukan laporan {$manualStatus}: {$keterangan}");
 
             return $this->absensiResponse(
@@ -292,6 +301,16 @@ trait HandlesGtkAbsensi
         }
 
         DB::table('absensi')->insert($insertRow);
+
+        app(\App\Services\AbsensiService::class)->notifyGroupGtkAttendance(
+            $gtk,
+            (string) $type,
+            (string) $statusLabel,
+            (string) $insertRow['tanggal'],
+            (string) $insertRow['jam'],
+            $insertRow['keterangan'] ?? null,
+            isset($insertRow['jarak']) ? (float) $insertRow['jarak'] : null
+        );
 
         $this->logGtkActivity('absensi_gtk', "Presensi {$type} ({$statusLabel})");
 

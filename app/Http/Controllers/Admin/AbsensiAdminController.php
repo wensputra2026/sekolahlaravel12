@@ -115,6 +115,8 @@ class AbsensiAdminController extends Controller
             'wa_reminder_siswa_mode' => $siswaMode,
             'wa_parent_notify_enabled' => $request->has('wa_parent_notify_enabled') ? '1' : '0',
             'wa_parent_notify_events' => $parentEvents,
+            'wa_birthday_gtk_enabled' => $request->has('wa_birthday_gtk_enabled') ? '1' : '0',
+            'wa_group_gtk_absen_enabled' => $request->has('wa_group_gtk_absen_enabled') ? '1' : '0',
         ]);
 
         return redirect()->route('admin.absensi.settings')->with('success', 'Pengaturan absensi, jam kerja, dan pengingat WA Fonnte berhasil diperbarui.');

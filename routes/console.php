@@ -12,6 +12,10 @@ Schedule::command('school:send-wa-reminders')
     ->everyFiveMinutes()
     ->withoutOverlapping();
 
+Schedule::command('school:send-gtk-birthdays')
+    ->dailyAt('07:00')
+    ->withoutOverlapping();
+
 Schedule::command('school:backup-cloud')
     ->dailyAt('02:00')
     ->withoutOverlapping();

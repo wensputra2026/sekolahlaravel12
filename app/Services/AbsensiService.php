@@ -214,6 +214,8 @@ class AbsensiService
             'wa_reminder_siswa_mode' => 'wali_kelas',
             'wa_parent_notify_enabled' => '0',
             'wa_parent_notify_events' => 'all',
+            'wa_birthday_gtk_enabled' => '1',
+            'wa_group_gtk_absen_enabled' => '1',
         ];
 
         if (!Schema::hasTable('settings')) {
@@ -247,6 +249,8 @@ class AbsensiService
             'wa_reminder_siswa_mode',
             'wa_parent_notify_enabled',
             'wa_parent_notify_events',
+            'wa_birthday_gtk_enabled',
+            'wa_group_gtk_absen_enabled',
         ];
 
         $hasUpdatedAt = Schema::hasColumn('settings', 'updated_at');
@@ -329,6 +333,53 @@ class AbsensiService
             $this->sendFonnte($parentPhone, $msg);
         } catch (\Throwable) {
             // Never disrupt attendance submission if WA gateway is slow/unreachable
+        }
+    }
+
+    /**
+     * Send real-time GTK attendance report to school WhatsApp group (`fonnte_group_target`) via Fonnte.
+     */
+    public function notifyGroupGtkAttendance(
+        object $gtk,
+        string $jenis,
+        string $status,
+        string $tanggal,
+        string $jam,
+        ?string $keterangan = null,
+        ?float $jarak = null
+    ): void {
+        try {
+            $waCfg = $this->getWaReminderSettings();
+            if (($waCfg['wa_group_gtk_absen_enabled'] ?? '1') !== '1') {
+                return;
+            }
+
+            $settings = $this->getSettings();
+            $token = trim((string) ($settings->fonnte_token ?? ''));
+            $groupTarget = trim((string) ($settings->fonnte_group_target ?? ''));
+            if ($token === '' || $groupTarget === '') {
+                return;
+            }
+
+            $schoolName = Schema::hasTable('school_identity')
+                ? (string) (DB::table('school_identity')->value('nama_sekolah') ?: 'Sekolah')
+                : 'Sekolah';
+
+            $tglLabel = function_exists('format_tanggal_indo') ? format_tanggal_indo($tanggal) : $tanggal;
+            $jamShort = substr($jam, 0, 5);
+            $ketLine = ($keterangan && trim($keterangan) !== '') ? "\n• Keterangan: " . trim($keterangan) : '';
+            $jarakLine = ($jarak !== null && $jarak > 0) ? "\n• Jarak: " . round($jarak) . ' meter' : '';
+
+            $msg = "*Laporan Presensi GTK — {$schoolName}*\n\n"
+                . "• Nama: *{$gtk->nama}*\n"
+                . "• Jenis: *Absen {$jenis}*\n"
+                . "• Status: *{$status}*\n"
+                . "• Tanggal: {$tglLabel}\n"
+                . "• Pukul: {$jamShort}{$jarakLine}{$ketLine}";
+
+            $this->sendFonnte($groupTarget, $msg);
+        } catch (\Throwable) {
+            // Never block GTK attendance submission
         }
     }
 }

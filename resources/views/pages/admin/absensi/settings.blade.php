@@ -117,17 +117,35 @@
                     </div>
                 </div>
 
-                <!-- Notifikasi WA Real-Time ke Orang Tua / Wali Siswa -->
+                <!-- Notifikasi WA Real-Time ke Orang Tua / Wali Siswa & Grup WA Sekolah -->
                 @php
                     $waParentEnabled = ($waReminder['wa_parent_notify_enabled'] ?? '0') === '1';
                     $waParentEvents = $waReminder['wa_parent_notify_events'] ?? 'all';
+                    $waBirthdayEnabled = ($waReminder['wa_birthday_gtk_enabled'] ?? '1') === '1';
+                    $waGroupGtkAbsenEnabled = ($waReminder['wa_group_gtk_absen_enabled'] ?? '1') === '1';
                 @endphp
                 <div class="space-y-3 pt-4 border-t border-gray-100 dark:border-gray-800">
                     <div>
-                        <h3 class="text-sm font-bold text-gray-800 dark:text-white">Notifikasi WA Otomatis ke Orang Tua / Wali Siswa</h3>
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Kirim pesan WhatsApp otomatis (via Fonnte) ke kolom <code>no_wa_ortu</code> saat siswa mengirim presensi.</p>
+                        <h3 class="text-sm font-bold text-gray-800 dark:text-white">Notifikasi WA Otomatis Grup Sekolah &amp; Orang Tua</h3>
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Kirim otomatis via Fonnte ke Grup WA (<code>fonnte_group_target</code>) &amp; nomor Orang Tua (<code>no_wa_ortu</code>).</p>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                        <label class="flex items-start justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3.5 dark:border-gray-700 dark:bg-gray-800/50 cursor-pointer">
+                            <div>
+                                <span class="block text-xs font-bold text-gray-800 dark:text-white">Ucapan Ulang Tahun GTK ke Grup WA (07:00)</span>
+                                <span class="mt-0.5 block text-[11px] text-gray-500 dark:text-gray-400">Otomatis kirim ucapan ulang tahun ke Grup WA &amp; WA pribadi GTK berdasarkan <code>tanggal_lahir</code>.</span>
+                            </div>
+                            <input type="checkbox" name="wa_birthday_gtk_enabled" value="1" {{ $waBirthdayEnabled ? 'checked' : '' }}
+                                class="mt-0.5 size-5 rounded border-gray-300 text-brand-500 focus:ring-brand-500" />
+                        </label>
+                        <label class="flex items-start justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3.5 dark:border-gray-700 dark:bg-gray-800/50 cursor-pointer">
+                            <div>
+                                <span class="block text-xs font-bold text-gray-800 dark:text-white">Laporan Real-Time Absensi GTK ke Grup WA</span>
+                                <span class="mt-0.5 block text-[11px] text-gray-500 dark:text-gray-400">Kirim notifikasi ke Grup WA sekolah setiap kali GTK absen Masuk/Pulang/Izin/Sakit.</span>
+                            </div>
+                            <input type="checkbox" name="wa_group_gtk_absen_enabled" value="1" {{ $waGroupGtkAbsenEnabled ? 'checked' : '' }}
+                                class="mt-0.5 size-5 rounded border-gray-300 text-brand-500 focus:ring-brand-500" />
+                        </label>
                         <label class="flex items-start justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3.5 dark:border-gray-700 dark:bg-gray-800/50 cursor-pointer">
                             <div>
                                 <span class="block text-xs font-bold text-gray-800 dark:text-white">Aktifkan WA Presensi ke Orang Tua</span>
