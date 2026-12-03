@@ -218,13 +218,15 @@ class FaceEnrollmentController extends Controller
 
         $payload = [
             'face_descriptor' => $this->faceService->encodeDescriptor($vector),
-            'updated_at' => now(),
         ];
         if (Schema::hasColumn($table, 'face_enrolled_at')) {
             $payload['face_enrolled_at'] = now();
         }
         if (Schema::hasColumn($table, 'face_enrolled_by')) {
             $payload['face_enrolled_by'] = $actor;
+        }
+        if (Schema::hasColumn($table, 'updated_at')) {
+            $payload['updated_at'] = now();
         }
 
         $updated = DB::table($table)->where('id', $targetId)->update($payload);
@@ -269,12 +271,19 @@ class FaceEnrollmentController extends Controller
         }
 
         $table = $targetType === 'gtk' ? 'gtk' : 'siswa';
-        DB::table($table)->where('id', $targetId)->update([
+        $resetPayload = [
             'face_descriptor' => null,
-            'face_enrolled_at' => null,
-            'face_enrolled_by' => null,
-            'updated_at' => now(),
-        ]);
+        ];
+        if (Schema::hasColumn($table, 'face_enrolled_at')) {
+            $resetPayload['face_enrolled_at'] = null;
+        }
+        if (Schema::hasColumn($table, 'face_enrolled_by')) {
+            $resetPayload['face_enrolled_by'] = null;
+        }
+        if (Schema::hasColumn($table, 'updated_at')) {
+            $resetPayload['updated_at'] = now();
+        }
+        DB::table($table)->where('id', $targetId)->update($resetPayload);
 
         return redirect()->back()->with('success', 'Data pengenalan wajah berhasil direset. Silakan daftarkan ulang.');
     }
@@ -332,13 +341,15 @@ class FaceEnrollmentController extends Controller
         $actor = 'Mandiri (' . ($gtk->nama ?: (auth()->user()?->name ?? 'GTK')) . ')';
         $payload = [
             'face_descriptor' => $this->faceService->encodeDescriptor($vector),
-            'updated_at' => now(),
         ];
         if (Schema::hasColumn('gtk', 'face_enrolled_at')) {
             $payload['face_enrolled_at'] = now();
         }
         if (Schema::hasColumn('gtk', 'face_enrolled_by')) {
             $payload['face_enrolled_by'] = $actor;
+        }
+        if (Schema::hasColumn('gtk', 'updated_at')) {
+            $payload['updated_at'] = now();
         }
         DB::table('gtk')->where('id', $gtk->id)->update($payload);
 
