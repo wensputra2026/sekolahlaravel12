@@ -74,14 +74,14 @@ $userPhotoUrl = person_avatar($rawPhoto, $gender, $folder);
 @endphp
 
 <x-ui.dropdown-menu>
-    <x-ui.dropdown-menu.trigger class="dropdown-toggle flex items-center text-gray-700 dark:text-gray-400 cursor-pointer">
-        <span class="me-2.5 h-10 w-10 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700 shrink-0 shadow-xs">
+    <x-ui.dropdown-menu.trigger class="dropdown-toggle flex max-w-full items-center text-gray-700 dark:text-gray-400 cursor-pointer">
+        <span class="me-2 lg:me-2.5 h-10 w-10 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700 shrink-0 shadow-xs">
             <img width="40" height="40" src="{{ $userPhotoUrl }}" alt="{{ $userName }}" class="h-full w-full object-cover" onerror="this.onerror=null; this.src='/assets/images/user/owner.png';" />
         </span>
 
-        <div class="hidden sm:flex flex-col text-start me-1.5">
-            <span class="block text-xs font-bold text-gray-800 dark:text-white whitespace-nowrap">{{ $userName }}</span>
-            <span class="text-[10px] text-brand-600 dark:text-brand-400 font-semibold whitespace-nowrap">{{ $userRole }}</span>
+        <div class="hidden sm:flex flex-col text-start me-1 min-w-0 max-w-[115px] lg:max-w-[165px]">
+            <span class="block text-xs font-bold text-gray-800 dark:text-white truncate">{{ $userName }}</span>
+            <span class="text-[10px] text-brand-600 dark:text-brand-400 font-semibold truncate">{{ $userRole }}</span>
         </div>
 
         <x-svg.chevron-down class="size-4 shrink-0 text-gray-400 duration-200 dark:text-gray-400" x-bind:class="open ? 'rotate-180 text-brand-500' : 'rotate-0'" />

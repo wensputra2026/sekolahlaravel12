@@ -140,10 +140,10 @@
 
 <header
     id="app-header"
-    class="sticky top-0 z-40 flex w-full shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4 py-3 sm:px-6 sm:py-3.5 dark:border-gray-800 dark:bg-gray-900">
+    class="sticky top-0 z-40 flex w-full shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-gray-200 bg-white px-3 py-2.5 sm:px-5 sm:py-3 dark:border-gray-800 dark:bg-gray-900">
     
     <!-- Left side content: Sidebar toggle (Web) / Mobile App Home Icon (APK) & Quick-Menu Search -->
-    <div class="flex items-center gap-3 sm:gap-4">
+    <div class="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5">
         @if(!is_native_mobile_app(request()))
             <!-- Desktop sidebar toggle (md and up) -->
             <x-ui.button variant="outline" size="icon" class="hidden text-gray-500 md:inline-flex lg:size-11 dark:text-gray-400 cursor-pointer"
@@ -158,15 +158,18 @@
                 <x-svg.menu-two x-show="!$store.sidebar.isMobileOpen" class="size-auto! rtl:-scale-x-100" />
             </x-ui.button>
         @else
-            <a href="{{ route('mobile.home') }}" data-no-spa class="inline-flex items-center gap-2 no-underline">
-                <img src="{{ school_logo() }}" alt="Logo Sekolah" class="size-8 rounded-lg object-contain">
-                <span class="text-xs font-extrabold text-gray-800 dark:text-white hidden sm:inline">SMAN Benlutu Mobile</span>
+            <a href="{{ route('mobile.home') }}" data-no-spa class="inline-flex shrink-0 items-center gap-2.5 no-underline">
+                <img src="{{ school_logo() }}" alt="Logo Sekolah" class="size-8 shrink-0 rounded-lg object-contain">
+                <span class="hidden sm:flex flex-col leading-tight whitespace-nowrap">
+                    <span class="text-xs font-extrabold tracking-tight text-gray-900 dark:text-white">SMAN Benlutu</span>
+                    <span class="text-[10px] font-semibold text-brand-600 dark:text-brand-400">Portal Mobile</span>
+                </span>
             </a>
         @endif
 
         <!-- Global Quick-Menu Search (Ctrl+K / ⌘K) -->
         <script id="header-quick-menus-json" type="application/json">@json($quickMenus)</script>
-        <div class="header-search hidden sm:block relative"
+        <div class="header-search {{ is_native_mobile_app(request()) ? 'hidden lg:block' : 'hidden sm:block' }} relative"
             x-data="{
                 q: '',
                 open: false,
@@ -184,7 +187,7 @@
             @keydown.window="if (($event.metaKey || $event.ctrlKey) && $event.key.toLowerCase() === 'k') { $event.preventDefault(); open = true; $nextTick(() => $refs.searchInput?.focus()); }"
             @click.outside="open = false">
             <form @submit.prevent="if (results[idx]) go(results[idx].url)">
-                <div class="relative w-52 md:w-72 lg:w-88">
+                <div class="relative w-48 md:w-60 lg:w-72 xl:w-88">
                     <span class="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400">
                         <x-svg.search class="size-4.5" />
                     </span>
@@ -196,8 +199,8 @@
                         @keydown.escape="open = false; $refs.searchInput?.blur()"
                         placeholder="Cari menu cepat... (Ctrl+K)"
                         autocomplete="off"
-                        class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50/50 ps-10 pe-14 text-xs text-gray-800 placeholder:text-gray-400 shadow-theme-xs focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-800 dark:bg-white/3 dark:text-white dark:placeholder:text-gray-500" />
-                    <span class="absolute end-2.5 top-1/2 -translate-y-1/2">
+                        class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50/50 ps-10 pe-4 xl:pe-14 text-xs text-gray-800 placeholder:text-gray-400 shadow-theme-xs focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-800 dark:bg-white/3 dark:text-white dark:placeholder:text-gray-500" />
+                    <span class="hidden xl:inline-flex absolute end-2.5 top-1/2 -translate-y-1/2">
                         <x-ui.badge variant="light" color="gray" size="sm"
                             class="cursor-pointer gap-0.5 rounded-lg border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[10px] text-gray-500 shadow-none dark:border-gray-800 dark:bg-white/3 dark:text-gray-400"
                             @click="open = true; $refs.searchInput?.focus()">
@@ -236,7 +239,7 @@
     </div>
 
     <!-- Right side content: Tahun Ajaran, Lihat Situs, Role Switcher, Theme Toggle, Notification Bell, User Dropdown -->
-    <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <!-- Tahun Ajaran Aktif -->
         <x-header.tahun-ajaran-switcher />
 

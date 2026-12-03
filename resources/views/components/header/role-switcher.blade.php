@@ -143,8 +143,8 @@ $roleGroups = $isRealAdmin ? [
 
         <!-- Role Info -->
         <div class="flex items-center gap-1.5 text-start">
-            <span class="hidden sm:inline text-[11px] text-gray-400 dark:text-gray-500">Peran:</span>
-            <span class="font-bold text-gray-800 dark:text-white max-w-[120px] truncate">{{ $currentRoleLabel }}</span>
+            <span class="hidden xl:inline text-[11px] text-gray-400 dark:text-gray-500">Peran:</span>
+            <span class="font-bold text-gray-800 dark:text-white max-w-[90px] xl:max-w-[120px] truncate">{{ $currentRoleLabel }}</span>
         </div>
 
         <!-- Chevron Down -->
