@@ -299,3 +299,29 @@ if (!function_exists('render_rich_note')) {
         return $clean;
     }
 }
+
+if (!function_exists('is_native_mobile_app')) {
+    /**
+     * Detects whether the current HTTP request originates from the native Android/iOS APK
+     * (including older WebView builds that send `X-Requested-With: com.smanbenlutu.*`)
+     * or an installed standalone mobile app session.
+     */
+    function is_native_mobile_app(?\Illuminate\Http\Request $request = null): bool {
+        $req = $request ?? request();
+        if (!$req) {
+            return false;
+        }
+        $ua = (string) $req->userAgent();
+        if (str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS')) {
+            return true;
+        }
+        $xrw = strtolower(trim((string) $req->header('X-Requested-With', '')));
+        if ($xrw !== '' && (str_starts_with($xrw, 'com.smanbenlutu') || str_contains($xrw, 'smanbenlutu'))) {
+            return true;
+        }
+        if ((string) $req->cookie('smanben_native_app', '') === '1') {
+            return true;
+        }
+        return false;
+    }
+}

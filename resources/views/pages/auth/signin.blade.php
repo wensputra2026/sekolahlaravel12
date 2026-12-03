@@ -4,25 +4,27 @@
     <div class="relative z-1 bg-white p-6 sm:p-0 dark:bg-gray-900">
         <div class="relative flex h-screen w-full flex-col justify-center sm:p-0 lg:flex-row dark:bg-gray-900">
             <!-- Form -->
+            @php
+                $signUa = (string) request()->userAgent();
+                $isSignInNativeApp = is_native_mobile_app(request());
+                $isSignInAndroidWeb = !$isSignInNativeApp && (bool) preg_match('/android/i', $signUa);
+                $signInIntentUrl = 'intent://open/app#Intent;scheme=smanben;package=com.smanbenlutu.portal;S.browser_fallback_url=' . rawurlencode(route('public.download_apk', ['from' => 'mobile'])) . ';end';
+            @endphp
             <div class="flex w-full flex-1 flex-col lg:w-1/2">
-                <div class="mx-auto w-full max-w-md pt-10">
-                    <a href="/"
-                        class="inline-flex items-center gap-2 text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300">
-                        <svg class="stroke-current rtl:rotate-180" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
-                            <path d="M12.7083 5L7.5 10.2083L12.7083 15.4167" stroke="" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                        Beranda
-                    </a>
-                </div>
+                @if(!$isSignInNativeApp)
+                    <div class="mx-auto w-full max-w-md pt-10">
+                        <a href="/"
+                            class="inline-flex items-center gap-2 text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300">
+                            <svg class="stroke-current rtl:rotate-180" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                <path d="M12.7083 5L7.5 10.2083L12.7083 15.4167" stroke="" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                            Beranda
+                        </a>
+                    </div>
+                @endif
                 <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
                     <div>
                         {{-- Mobile-Only Official SMAN Benlutu Navy & Gold Brand Header + Smart APK Prompt --}}
-                        @php
-                            $signUa = (string) request()->userAgent();
-                            $isSignInNativeApp = str_contains($signUa, 'SMANBenlutuApp') || str_contains($signUa, 'SMANBenlutuIOS');
-                            $isSignInAndroidWeb = !$isSignInNativeApp && (bool) preg_match('/android/i', $signUa);
-                            $signInIntentUrl = 'intent://open/app#Intent;scheme=smanben;package=com.smanbenlutu.portal;S.browser_fallback_url=' . rawurlencode(route('public.download_apk', ['from' => 'mobile'])) . ';end';
-                        @endphp
                         <div class="mobile-school-header relative mb-6 overflow-hidden rounded-2xl p-4 text-white shadow-theme-md lg:hidden">
                             <div class="flex items-center gap-3.5">
                                 <div class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/15 p-1.5 ring-1 ring-warning-300/50">
@@ -38,13 +40,22 @@
                                 </div>
                             </div>
                             @if($isSignInAndroidWeb)
-                                <div class="mt-3 pt-3 border-t border-white/15 flex items-center justify-between gap-2">
+                                <div id="signin-apk-banner" class="mt-3 pt-3 border-t border-white/15 flex items-center justify-between gap-2">
                                     <span class="text-[11px] text-white/90 leading-snug">GTK &amp; Siswa di HP/Tablet: gunakan aplikasi resmi APK.</span>
                                     <a href="{{ $signInIntentUrl }}"
                                        class="shrink-0 rounded-xl bg-warning-400 px-3 py-1.5 text-[11px] font-extrabold text-[#071b4d] shadow-xs">
                                         Buka / Instal APK
                                     </a>
                                 </div>
+                                <script>
+                                    (function () {
+                                        if (typeof window.SMANBenApp !== 'undefined' || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) {
+                                            document.cookie = 'smanben_native_app=1; path=/; max-age=31536000; SameSite=Lax';
+                                            var b = document.getElementById('signin-apk-banner');
+                                            if (b) b.remove();
+                                        }
+                                    })();
+                                </script>
                             @endif
                             <div class="mobile-gold-stripe absolute bottom-0 inset-x-0 h-1"></div>
                         </div>

@@ -12,8 +12,14 @@ class PublicController extends Controller
     {
     }
 
-    public function home(): View
+    public function home(Request $request)
     {
+        if (is_native_mobile_app($request)) {
+            return auth()->check()
+                ? redirect()->route('mobile.home')
+                : redirect()->route('signin');
+        }
+
         return view('public.home', $this->siteData->homeData() + ['title' => 'Beranda']);
     }
 

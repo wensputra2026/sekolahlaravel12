@@ -191,16 +191,19 @@
                 @endif
                 @php
                     $uaStr = (string) request()->userAgent();
-                    $isNativeMobileApp = (str_contains($uaStr, 'SMANBenlutuApp') || str_contains($uaStr, 'SMANBenlutuIOS'))
-                        && auth()->check();
+                    $isNativeMobileApp = is_native_mobile_app(request()) && auth()->check();
                     $isDesktopOs = (bool) preg_match('/Windows NT|Win64|WOW64|CrOS/i', $uaStr);
                     $enforceTabletTouchGate = !$isNativeMobileApp && !$isDesktopOs && auth()->check() && !auth()->user()->isAdmin();
                 @endphp
                 @if($enforceTabletTouchGate)
                     <script>
                         (function () {
+                            if (typeof window.SMANBenApp !== 'undefined' || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) {
+                                document.cookie = 'smanben_native_app=1; path=/; max-age=31536000; SameSite=Lax';
+                                return;
+                            }
                             var ua = navigator.userAgent || '';
-                            if (/Windows|Win64|WOW64|CrOS/i.test(ua)) return;
+                            if (/Windows|Win64|WOW64|CrOS|SMANBenlutuApp|SMANBenlutuIOS/i.test(ua)) return;
                             var hasTouch = (navigator.maxTouchPoints || 0) > 1;
                             var isIpadDesktopMode = /Macintosh/i.test(ua) && hasTouch;
                             var isCoarseOnly = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches);

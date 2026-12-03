@@ -64,10 +64,12 @@ class MobileAppController extends Controller
      */
     public function launchMobile(Request $request)
     {
-        $ua = (string) $request->userAgent();
-        if (str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS')) {
-            return redirect()->route('mobile.home');
+        if (is_native_mobile_app($request)) {
+            return auth()->check()
+                ? redirect()->route('mobile.home')
+                : redirect()->route('signin');
         }
+        $ua = (string) $request->userAgent();
 
         $info = $this->mobileAppService->getReleaseInfo();
         $rawNext = trim((string) $request->query('next', 'app'));

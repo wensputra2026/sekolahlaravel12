@@ -197,14 +197,19 @@
 <body class="public-site">
     @php
         $pubUa = (string) request()->userAgent();
-        $isPubNativeApp = str_contains($pubUa, 'SMANBenlutuApp') || str_contains($pubUa, 'SMANBenlutuIOS');
+        $isPubNativeApp = is_native_mobile_app(request());
         $isPubMobileOrTablet = !$isPubNativeApp && (bool) preg_match('/android|iphone|ipad|ipod|mobile|tablet|silk|playbook|harmonyos|miui|samsungbrowser/i', $pubUa);
         $isPubAndroid = $isPubMobileOrTablet && (bool) preg_match('/android/i', $pubUa);
         $isPubGateExempt = request()->is('download-apk', 'download-apk/*', 'buka-aplikasi');
     @endphp
     @if($isPubMobileOrTablet && !$isPubGateExempt && auth()->check() && !auth()->user()->isAdmin())
         <script>
-            window.location.replace(@json(route('public.launch_mobile', ['next' => 'app'])));
+            if (typeof window.SMANBenApp !== 'undefined' || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) {
+                document.cookie = 'smanben_native_app=1; path=/; max-age=31536000; SameSite=Lax';
+                window.location.replace(@json(route('mobile.home')));
+            } else {
+                window.location.replace(@json(route('public.launch_mobile', ['next' => 'app'])));
+            }
         </script>
     @elseif($isPubAndroid && !$isPubGateExempt)
         @php

@@ -232,13 +232,15 @@
         <!-- Tahun Ajaran Aktif -->
         <x-header.tahun-ajaran-switcher />
 
-        <!-- Lihat Situs Button -->
-        <a href="{{ url('/') }}" target="_blank"
-            class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-theme-xs hover:border-brand-500 hover:text-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-brand-400 transition-all no-underline shrink-0"
-            title="Lihat Situs Website">
-            <x-svg.globe class="size-4 text-brand-500" />
-            <span class="hidden xl:inline">Lihat Situs</span>
-        </a>
+        @if(!is_native_mobile_app(request()))
+            <!-- Lihat Situs Button (Disembunyikan di dalam APK agar APK tetap fokus pada dashboard backend) -->
+            <a href="{{ url('/') }}" target="_blank"
+                class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-theme-xs hover:border-brand-500 hover:text-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-brand-400 transition-all no-underline shrink-0"
+                title="Lihat Situs Website">
+                <x-svg.globe class="size-4 text-brand-500" />
+                <span class="hidden xl:inline">Lihat Situs</span>
+            </a>
+        @endif
 
         <!-- Role Switcher (Tukar Pengguna untuk Admin / Peran Tugas untuk GTK Multi-Peran) -->
         <x-header.role-switcher />

@@ -49,7 +49,7 @@ class LoginController extends Controller
 
         $password = $credentials['password'];
         $ua = (string) $request->userAgent();
-        $isMobileApp = str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS');
+        $isMobileApp = is_native_mobile_app($request);
         $remember = $isMobileApp ? true : $request->boolean('remember');
 
         // 1. Lookup by email

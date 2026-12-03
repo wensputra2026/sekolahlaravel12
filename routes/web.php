@@ -131,7 +131,7 @@ Route::get('/signin', function (\Illuminate\Http\Request $request) {
     if (auth()->check()) {
         $user = auth()->user();
         $ua = (string) $request->userAgent();
-        if (str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS')) {
+        if (is_native_mobile_app($request)) {
             return redirect()->route('mobile.home');
         }
         if ($user->isAdmin()) {

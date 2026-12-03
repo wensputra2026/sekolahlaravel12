@@ -233,11 +233,11 @@ class EnforcePortalAccess
      */
     private function isMobileOrTabletWebBrowser(Request $request): bool
     {
-        $ua = (string) $request->userAgent();
-        if ($ua === '') {
+        if (is_native_mobile_app($request)) {
             return false;
         }
-        if (str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS')) {
+        $ua = (string) $request->userAgent();
+        if ($ua === '') {
             return false;
         }
 
