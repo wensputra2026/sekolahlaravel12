@@ -2368,6 +2368,27 @@ CREATE TABLE IF NOT EXISTS `tugas_tambahan` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Struktur tabel `user_notifications`
+CREATE TABLE IF NOT EXISTS `user_notifications` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `notif_key` varchar(140) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `type` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'info',
+  `tag` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Sistem',
+  `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `body` text COLLATE utf8mb4_unicode_ci,
+  `url` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `is_read` tinyint(1) NOT NULL DEFAULT '0',
+  `read_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_user_notif_key` (`user_id`,`notif_key`),
+  KEY `idx_user_notif_unread` (`user_id`,`is_read`),
+  KEY `user_notifications_user_id_index` (`user_id`),
+  KEY `user_notifications_is_read_index` (`is_read`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Struktur tabel `user_tokens`
 CREATE TABLE IF NOT EXISTS `user_tokens` (
   `id` int NOT NULL AUTO_INCREMENT,

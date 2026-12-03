@@ -116,6 +116,12 @@ Route::get('/coming-soon', function () {
 Route::get('/notifications', [\App\Http\Controllers\NotificationController::class, 'index'])
     ->middleware('auth')
     ->name('notifications.index');
+Route::post('/notifications/mark-read', [\App\Http\Controllers\NotificationController::class, 'markRead'])
+    ->middleware('auth')
+    ->name('notifications.mark_read');
+Route::post('/notifications/mark-all-read', [\App\Http\Controllers\NotificationController::class, 'markAllRead'])
+    ->middleware('auth')
+    ->name('notifications.mark_all_read');
 
 // chart pages
 Route::get('/line-chart', function () {
@@ -186,6 +192,8 @@ Route::prefix('api/v1')->name('api.v1.')->group(function () {
     Route::get('/bootstrap', [\App\Http\Controllers\MobilePortalController::class, 'apiBootstrap'])->name('bootstrap');
     Route::get('/dashboard/summary', [\App\Http\Controllers\MobilePortalController::class, 'apiDashboardSummary'])->name('dashboard.summary');
     Route::get('/notifications', [\App\Http\Controllers\MobileAppController::class, 'pollNotifications'])->name('notifications');
+    Route::post('/notifications/read', [\App\Http\Controllers\NotificationController::class, 'markRead'])->name('notifications.read');
+    Route::post('/notifications/read-all', [\App\Http\Controllers\NotificationController::class, 'markAllRead'])->name('notifications.read_all');
 });
 
 Route::post('/signin', [LoginController::class, 'store'])->name('signin.store');

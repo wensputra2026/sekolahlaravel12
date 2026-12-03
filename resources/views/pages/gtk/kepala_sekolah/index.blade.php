@@ -55,6 +55,54 @@
         </a>
     </div>
 
+    <!-- Analitik Eksekutif Kepala Sekolah (Tren Kehadiran, Kepatuhan Jurnal & Ketuntasan Nilai) -->
+    @php $an = $analytics ?? []; @endphp
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div class="xl:col-span-7 rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                    <h3 class="text-sm font-bold text-gray-800 dark:text-white">Tren Kehadiran 14 Hari Terakhir</h3>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400">Jumlah GTK dan Siswa unik yang tercatat hadir setiap hari.</p>
+                </div>
+                <span class="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">Live Presensi</span>
+            </div>
+            <div id="kepsek-attendance-chart" class="min-h-[260px]"></div>
+        </div>
+
+        <div class="xl:col-span-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                    <h3 class="text-sm font-bold text-gray-800 dark:text-white">Kepatuhan Jurnal KBM Bulan Ini</h3>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                        <strong>{{ $an['jurnal_active_teachers'] ?? 0 }}</strong> dari {{ $stats['gtk'] ?? 0 }} GTK aktif mengisi jurnal (<strong>{{ $an['jurnal_compliance_pct'] ?? 0 }}%</strong>).
+                    </p>
+                </div>
+                <span class="rounded-full bg-success-50 px-2.5 py-0.5 text-[11px] font-bold text-success-700 dark:bg-success-500/15 dark:text-success-400">{{ $an['jurnal_compliance_pct'] ?? 0 }}%</span>
+            </div>
+            @if(!empty($an['top_jurnal_names']))
+                <div id="kepsek-jurnal-chart" class="min-h-[260px]"></div>
+            @else
+                <div class="flex min-h-[240px] items-center justify-center text-xs text-gray-400">Belum ada pengisian jurnal KBM di bulan berjalan.</div>
+            @endif
+        </div>
+
+        <div class="xl:col-span-12 rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                    <h3 class="text-sm font-bold text-gray-800 dark:text-white">Peta Ketuntasan Nilai per Kelas (KKM &ge; 75)</h3>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                        Persentase ketuntasan &amp; rata-rata nilai siswa per rombongan belajar{{ !empty($an['ketuntasan_source']) ? ' (Sumber: ' . $an['ketuntasan_source'] . ')' : '' }}.
+                    </p>
+                </div>
+            </div>
+            @if(!empty($an['ketuntasan_kelas']))
+                <div id="kepsek-ketuntasan-chart" class="min-h-[260px]"></div>
+            @else
+                <div class="flex min-h-[160px] items-center justify-center text-xs text-gray-400">Belum ada data penilaian / nilai rapor siswa untuk dipetakan.</div>
+            @endif
+        </div>
+    </div>
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden">
             <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
@@ -100,3 +148,93 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    const an = @json($analytics ?? []);
+
+    function renderCharts() {
+        if (typeof window.ApexCharts === 'undefined') return;
+        const isDark = document.documentElement.classList.contains('dark');
+        const textColor = isDark ? '#98a2b3' : '#667085';
+        const gridColor = isDark ? '#1d2939' : '#f2f4f7';
+
+        const attEl = document.getElementById('kepsek-attendance-chart');
+        if (attEl) {
+            attEl.innerHTML = '';
+            new ApexCharts(attEl, {
+                chart: { type: 'area', height: 260, toolbar: { show: false }, fontFamily: 'Outfit, sans-serif' },
+                series: [
+                    { name: 'Siswa Hadir', data: an.trend_siswa || [] },
+                    { name: 'GTK Hadir', data: an.trend_gtk || [] }
+                ],
+                colors: ['#0b3d91', '#f59e0b'],
+                stroke: { curve: 'smooth', width: 2.5 },
+                fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0.05 } },
+                dataLabels: { enabled: false },
+                xaxis: { categories: an.trend_labels || [], labels: { style: { colors: textColor, fontSize: '11px' } } },
+                yaxis: { labels: { style: { colors: textColor, fontSize: '11px' } } },
+                grid: { borderColor: gridColor },
+                legend: { position: 'top', labels: { colors: textColor } },
+                tooltip: { theme: isDark ? 'dark' : 'light' }
+            }).render();
+        }
+
+        const jurEl = document.getElementById('kepsek-jurnal-chart');
+        if (jurEl && (an.top_jurnal_names || []).length) {
+            jurEl.innerHTML = '';
+            new ApexCharts(jurEl, {
+                chart: { type: 'bar', height: 260, toolbar: { show: false }, fontFamily: 'Outfit, sans-serif' },
+                plotOptions: { bar: { horizontal: true, borderRadius: 6, barHeight: '60%' } },
+                series: [{ name: 'Jurnal Bulan Ini', data: an.top_jurnal_counts || [] }],
+                colors: ['#12b76a'],
+                dataLabels: { enabled: true },
+                xaxis: { categories: an.top_jurnal_names || [], labels: { style: { colors: textColor, fontSize: '11px' } } },
+                yaxis: { labels: { style: { colors: textColor, fontSize: '11px' } } },
+                grid: { borderColor: gridColor },
+                tooltip: { theme: isDark ? 'dark' : 'light' }
+            }).render();
+        }
+
+        const ketEl = document.getElementById('kepsek-ketuntasan-chart');
+        if (ketEl && (an.ketuntasan_kelas || []).length) {
+            ketEl.innerHTML = '';
+            new ApexCharts(ketEl, {
+                chart: { type: 'bar', height: 260, toolbar: { show: false }, fontFamily: 'Outfit, sans-serif' },
+                plotOptions: { bar: { borderRadius: 6, columnWidth: '48%' } },
+                series: [
+                    { name: 'Ketuntasan (%)', data: an.ketuntasan_pct || [] },
+                    { name: 'Rata-rata Nilai', data: an.ketuntasan_avg || [] }
+                ],
+                colors: ['#465fff', '#f59e0b'],
+                dataLabels: { enabled: false },
+                xaxis: { categories: an.ketuntasan_kelas || [], labels: { style: { colors: textColor, fontSize: '11px' } } },
+                yaxis: { max: 100, labels: { style: { colors: textColor, fontSize: '11px' } } },
+                grid: { borderColor: gridColor },
+                legend: { position: 'top', labels: { colors: textColor } },
+                tooltip: { theme: isDark ? 'dark' : 'light' }
+            }).render();
+        }
+    }
+
+    function boot() {
+        if (typeof window.ApexCharts !== 'undefined') {
+            renderCharts();
+        } else {
+            const s = document.createElement('script');
+            s.src = 'https://cdn.jsdelivr.net/npm/apexcharts';
+            s.onload = renderCharts;
+            document.head.appendChild(s);
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+    } else {
+        boot();
+    }
+    window.addEventListener('theme-changed', renderCharts);
+})();
+</script>
+@endpush

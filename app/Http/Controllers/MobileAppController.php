@@ -239,10 +239,53 @@ class MobileAppController extends Controller
             // Keep endpoint resilient
         }
 
+        // Sync with central user_notifications table so read state on Web & APK is unified
+        $unreadItems = $items;
+        $unreadCount = count($items);
+        try {
+            if (Schema::hasTable('user_notifications') && !empty($items)) {
+                $syncRows = [];
+                $keys = [];
+                foreach ($items as $it) {
+                    $k = (string) ($it['id'] ?? '');
+                    if ($k === '') continue;
+                    $keys[] = $k;
+                    $syncRows[] = [
+                        'user_id' => (int) $user->id,
+                        'notif_key' => $k,
+                        'type' => 'info',
+                        'tag' => 'Mobile',
+                        'title' => mb_substr((string) ($it['title'] ?? 'Notifikasi'), 0, 255),
+                        'body' => (string) ($it['body'] ?? ''),
+                        'url' => (string) ($it['url'] ?? '/app'),
+                        'is_read' => false,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+                if (!empty($syncRows)) {
+                    DB::table('user_notifications')->insertOrIgnore($syncRows);
+                    $readKeys = DB::table('user_notifications')
+                        ->where('user_id', (int) $user->id)
+                        ->whereIn('notif_key', $keys)
+                        ->where('is_read', true)
+                        ->pluck('notif_key')
+                        ->all();
+                    $unreadItems = array_values(array_filter($items, fn ($it) => !in_array((string) ($it['id'] ?? ''), $readKeys, true)));
+                }
+                $unreadCount = DB::table('user_notifications')
+                    ->where('user_id', (int) $user->id)
+                    ->where('is_read', false)
+                    ->count();
+            }
+        } catch (\Throwable) {
+        }
+
         return response()->json([
             'authenticated' => true,
             'server_time' => $now->format('Y-m-d H:i:s'),
-            'notifications' => $items,
+            'unread_count' => $unreadCount,
+            'notifications' => $unreadItems,
         ], 200, [
             'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
         ]);

@@ -44,11 +44,112 @@ class KepalaSekolahController extends Controller
             ->limit(6)
             ->get();
 
+        // Executive Analytics 1: 14-day attendance trend (GTK vs Siswa)
+        $trendDates = [];
+        $trendLabels = [];
+        $trendGtk = [];
+        $trendSiswa = [];
+        $startTrend = now()->subDays(13)->toDateString();
+        $attRows = Schema::hasTable('absensi')
+            ? DB::table('absensi')
+                ->whereBetween('tanggal', [$startTrend, $today])
+                ->select(
+                    'tanggal',
+                    DB::raw('COUNT(DISTINCT CASE WHEN id_gtk IS NOT NULL THEN id_gtk END) as gtk_hadir'),
+                    DB::raw('COUNT(DISTINCT CASE WHEN id_siswa IS NOT NULL THEN id_siswa END) as siswa_hadir')
+                )
+                ->groupBy('tanggal')
+                ->get()
+                ->keyBy('tanggal')
+            : collect();
+
+        for ($i = 13; $i >= 0; $i--) {
+            $d = now()->subDays($i);
+            $key = $d->toDateString();
+            $trendDates[] = $key;
+            $trendLabels[] = $d->format('d/m');
+            $rec = $attRows->get($key);
+            $trendGtk[] = (int) ($rec->gtk_hadir ?? 0);
+            $trendSiswa[] = (int) ($rec->siswa_hadir ?? 0);
+        }
+
+        // Executive Analytics 2: Monthly KBM Journal Compliance
+        $jurnalActiveTeachers = Schema::hasTable('jurnal_mengajar')
+            ? DB::table('jurnal_mengajar')
+                ->whereMonth('tanggal', now()->month)
+                ->whereYear('tanggal', now()->year)
+                ->distinct('gtk_id')
+                ->count('gtk_id')
+            : 0;
+        $totalGtk = max(1, (int) ($stats['gtk'] ?? 1));
+        $jurnalCompliancePct = (int) min(100, round(($jurnalActiveTeachers / $totalGtk) * 100));
+
+        $topJurnalTeachers = Schema::hasTable('jurnal_mengajar')
+            ? DB::table('jurnal_mengajar')
+                ->join('gtk', 'gtk.id', '=', 'jurnal_mengajar.gtk_id')
+                ->whereMonth('jurnal_mengajar.tanggal', now()->month)
+                ->whereYear('jurnal_mengajar.tanggal', now()->year)
+                ->select('gtk.nama', DB::raw('COUNT(*) as total'))
+                ->groupBy('gtk.id', 'gtk.nama')
+                ->orderByDesc('total')
+                ->limit(8)
+                ->get()
+            : collect();
+
+        // Executive Analytics 3: Class Grade Mastery Map (KKM >= 75) from penilaian_siswa or siswa_nilai_rapor
+        $ketuntasanKelas = collect();
+        $scoreSource = null;
+        if (Schema::hasTable('penilaian_siswa') && DB::table('penilaian_siswa')->exists()) {
+            $scoreSource = 'Asesmen Guru';
+            $ketuntasanKelas = DB::table('penilaian_siswa as ps')
+                ->join('siswa', 'siswa.id', '=', 'ps.siswa_id')
+                ->join('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                ->select(
+                    'kelas.nama as kelas_nama',
+                    DB::raw('ROUND(AVG(ps.nilai), 1) as rata_rata'),
+                    DB::raw('ROUND(SUM(CASE WHEN ps.nilai >= 75 THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 0) as pct_tuntas')
+                )
+                ->groupBy('kelas.id', 'kelas.nama')
+                ->orderBy('kelas.nama')
+                ->limit(12)
+                ->get();
+        } elseif (Schema::hasTable('siswa_nilai_rapor') && DB::table('siswa_nilai_rapor')->exists()) {
+            $scoreSource = 'Nilai Rapor';
+            $ketuntasanKelas = DB::table('siswa_nilai_rapor as nr')
+                ->join('siswa', 'siswa.id', '=', 'nr.siswa_id')
+                ->join('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                ->whereNotNull('nr.nilai')
+                ->select(
+                    'kelas.nama as kelas_nama',
+                    DB::raw('ROUND(AVG(nr.nilai), 1) as rata_rata'),
+                    DB::raw('ROUND(SUM(CASE WHEN nr.nilai >= 75 THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 0) as pct_tuntas')
+                )
+                ->groupBy('kelas.id', 'kelas.nama')
+                ->orderBy('kelas.nama')
+                ->limit(12)
+                ->get();
+        }
+
+        $analytics = [
+            'trend_labels' => $trendLabels,
+            'trend_gtk' => $trendGtk,
+            'trend_siswa' => $trendSiswa,
+            'jurnal_active_teachers' => $jurnalActiveTeachers,
+            'jurnal_compliance_pct' => $jurnalCompliancePct,
+            'top_jurnal_names' => $topJurnalTeachers->pluck('nama')->map(fn ($n) => \Illuminate\Support\Str::limit((string) $n, 18))->values()->all(),
+            'top_jurnal_counts' => $topJurnalTeachers->pluck('total')->map(fn ($v) => (int) $v)->values()->all(),
+            'ketuntasan_source' => $scoreSource,
+            'ketuntasan_kelas' => $ketuntasanKelas->pluck('kelas_nama')->values()->all(),
+            'ketuntasan_pct' => $ketuntasanKelas->pluck('pct_tuntas')->map(fn ($v) => (int) $v)->values()->all(),
+            'ketuntasan_avg' => $ketuntasanKelas->pluck('rata_rata')->map(fn ($v) => (float) $v)->values()->all(),
+        ];
+
         return view('pages.gtk.kepala_sekolah.index', [
             'title' => 'Dashboard Kepala Sekolah',
             'stats' => $stats,
             'recentJurnal' => $recentJurnal,
             'pendingPerangkat' => $pendingPerangkat,
+            'analytics' => $analytics,
         ]);
     }
 

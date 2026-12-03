@@ -7,12 +7,22 @@
             <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">{{ $title }}</h2>
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Pengaturan umum website, mode pemeliharaan (maintenance), menu navigasi publik, dan pembersihan cache.</p>
         </div>
-        <form action="{{ route('admin.utility.clear_cache') }}" method="POST">
-            @csrf
-            <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 cursor-pointer">
-                Bersihkan Cache
-            </button>
-        </form>
+        <div class="flex flex-wrap items-center gap-2">
+            @if(($plainPasswordCount ?? 0) > 0)
+                <form action="{{ route('admin.utility.purge_plain_passwords') }}" method="POST" onsubmit="return confirm('Konversi seluruh {{ $plainPasswordCount }} akun ke bcrypt dan kosongkan password_plain? Akun tetap bisa login seperti biasa.')">
+                    @csrf
+                    <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-warning-300 bg-warning-50 px-3.5 py-2 text-xs font-semibold text-warning-800 hover:bg-warning-100 dark:border-warning-500/30 dark:bg-warning-500/15 dark:text-warning-300 cursor-pointer">
+                        Amankan Sandi Legacy ({{ $plainPasswordCount }})
+                    </button>
+                </form>
+            @endif
+            <form action="{{ route('admin.utility.clear_cache') }}" method="POST">
+                @csrf
+                <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 cursor-pointer">
+                    Bersihkan Cache
+                </button>
+            </form>
+        </div>
     </div>
 
     @if(session('success'))

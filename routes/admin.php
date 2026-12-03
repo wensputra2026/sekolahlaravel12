@@ -431,12 +431,15 @@ Route::prefix('admin')->group(function () {
     Route::post('/utility/menu/toggle/{id}', [UtilityController::class, 'toggleMenu'])->name('admin.utility.menu.toggle');
     Route::post('/utility/menu/delete/{id}', [UtilityController::class, 'deleteMenu'])->name('admin.utility.menu.delete');
     Route::post('/utility/clear_cache', [UtilityController::class, 'clearCache'])->name('admin.utility.clear_cache');
+    Route::post('/utility/purge-plain-passwords', [UtilityController::class, 'purgePlainPasswords'])->name('admin.utility.purge_plain_passwords');
 
     Route::get('/backup', [BackupController::class, 'index'])->name('admin.backup.index');
     Route::post('/backup/create', [BackupController::class, 'create'])->name('admin.backup.create');
     Route::post('/backup/restore', [BackupController::class, 'restore'])->name('admin.backup.restore');
     Route::get('/backup/download/{filename}', [BackupController::class, 'download'])->name('admin.backup.download');
     Route::post('/backup/delete/{filename}', [BackupController::class, 'destroy'])->name('admin.backup.delete');
+    Route::post('/backup/cloud-config', [BackupController::class, 'saveCloudConfig'])->name('admin.backup.cloud_config');
+    Route::post('/backup/cloud-run', [BackupController::class, 'runCloudNow'])->name('admin.backup.cloud_run');
 
     // Admin Kurikulum
     Route::get('/kurikulum', [KurikulumController::class, 'index'])->name('admin.kurikulum.index');

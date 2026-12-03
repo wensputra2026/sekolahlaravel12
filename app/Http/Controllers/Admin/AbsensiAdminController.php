@@ -102,6 +102,9 @@ class AbsensiAdminController extends Controller
         $siswaMode = in_array($request->input('wa_reminder_siswa_mode'), ['wali_kelas', 'ortu', 'both'], true)
             ? $request->input('wa_reminder_siswa_mode')
             : 'wali_kelas';
+        $parentEvents = in_array($request->input('wa_parent_notify_events'), ['all', 'alert_only'], true)
+            ? $request->input('wa_parent_notify_events')
+            : 'all';
         $this->absensiService->saveWaReminderSettings([
             'wa_reminder_schedule_enabled' => $request->has('wa_reminder_schedule_enabled') ? '1' : '0',
             'wa_reminder_schedule_minutes' => (string) max(5, min(60, (int) $request->input('wa_reminder_schedule_minutes', 15))),
@@ -110,6 +113,8 @@ class AbsensiAdminController extends Controller
             'wa_reminder_siswa_unattended_enabled' => $request->has('wa_reminder_siswa_unattended_enabled') ? '1' : '0',
             'wa_reminder_siswa_time' => substr($this->absensiService->normalizeTime($request->input('wa_reminder_siswa_time'), '07:45:00'), 0, 5),
             'wa_reminder_siswa_mode' => $siswaMode,
+            'wa_parent_notify_enabled' => $request->has('wa_parent_notify_enabled') ? '1' : '0',
+            'wa_parent_notify_events' => $parentEvents,
         ]);
 
         return redirect()->route('admin.absensi.settings')->with('success', 'Pengaturan absensi, jam kerja, dan pengingat WA Fonnte berhasil diperbarui.');

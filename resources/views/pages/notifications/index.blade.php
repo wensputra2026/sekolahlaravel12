@@ -20,14 +20,24 @@
                 Pemberitahuan otomatis terkait verifikasi perangkat ajar Wakasek Kurikulum, pengingat absensi, jadwal mengajar, dan tugas Anda.
             </p>
         </div>
-        <div class="flex flex-wrap items-center gap-1.5 rounded-xl border border-gray-200 bg-white p-1 dark:border-gray-800 dark:bg-white/[0.03]">
-            @foreach(['all' => 'Semua', 'warning' => 'Pengingat', 'error' => 'Perlu Revisi', 'success' => 'Disetujui', 'info' => 'Info'] as $fk => $fl)
-                <button type="button" @click="activeFilter = '{{ $fk }}'"
-                    :class="activeFilter === '{{ $fk }}' ? 'bg-brand-500 text-white shadow-theme-xs' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5'"
-                    class="rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer">
-                    {{ $fl }} <span class="ms-1 opacity-80">({{ $counts[$fk] }})</span>
-                </button>
-            @endforeach
+        <div class="flex flex-wrap items-center gap-2">
+            @if($col->where('is_read', false)->count() > 0)
+                <form action="{{ route('notifications.mark_all_read') }}" method="POST" class="inline">
+                    @csrf
+                    <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 transition cursor-pointer">
+                        Tandai Semua Dibaca ({{ $col->where('is_read', false)->count() }})
+                    </button>
+                </form>
+            @endif
+            <div class="flex flex-wrap items-center gap-1.5 rounded-xl border border-gray-200 bg-white p-1 dark:border-gray-800 dark:bg-white/[0.03]">
+                @foreach(['all' => 'Semua', 'warning' => 'Pengingat', 'error' => 'Perlu Revisi', 'success' => 'Disetujui', 'info' => 'Info'] as $fk => $fl)
+                    <button type="button" @click="activeFilter = '{{ $fk }}'"
+                        :class="activeFilter === '{{ $fk }}' ? 'bg-brand-500 text-white shadow-theme-xs' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5'"
+                        class="rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer">
+                        {{ $fl }} <span class="ms-1 opacity-80">({{ $counts[$fk] }})</span>
+                    </button>
+                @endforeach
+            </div>
         </div>
     </div>
 
@@ -83,9 +93,17 @@
                                 <span>&rarr;</span>
                             </a>
                         @endif
-                        <button type="button" @click="dismissed.push({{ $idx }})" title="Sembunyikan sementara" class="rounded-xl p-2 text-gray-400 hover:bg-white/60 hover:text-gray-700 dark:hover:bg-white/10 transition cursor-pointer">
-                            <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        </button>
+                        @if(empty($n['is_read']) && !empty($n['notif_key']))
+                            <form action="{{ route('notifications.mark_read') }}" method="POST" class="inline">
+                                @csrf
+                                <input type="hidden" name="notif_key" value="{{ $n['notif_key'] }}">
+                                <button type="submit" title="Tandai sudah dibaca (sinkron Web & APK)" class="rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-gray-600 hover:text-brand-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 transition cursor-pointer">
+                                    &#10003; Dibaca
+                                </button>
+                            </form>
+                        @elseif(!empty($n['is_read']))
+                            <span class="rounded-xl bg-gray-100 px-2.5 py-1.5 text-[10px] font-semibold text-gray-500 dark:bg-gray-800 dark:text-gray-400">Dibaca</span>
+                        @endif
                     </div>
                 </div>
             </div>

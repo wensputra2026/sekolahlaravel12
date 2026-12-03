@@ -312,7 +312,111 @@ class PortalNotificationService
             // Safe fallback
         }
 
+        return $this->syncWithCentralTable((int) $user->id, $items, $today);
+    }
+
+    /**
+     * Persist active notifications into central `user_notifications` table
+     * so read/unread status is synchronized across Web Portal and Mobile APK.
+     */
+    public function syncWithCentralTable(int $userId, array $items, ?string $dateScope = null): array
+    {
+        $scope = $dateScope ?: now()->toDateString();
+        $hasTable = false;
+        try {
+            $hasTable = Schema::hasTable('user_notifications');
+        } catch (\Throwable) {
+            $hasTable = false;
+        }
+
+        $keys = [];
+        foreach ($items as &$item) {
+            $key = $item['notif_key'] ?? ('portal_' . substr(sha1($scope . '|' . ($item['tag'] ?? '') . '|' . ($item['title'] ?? '') . '|' . ($item['url'] ?? '')), 0, 32));
+            $item['notif_key'] = $key;
+            $item['is_read'] = false;
+            $keys[] = $key;
+        }
+        unset($item);
+
+        if (!$hasTable || empty($items)) {
+            return $items;
+        }
+
+        try {
+            $now = now();
+            $rows = [];
+            foreach ($items as $it) {
+                $rows[] = [
+                    'user_id' => $userId,
+                    'notif_key' => $it['notif_key'],
+                    'type' => (string) ($it['type'] ?? 'info'),
+                    'tag' => (string) ($it['tag'] ?? 'Sistem'),
+                    'title' => mb_substr((string) ($it['title'] ?? 'Pemberitahuan'), 0, 255),
+                    'body' => (string) ($it['desc'] ?? ($it['body'] ?? '')),
+                    'url' => (string) ($it['url'] ?? ''),
+                    'is_read' => false,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+            DB::table('user_notifications')->insertOrIgnore($rows);
+
+            $stored = DB::table('user_notifications')
+                ->where('user_id', $userId)
+                ->whereIn('notif_key', $keys)
+                ->get(['id', 'notif_key', 'is_read'])
+                ->keyBy('notif_key');
+
+            foreach ($items as &$it) {
+                $rec = $stored->get($it['notif_key']);
+                if ($rec) {
+                    $it['db_id'] = (int) $rec->id;
+                    $it['is_read'] = (bool) $rec->is_read;
+                }
+            }
+            unset($it);
+        } catch (\Throwable) {
+            // Keep portal resilient if DB unavailable
+        }
+
         return $items;
+    }
+
+    public function markAsRead(int $userId, string $notifKeyOrId): void
+    {
+        if (!Schema::hasTable('user_notifications') || trim($notifKeyOrId) === '') {
+            return;
+        }
+
+        DB::table('user_notifications')
+            ->where('user_id', $userId)
+            ->where(function ($q) use ($notifKeyOrId) {
+                $q->where('notif_key', $notifKeyOrId);
+                if (ctype_digit($notifKeyOrId)) {
+                    $q->orWhere('id', (int) $notifKeyOrId);
+                }
+            })
+            ->update([
+                'is_read' => true,
+                'read_at' => now(),
+                'updated_at' => now(),
+            ]);
+    }
+
+    public function markAllAsRead(int $userId): void
+    {
+        if (!Schema::hasTable('user_notifications')) {
+            return;
+        }
+
+        DB::table('user_notifications')
+            ->where('user_id', $userId)
+            ->where('is_read', false)
+            ->update([
+                'is_read' => true,
+                'read_at' => now(),
+                'updated_at' => now(),
+            ]);
     }
 
     private function resolveGtkForUser($user): ?object
@@ -320,7 +424,7 @@ class PortalNotificationService
         if (!Schema::hasTable('gtk')) {
             return null;
         }
-        $gtkId = session('gtk_id') ?: ($user->gtk_id ?? null);
+        $gtkId = session('gtk_id') ?: ($user->id_gtk ?? ($user->gtk_id ?? null));
         if ($gtkId) {
             $row = DB::table('gtk')->where('id', $gtkId)->first();
             if ($row) return $row;

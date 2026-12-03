@@ -133,5 +133,6 @@
     </div>
 
     <x-common.toast />
+    <x-mobile.offline-cache-script />
 </body>
 </html>

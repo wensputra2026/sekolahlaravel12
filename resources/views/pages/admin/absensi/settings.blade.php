@@ -117,6 +117,36 @@
                     </div>
                 </div>
 
+                <!-- Notifikasi WA Real-Time ke Orang Tua / Wali Siswa -->
+                @php
+                    $waParentEnabled = ($waReminder['wa_parent_notify_enabled'] ?? '0') === '1';
+                    $waParentEvents = $waReminder['wa_parent_notify_events'] ?? 'all';
+                @endphp
+                <div class="space-y-3 pt-4 border-t border-gray-100 dark:border-gray-800">
+                    <div>
+                        <h3 class="text-sm font-bold text-gray-800 dark:text-white">Notifikasi WA Otomatis ke Orang Tua / Wali Siswa</h3>
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Kirim pesan WhatsApp otomatis (via Fonnte) ke kolom <code>no_wa_ortu</code> saat siswa mengirim presensi.</p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                        <label class="flex items-start justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3.5 dark:border-gray-700 dark:bg-gray-800/50 cursor-pointer">
+                            <div>
+                                <span class="block text-xs font-bold text-gray-800 dark:text-white">Aktifkan WA Presensi ke Orang Tua</span>
+                                <span class="mt-0.5 block text-[11px] text-gray-500 dark:text-gray-400">Otomatis kirim notifikasi real-time begitu siswa absen masuk/pulang/terlambat/izin.</span>
+                            </div>
+                            <input type="checkbox" name="wa_parent_notify_enabled" value="1" {{ $waParentEnabled ? 'checked' : '' }}
+                                class="mt-0.5 size-5 rounded border-gray-300 text-brand-500 focus:ring-brand-500" />
+                        </label>
+                        <div>
+                            <label class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">Jenis Kejadian yang Dikirim ke Orang Tua</label>
+                            <select name="wa_parent_notify_events"
+                                class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                <option value="all" {{ $waParentEvents === 'all' ? 'selected' : '' }}>Semua Presensi (Hadir, Terlambat, Pulang, Izin, Sakit, Alpa)</option>
+                                <option value="alert_only" {{ $waParentEvents === 'alert_only' ? 'selected' : '' }}>Hanya Peringatan (Terlambat, Izin, Sakit, Alpa)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Save Button -->
                 <div class="pt-4 border-t border-gray-100 dark:border-gray-800 flex justify-end">
                     <button type="submit" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-brand-500 text-white shadow-theme-xs hover:bg-brand-600 transition cursor-pointer">

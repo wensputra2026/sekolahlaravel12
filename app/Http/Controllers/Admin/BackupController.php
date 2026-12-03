@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class BackupController extends Controller
 {
@@ -21,7 +23,7 @@ class BackupController extends Controller
     {
         $dir = $this->backupDir();
         $files = [];
-        foreach (glob($dir . '/*.sql') ?: [] as $path) {
+        foreach (array_merge(glob($dir . '/*.sql') ?: [], glob($dir . '/*.sql.gz') ?: []) as $path) {
             $files[] = [
                 'name' => basename($path),
                 'size' => round(filesize($path) / 1024, 1) . ' KB',
@@ -31,10 +33,24 @@ class BackupController extends Controller
         }
         usort($files, fn ($a, $b) => $b['mtime'] <=> $a['mtime']);
 
+        $cloudKeys = [
+            'backup_auto_enabled',
+            'backup_retention_days',
+            'backup_telegram_bot_token',
+            'backup_telegram_chat_id',
+            'backup_webhook_url',
+            'backup_last_run_at',
+            'backup_last_status',
+        ];
+        $cloud = Schema::hasTable('settings')
+            ? DB::table('settings')->whereIn('setting_key', $cloudKeys)->pluck('value', 'setting_key')->toArray()
+            : [];
+
         return view('pages.admin.system.backup', [
             'title' => 'Backup & Restore Database',
             'files' => $files,
             'dbName' => config('database.connections.mysql.database'),
+            'cloud' => $cloud,
         ]);
     }
 
@@ -88,6 +104,38 @@ class BackupController extends Controller
             unlink($path);
         }
         return redirect()->route('admin.backup.index')->with('success', "File backup {$safe} berhasil dihapus.");
+    }
+
+    public function saveCloudConfig(Request $request)
+    {
+        $request->validate([
+            'backup_retention_days' => 'nullable|integer|min:3|max:90',
+            'backup_telegram_bot_token' => 'nullable|string|max:255',
+            'backup_telegram_chat_id' => 'nullable|string|max:120',
+            'backup_webhook_url' => 'nullable|url|max:500',
+        ]);
+
+        if (Schema::hasTable('settings')) {
+            $payload = [
+                'backup_auto_enabled' => $request->has('backup_auto_enabled') ? '1' : '0',
+                'backup_retention_days' => (string) max(3, min(90, (int) $request->input('backup_retention_days', 14))),
+                'backup_telegram_bot_token' => trim((string) $request->input('backup_telegram_bot_token', '')),
+                'backup_telegram_chat_id' => trim((string) $request->input('backup_telegram_chat_id', '')),
+                'backup_webhook_url' => trim((string) $request->input('backup_webhook_url', '')),
+            ];
+            foreach ($payload as $k => $v) {
+                DB::table('settings')->updateOrInsert(['setting_key' => $k], ['value' => $v]);
+            }
+        }
+
+        return redirect()->route('admin.backup.index')->with('success', 'Pengaturan Auto-Backup Cloud berhasil disimpan (berjalan otomatis setiap malam pukul 02:00).');
+    }
+
+    public function runCloudNow()
+    {
+        Artisan::call('school:backup-cloud', ['--force' => true]);
+        $out = trim(Artisan::output()) ?: 'Backup cloud selesai dijalankan.';
+        return redirect()->route('admin.backup.index')->with('success', $out);
     }
 
     public function restore(Request $request)

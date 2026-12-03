@@ -100,10 +100,15 @@ class LoginController extends Controller
             ]);
         }
 
-        // Automatically upgrade legacy plaintext passwords to bcrypt hash on successful sign-in
-        if ($matchedLegacyPlain) {
+        // Automatically upgrade legacy plaintext passwords to bcrypt hash and clear password_plain on sign-in
+        if ($matchedLegacyPlain || !empty($user->password_plain)) {
             try {
-                $user->password = Hash::make($password);
+                if ($matchedLegacyPlain) {
+                    $user->password = Hash::make($password);
+                }
+                if (Schema::hasColumn('users', 'password_plain')) {
+                    $user->password_plain = null;
+                }
                 $user->save();
             } catch (\Throwable $e) {
             }

@@ -598,6 +598,16 @@ class SiswaPortalController extends Controller
 
         DB::table('absensi')->insert($data);
 
+        // Automatic real-time WA notification to Parent/Guardian (when enabled in Absensi Settings)
+        app(\App\Services\AbsensiService::class)->notifyParentAttendance(
+            (int) $siswa->id,
+            (string) $jenis,
+            (string) $status,
+            (string) $data['tanggal'],
+            (string) $data['jam'],
+            $data['keterangan'] ?? null
+        );
+
         $msg = "Absensi {$jenis} ({$status}) berhasil dicatat.";
         return $isAjax
             ? response()->json(['status' => true, 'message' => $msg])

@@ -281,3 +281,23 @@ cd /www/wwwroot/domain-sekolah.sch.id && /www/server/php/84/bin/php artisan sche
 | Kamera Wajah / GPS tidak bisa diakses | Website masih HTTP atau sertifikat SSL belum valid | Aktifkan SSL Let's Encrypt + Force HTTPS di aaPanel |
 | Error `500` saat upload/simpan | Izin folder `storage/` atau `bootstrap/cache/` milik `root` | Jalankan `chown -R www:www storage bootstrap/cache public/uploads` |
 | `git fetch` meminta Username/Password di VPS | Repository GitHub berstatus **Private** | Ubah repo ke **Public** (untuk sekolah lain) atau gunakan GitHub Personal Access Token (PAT) |
+
+---
+
+## 9. Matriks Penanggung Jawab Multi-Peran (Anti Tumpang Tindih)
+
+Agar sekolah baru tidak bingung ketika beberapa modul bisa diakses lintas peran (misalnya Rekap Absensi dan Kelulusan), gunakan pembagian tanggung jawab (*RACI*) berikut sebagai standar operasional:
+
+| Modul / Proses | Penanggung Jawab Utama (Owner) | Akses Pendukung / Monitoring | Catatan Alur Kerja |
+|---|---|---|---|
+| **Master Dapodik, Tahun Ajaran, Pengguna, Utility & Backup Cloud** | **Administrator / Operator** | Kepala Sekolah (Read-only) | Hanya Admin yang mengganti Tahun Ajaran Aktif dan mengelola Backup/APK. |
+| **Jadwal Pelajaran, Guru-Mapel & Verifikasi Perangkat Ajar** | **Wakasek Kurikulum** | Admin (Cadangan), Kepala Sekolah (Supervisi) | Kurikulum menyusun jadwal & memvalidasi perangkat ajar guru. |
+| **Absensi Mandiri, Jurnal KBM, Materi LMS & Asesmen** | **Guru Mata Pelajaran (GTK)** | Wali Kelas, Kepala Sekolah | Guru wajib absen via APK/Web dan mengisi jurnal setelah KBM. |
+| **Absensi Kolektif Kelas, Daftar Wajah Siswa & Leger Rapor** | **Wali Kelas** | Admin, TU (Cetak/Rekap) | Wali Kelas mengonfirmasi izin/sakit siswa di kelas binaannya. |
+| **Surat Masuk/Keluar, Kartu Pelajar CR80, Masa Kerja & Kelulusan** | **Tata Usaha (TU)** | Admin (Finalisasi), Wali Kelas XII | TU mengelola administrasi surat, SKL, e-Ijazah, dan rekap kehadiran sekolah. |
+| **Katalog Buku, Sirkulasi Barcode & Stock Opname** | **Perpustakaan** | Admin | Mandiri di portal Perpustakaan (scan barcode kamera HP/scanner). |
+| **Konseling, Pelanggaran & Pembinaan Siswa** | **Guru BK & Kesiswaan** | Wali Kelas, Kepala Sekolah | BK fokus pada layanan konseling; Kesiswaan pada ekstrakurikuler & prestasi. |
+| **Inventaris Tanah, Ruang & Alat** | **Wakasek Sarpras** | Kepala Sekolah, Admin | Pemutakhiran aset ruangan & fasilitas sekolah. |
+| **Anggaran & Realisasi Dana BOS** | **Bendahara BOS** | Kepala Sekolah (Approval) | Pencatatan penerimaan & belanja BOS terpisah per tahun ajaran. |
+| **Analitik Kehadiran, Kepatuhan Jurnal & Supervisi** | **Kepala Sekolah** | Admin | Memantau dashboard eksekutif (`/gtk/kepala-sekolah`) & menyetujui program kerja. |
+

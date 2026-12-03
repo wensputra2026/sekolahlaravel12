@@ -138,11 +138,18 @@
 </head>
 
 <body>
-
+    @php
+        $uaStr = (string) request()->userAgent();
+        $isNativeMobileApp = is_native_mobile_app(request()) && auth()->check();
+        $isDesktopOs = (bool) preg_match('/Windows NT|Win64|WOW64|CrOS/i', $uaStr);
+        $enforceTabletTouchGate = !$isNativeMobileApp && !$isDesktopOs && auth()->check() && !auth()->user()->isAdmin();
+    @endphp
 
     <div class="flex h-screen overflow-hidden" x-data>
-        @include('layouts.backdrop')
-        @include('layouts.sidebar')
+        @if(!$isNativeMobileApp)
+            @include('layouts.backdrop')
+            @include('layouts.sidebar')
+        @endif
 
         <div class="relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto min-w-0">
             <!-- app header start -->
@@ -189,12 +196,6 @@
                         </div>
                     </div>
                 @endif
-                @php
-                    $uaStr = (string) request()->userAgent();
-                    $isNativeMobileApp = is_native_mobile_app(request()) && auth()->check();
-                    $isDesktopOs = (bool) preg_match('/Windows NT|Win64|WOW64|CrOS/i', $uaStr);
-                    $enforceTabletTouchGate = !$isNativeMobileApp && !$isDesktopOs && auth()->check() && !auth()->user()->isAdmin();
-                @endphp
                 @if($enforceTabletTouchGate)
                     <script>
                         (function () {
@@ -276,6 +277,7 @@
     </script>
     <x-common.responsive-tables />
     <x-common.soft-nav />
+    <x-mobile.offline-cache-script />
 </body>
 
 @stack('scripts')

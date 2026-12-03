@@ -212,6 +212,8 @@ class AbsensiService
             'wa_reminder_siswa_unattended_enabled' => '0',
             'wa_reminder_siswa_time' => '07:45',
             'wa_reminder_siswa_mode' => 'wali_kelas',
+            'wa_parent_notify_enabled' => '0',
+            'wa_parent_notify_events' => 'all',
         ];
 
         if (!Schema::hasTable('settings')) {
@@ -243,6 +245,8 @@ class AbsensiService
             'wa_reminder_siswa_unattended_enabled',
             'wa_reminder_siswa_time',
             'wa_reminder_siswa_mode',
+            'wa_parent_notify_enabled',
+            'wa_parent_notify_events',
         ];
 
         $hasUpdatedAt = Schema::hasColumn('settings', 'updated_at');
@@ -256,6 +260,75 @@ class AbsensiService
                 $payload['updated_at'] = now();
             }
             DB::table('settings')->updateOrInsert(['setting_key' => $key], $payload);
+        }
+    }
+
+    /**
+     * Send automatic real-time WhatsApp attendance notification to student's parent/guardian via Fonnte.
+     * Safe & non-blocking: skips silently if disabled, missing token, or missing parent WA number.
+     */
+    public function notifyParentAttendance(
+        int $siswaId,
+        string $jenis,
+        string $status,
+        string $tanggal,
+        string $jam,
+        ?string $keterangan = null
+    ): void {
+        try {
+            $waCfg = $this->getWaReminderSettings();
+            if (($waCfg['wa_parent_notify_enabled'] ?? '0') !== '1') {
+                return;
+            }
+
+            $settings = $this->getSettings();
+            if (trim((string) ($settings->fonnte_token ?? '')) === '') {
+                return;
+            }
+
+            $mode = $waCfg['wa_parent_notify_events'] ?? 'all';
+            $statusLower = strtolower(trim($status));
+            if ($mode === 'alert_only' && $statusLower === 'hadir') {
+                return;
+            }
+
+            if (!Schema::hasTable('siswa')) {
+                return;
+            }
+
+            $student = DB::table('siswa')
+                ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                ->where('siswa.id', $siswaId)
+                ->select('siswa.nama', 'siswa.nisn', 'siswa.no_wa_ortu', 'kelas.nama as nama_kelas')
+                ->first();
+
+            $parentPhone = trim((string) ($student->no_wa_ortu ?? ''));
+            if (!$student || $parentPhone === '') {
+                return;
+            }
+
+            $schoolName = 'Sekolah';
+            if (Schema::hasTable('school_identity')) {
+                $schoolName = (string) (DB::table('school_identity')->value('nama_sekolah') ?: $schoolName);
+            }
+
+            $jamShort = substr($jam, 0, 5);
+            $kelasLabel = $student->nama_kelas ?: '-';
+            $tglLabel = function_exists('format_tanggal_indo') ? format_tanggal_indo($tanggal) : $tanggal;
+            $ketLine = ($keterangan && trim($keterangan) !== '') ? "\n• Keterangan: " . trim($keterangan) : '';
+
+            $msg = "*Notifikasi Presensi Siswa — {$schoolName}*\n\n"
+                . "Yth. Bapak/Ibu Orang Tua/Wali dari *{$student->nama}* (Kelas {$kelasLabel}),\n"
+                . "Kami menginformasikan status presensi putra/putri Anda:\n"
+                . "• Jenis: *Absen {$jenis}*\n"
+                . "• Status: *{$status}*\n"
+                . "• Tanggal: {$tglLabel}\n"
+                . "• Pukul: {$jamShort}{$ketLine}\n\n"
+                . "Terima kasih atas kerja sama Bapak/Ibu dalam memantau kedisiplinan peserta didik.";
+
+            $this->sendFonnte($parentPhone, $msg);
+        } catch (\Throwable) {
+            // Never disrupt attendance submission if WA gateway is slow/unreachable
         }
     }
 }

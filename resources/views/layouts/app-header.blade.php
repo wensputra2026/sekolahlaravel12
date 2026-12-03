@@ -141,20 +141,27 @@
     id="app-header"
     class="sticky top-0 z-40 flex w-full shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4 py-3 sm:px-6 sm:py-3.5 dark:border-gray-800 dark:bg-gray-900">
     
-    <!-- Left side content: Sidebar toggle & Quick-Menu Search -->
+    <!-- Left side content: Sidebar toggle (Web) / Mobile App Home Icon (APK) & Quick-Menu Search -->
     <div class="flex items-center gap-3 sm:gap-4">
-        <!-- Desktop sidebar toggle (md and up) -->
-        <x-ui.button variant="outline" size="icon" class="hidden text-gray-500 md:inline-flex lg:size-11 dark:text-gray-400 cursor-pointer"
-            aria-label="{{ __('header.toggleSidebar') }}" @click.stop="$store.sidebar.toggleExpanded()">
-            <x-svg.menu-two class="size-auto! rtl:-scale-x-100" />
-        </x-ui.button>
+        @if(!is_native_mobile_app(request()))
+            <!-- Desktop sidebar toggle (md and up) -->
+            <x-ui.button variant="outline" size="icon" class="hidden text-gray-500 md:inline-flex lg:size-11 dark:text-gray-400 cursor-pointer"
+                aria-label="{{ __('header.toggleSidebar') }}" @click.stop="$store.sidebar.toggleExpanded()">
+                <x-svg.menu-two class="size-auto! rtl:-scale-x-100" />
+            </x-ui.button>
 
-        <!-- Mobile drawer toggle (below md) -->
-        <x-ui.button variant="outline" size="icon" class="text-gray-500 md:hidden lg:size-11 dark:text-gray-400 cursor-pointer"
-            aria-label="{{ __('header.toggleSidebar') }}" @click.stop="$store.sidebar.toggleMobileOpen()">
-            <x-svg.x x-show="$store.sidebar.isMobileOpen" class="size-6" />
-            <x-svg.menu-two x-show="!$store.sidebar.isMobileOpen" class="size-auto! rtl:-scale-x-100" />
-        </x-ui.button>
+            <!-- Mobile drawer toggle (below md) -->
+            <x-ui.button variant="outline" size="icon" class="text-gray-500 md:hidden lg:size-11 dark:text-gray-400 cursor-pointer"
+                aria-label="{{ __('header.toggleSidebar') }}" @click.stop="$store.sidebar.toggleMobileOpen()">
+                <x-svg.x x-show="$store.sidebar.isMobileOpen" class="size-6" />
+                <x-svg.menu-two x-show="!$store.sidebar.isMobileOpen" class="size-auto! rtl:-scale-x-100" />
+            </x-ui.button>
+        @else
+            <a href="{{ route('mobile.home') }}" data-no-spa class="inline-flex items-center gap-2 no-underline">
+                <img src="{{ school_logo() }}" alt="Logo Sekolah" class="size-8 rounded-lg object-contain">
+                <span class="text-xs font-extrabold text-gray-800 dark:text-white hidden sm:inline">SMAN Benlutu Mobile</span>
+            </a>
+        @endif
 
         <!-- Global Quick-Menu Search (Ctrl+K / ⌘K) -->
         <script id="header-quick-menus-json" type="application/json">@json($quickMenus)</script>

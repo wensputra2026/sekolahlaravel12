@@ -11,3 +11,7 @@ Artisan::command('inspire', function () {
 Schedule::command('school:send-wa-reminders')
     ->everyFiveMinutes()
     ->withoutOverlapping();
+
+Schedule::command('school:backup-cloud')
+    ->dailyAt('02:00')
+    ->withoutOverlapping();

@@ -106,6 +106,10 @@ class UtilityController extends Controller
                 ->get()
             : collect();
 
+        $plainPasswordCount = (Schema::hasTable('users') && Schema::hasColumn('users', 'password_plain'))
+            ? DB::table('users')->whereNotNull('password_plain')->where('password_plain', '!=', '')->count()
+            : 0;
+
         return view('pages.admin.system.utility', [
             'title' => 'Utility & Pengaturan Aplikasi',
             'tab' => $tab,
@@ -115,6 +119,7 @@ class UtilityController extends Controller
             'parentMenus' => $parentMenus,
             'staticPages' => $staticPages,
             'mobileApk' => app(\App\Services\MobileAppService::class)->getReleaseInfo(),
+            'plainPasswordCount' => $plainPasswordCount,
         ]);
     }
 
@@ -322,5 +327,12 @@ class UtilityController extends Controller
 
         return redirect()->route('admin.utility.index', ['tab' => 'mobile'])
             ->with('success', 'Rilis Aplikasi Android (APK) berhasil disimpan. Aplikasi GTK & Siswa akan mengecek pembaruan ini secara otomatis.');
+    }
+
+    public function purgePlainPasswords()
+    {
+        Artisan::call('security:purge-plain-passwords');
+        $out = trim(Artisan::output()) ?: 'Pembersihan kolom password_plain selesai.';
+        return redirect()->back()->with('success', $out);
     }
 }
