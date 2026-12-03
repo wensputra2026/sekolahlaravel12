@@ -326,7 +326,7 @@ trait HandlesGtkJurnal
         ];
 
         return view('pages.gtk.jurnal_print', [
-            'title' => 'Laporan Jurnal Mengajar â€” ' . ($bulanNama[$bulan] ?? $bulan) . ' ' . $tahun,
+            'title' => 'Laporan Jurnal Mengajar — ' . ($bulanNama[$bulan] ?? $bulan) . ' ' . $tahun,
             'gtk' => $gtk,
             'school' => $school,
             'jurnals' => $jurnals,
@@ -409,7 +409,7 @@ trait HandlesGtkJurnal
             ['No', 'Tanggal', 'Jam', 'Tempat', 'Kelas', 'Mata Pelajaran', 'Materi', 'Metode', 'Kehadiran Siswa', 'Catatan'],
             $data,
             'Jurnal Mengajar',
-            'Jurnal Mengajar GTK (' . ($gtk->nama ?? '-') . ') â€” ' . format_bulan_tahun_indo($bulanFormatted)
+            'Jurnal Mengajar GTK (' . ($gtk->nama ?? '-') . ') — ' . format_bulan_tahun_indo($bulanFormatted)
         );
     }
 

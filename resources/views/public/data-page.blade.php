@@ -54,12 +54,12 @@
                                 <p class="text-sm text-gray-600 mt-1">{{ data_get($record, 'alamat') }}</p>
                             @endif
                             <dl class="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-5 border-t border-gray-100 text-xs sm:text-sm">
-                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">NPSN</dt><dd class="font-bold text-gray-900 mt-0.5 font-mono">{{ data_get($record, 'npsn') ?: 'â€”' }}</dd></div>
-                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">Kepala Sekolah</dt><dd class="font-bold text-gray-900 mt-0.5">{{ data_get($record, 'nama_kepsek') ?: 'â€”' }}</dd></div>
-                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">Kecamatan</dt><dd class="font-semibold text-gray-800 mt-0.5">{{ data_get($record, 'kecamatan') ?: 'â€”' }}</dd></div>
-                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">Kabupaten / Kota</dt><dd class="font-semibold text-gray-800 mt-0.5">{{ data_get($record, 'kabupaten_kota') ?: 'â€”' }}</dd></div>
-                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">Provinsi</dt><dd class="font-semibold text-gray-800 mt-0.5">{{ data_get($record, 'provinsi') ?: 'â€”' }}</dd></div>
-                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">Kontak</dt><dd class="font-semibold text-gray-800 mt-0.5">{{ data_get($record, 'email') ?: (data_get($record, 'telepon') ?: 'â€”') }}</dd></div>
+                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">NPSN</dt><dd class="font-bold text-gray-900 mt-0.5 font-mono">{{ data_get($record, 'npsn') ?: '—' }}</dd></div>
+                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">Kepala Sekolah</dt><dd class="font-bold text-gray-900 mt-0.5">{{ data_get($record, 'nama_kepsek') ?: '—' }}</dd></div>
+                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">Kecamatan</dt><dd class="font-semibold text-gray-800 mt-0.5">{{ data_get($record, 'kecamatan') ?: '—' }}</dd></div>
+                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">Kabupaten / Kota</dt><dd class="font-semibold text-gray-800 mt-0.5">{{ data_get($record, 'kabupaten_kota') ?: '—' }}</dd></div>
+                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">Provinsi</dt><dd class="font-semibold text-gray-800 mt-0.5">{{ data_get($record, 'provinsi') ?: '—' }}</dd></div>
+                                <div class="rounded-xl bg-gray-50/80 p-3.5 border border-gray-100"><dt class="text-gray-400 text-xs">Kontak</dt><dd class="font-semibold text-gray-800 mt-0.5">{{ data_get($record, 'email') ?: (data_get($record, 'telepon') ?: '—') }}</dd></div>
                             </dl>
                         </div>
                     </div>
@@ -606,7 +606,7 @@
                         <div class="mt-4 flex items-center gap-4 text-xs text-gray-500 dark:text-gray-400 pt-4 border-t border-gray-100 dark:border-gray-800">
                             <span>Total: <strong class="text-gray-900 dark:text-white font-semibold">{{ $items->count() }} media</strong></span>
                             @if($record->created_at)
-                                <span>â€¢</span>
+                                <span>&bull;</span>
                                 <span>Dibuat: {{ format_tanggal_indo($record->created_at) }}</span>
                             @endif
                         </div>
@@ -780,7 +780,7 @@
                                 @endif
                                 <div class="mt-auto pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs font-semibold text-brand-500 dark:text-brand-400 group-hover:translate-x-0.5 transition-transform">
                                     <span>Buka Album</span>
-                                    <span>â†’</span>
+                                    <span>&rarr;</span>
                                 </div>
                             </a>
                         @empty
@@ -1224,7 +1224,7 @@
                                         @foreach($items as $w)
                                             <div class="flex items-center justify-between rounded-xl bg-gray-50 p-3.5 border border-gray-100 text-xs sm:text-sm">
                                                 <strong class="text-gray-900">{{ $w->phase_name }}</strong>
-                                                <span class="text-brand-600 font-semibold">{{ format_tanggal_indo($w->start_date) }} â€“ {{ format_tanggal_indo($w->end_date) }}</span>
+                                                <span class="text-brand-600 font-semibold">{{ format_tanggal_indo($w->start_date) }} &ndash; {{ format_tanggal_indo($w->end_date) }}</span>
                                             </div>
                                         @endforeach
                                     </div>
@@ -1569,12 +1569,26 @@
                     </div>
                 </div>
             @else
-                <div class="public-empty-state" data-aos="fade-up">
-                    <span class="public-empty-icon">â€”</span>
-                    <span class="public-eyebrow">{{ $schoolName }}</span>
-                    <h2>{{ $title }}</h2>
-                    <p>Belum ada data yang dipublikasikan untuk halaman ini.</p>
-                    <a class="public-button public-button-dark" href="{{ route('public.contact') }}">Hubungi Sekolah <span aria-hidden="true">â†’</span></a>
+                <div class="mx-auto max-w-2xl rounded-2xl border border-gray-200 bg-white px-6 py-12 sm:px-10 sm:py-14 text-center shadow-theme-xs" data-aos="fade-up">
+                    <div class="mx-auto mb-5 flex size-16 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 ring-1 ring-brand-200/70">
+                        <svg class="size-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                    </div>
+                    <span class="public-eyebrow justify-center">{{ $schoolName }}</span>
+                    <h2 class="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">{{ $title }}</h2>
+                    <p class="mt-2.5 text-sm text-slate-500 max-w-md mx-auto">
+                        Belum ada data {{ strtolower($title) }} yang dipublikasikan untuk saat ini. Silakan kembali lagi nanti atau hubungi pihak sekolah untuk informasi lebih lanjut.
+                    </p>
+                    <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+                        <a href="{{ url('/') }}" class="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 px-5 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 transition">
+                            <span>&larr; Kembali ke Beranda</span>
+                        </a>
+                        <a href="{{ route('public.contact') }}" class="inline-flex items-center gap-2 rounded-xl bg-[#071b4d] hover:bg-[#0b3d91] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm transition">
+                            <span>Hubungi Sekolah</span>
+                            <span aria-hidden="true">&rarr;</span>
+                        </a>
+                    </div>
                 </div>
             @endif
         </div>

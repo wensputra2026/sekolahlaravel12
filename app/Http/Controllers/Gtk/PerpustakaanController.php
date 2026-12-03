@@ -480,14 +480,14 @@ class PerpustakaanController extends Controller
             ->where('is_active', 1)
             ->orderBy('nama')
             ->get()
-            ->map(fn ($a) => ['value' => (string) $a->id, 'label' => "{$a->nomor_anggota} â€” {$a->nama} ({$a->tipe_anggota})"])
+            ->map(fn ($a) => ['value' => (string) $a->id, 'label' => "{$a->nomor_anggota} — {$a->nama} ({$a->tipe_anggota})"])
             ->all();
 
         $bukuList = DB::table('perpus_buku')
             ->where('stok', '>', 0)
             ->orderBy('judul')
             ->get()
-            ->map(fn ($b) => ['value' => (string) $b->id, 'label' => "{$b->kode_buku} â€” {$b->judul} (Stok: {$b->stok})"])
+            ->map(fn ($b) => ['value' => (string) $b->id, 'label' => "{$b->kode_buku} — {$b->judul} (Stok: {$b->stok})"])
             ->all();
 
         return view('pages.gtk.perpustakaan.pinjam', [
@@ -635,7 +635,7 @@ class PerpustakaanController extends Controller
             ->paginate(10);
 
         $books = DB::table('perpus_buku')->orderBy('judul')->get(['id', 'kode_buku', 'judul', 'stok']);
-        $bukuOpts = $books->map(fn ($b) => ['value' => (string) $b->id, 'label' => "{$b->kode_buku} â€” {$b->judul} (Stok Sistem: {$b->stok})"])->all();
+        $bukuOpts = $books->map(fn ($b) => ['value' => (string) $b->id, 'label' => "{$b->kode_buku} — {$b->judul} (Stok Sistem: {$b->stok})"])->all();
         $stokMap = $books->pluck('stok', 'id')->all();
 
         return view('pages.gtk.perpustakaan.stock_opname', [

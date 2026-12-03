@@ -348,7 +348,7 @@ trait HandlesGtkAbsensi
         $processedLogs = $this->processAttendanceLogsWithDuration($rawLogs);
 
         return view('pages.gtk.absensi_rekap', [
-            'title' => 'Cetak Rekap Absensi GTK â€” ' . format_bulan_tahun_indo($bulan),
+            'title' => 'Cetak Rekap Absensi GTK — ' . format_bulan_tahun_indo($bulan),
             'gtk' => $gtk,
             'school' => $school,
             'bulan' => $bulan,
@@ -389,7 +389,7 @@ trait HandlesGtkAbsensi
             ['No', 'Tanggal', 'Jam', 'Jenis', 'Status', 'Verifikasi', 'Jam Kerja', 'Jarak', 'Keterangan'],
             $data,
             'Rekap Absensi',
-            'Rekap Absensi GTK (' . ($gtk->nama ?? '-') . ') â€” ' . format_bulan_tahun_indo($bulan)
+            'Rekap Absensi GTK (' . ($gtk->nama ?? '-') . ') — ' . format_bulan_tahun_indo($bulan)
         );
     }
 

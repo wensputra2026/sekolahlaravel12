@@ -359,7 +359,7 @@ class AbsensiAdminController extends Controller
             ['No', 'Tanggal', 'Jam', 'Nama Lengkap', 'NIP / NISN', 'Peran', 'Jenis', 'Status', 'Jarak (m)', 'Verifikasi', 'Keterangan / Device'],
             $data,
             'Rekap Absensi',
-            'Rekapitulasi Kehadiran GTK & Siswa â€” Periode ' . $periodLabel
+            'Rekapitulasi Kehadiran GTK & Siswa — Periode ' . $periodLabel
         );
     }
 
@@ -465,13 +465,13 @@ class AbsensiAdminController extends Controller
             . "*Jadwal Mengajar Anda ({$labelHari}):*\n";
 
         if ($listToUse->isEmpty()) {
-            $msg .= "â€¢ Belum ada jadwal pelajaran terdaftar pada semester aktif.\n";
+            $msg .= "• Belum ada jadwal pelajaran terdaftar pada semester aktif.\n";
         } else {
             $i = 1;
             foreach ($listToUse as $j) {
                 $start = substr((string) $j->jam_mulai, 0, 5);
                 $end = substr((string) $j->jam_selesai, 0, 5);
-                $msg .= "â€¢ Jam ke-{$i} ({$start} - {$end}) : {$j->mapel} di kelas {$j->kelas}\n";
+                $msg .= "• Jam ke-{$i} ({$start} - {$end}) : {$j->mapel} di kelas {$j->kelas}\n";
                 $i++;
             }
         }

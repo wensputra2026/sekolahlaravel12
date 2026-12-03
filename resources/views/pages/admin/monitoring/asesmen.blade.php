@@ -90,7 +90,7 @@
                             <td class="py-3 px-4">
                                 <span class="font-semibold text-gray-800 dark:text-white block">{{ $a->nama_siswa ?: '-' }}</span>
                                 <span class="text-xs text-gray-400 font-mono">
-                                    NISN: {{ $a->nisn ?: '-' }} {{ !empty($a->nipd) ? 'â€¢ NIPD: ' . $a->nipd : '' }}
+                                    NISN: {{ $a->nisn ?: '-' }} {{ !empty($a->nipd) ? '• NIPD: ' . $a->nipd : '' }}
                                 </span>
                             </td>
                             <td class="py-3 px-4">

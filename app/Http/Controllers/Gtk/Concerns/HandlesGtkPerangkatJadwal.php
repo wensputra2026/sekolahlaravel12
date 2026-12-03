@@ -257,7 +257,7 @@ trait HandlesGtkPerangkatJadwal
         $school = DB::table('school_identity')->first();
 
         return view('pages.gtk.jadwal', [
-            'title' => 'Cetak Jadwal Mengajar â€” ' . ($gtk->nama ?? 'GTK'),
+            'title' => 'Cetak Jadwal Mengajar — ' . ($gtk->nama ?? 'GTK'),
             'gtk' => $gtk,
             'school' => $school,
             'jadwal' => $jadwal,

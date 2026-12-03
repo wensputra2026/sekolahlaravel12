@@ -355,7 +355,7 @@ trait HandlesGtkAsesmen
             ['NO', 'NISN', 'NAMA SISWA', 'MATA PELAJARAN', 'JENIS ASESMEN', 'NILAI'],
             $rows,
             'Template Nilai',
-            "TEMPLATE IMPORT NILAI ASESMEN â€” {$gm->nama_mapel} ({$gm->nama_kelas})"
+            "TEMPLATE IMPORT NILAI ASESMEN — {$gm->nama_mapel} ({$gm->nama_kelas})"
         );
     }
 

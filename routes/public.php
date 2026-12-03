@@ -19,6 +19,7 @@ Route::middleware(MinifyPublicHtml::class)->group(function () {
 
     Route::get('/profil', fn (PublicController $site) => $site->page('profile'))->name('public.profile');
     Route::get('/profil/visi-misi', fn (PublicController $site) => $site->page('mission'))->name('public.mission');
+    Route::get('/visi-misi', fn (PublicController $site) => $site->page('mission'));
     Route::get('/profil/guru', fn (PublicController $site) => $site->page('staff'))->name('public.staff');
     Route::get('/profil/siswa', fn (PublicController $site) => $site->page('students'))->name('public.students');
     Route::get('/siswa', fn (PublicController $site) => $site->page('students'))->name('public.students.index');
@@ -39,7 +40,9 @@ Route::middleware(MinifyPublicHtml::class)->group(function () {
     Route::get('/galeri', fn (PublicController $site) => $site->page('gallery'))->name('public.gallery');
     Route::get('/galeri/detail/{slug}', fn (PublicController $site, string $slug) => $site->page('gallery', $slug))->name('public.gallery.detail');
     Route::get('/foto', fn (PublicController $site) => $site->page('photos'))->name('public.photos');
+    Route::get('/galeri/foto', fn (PublicController $site) => $site->page('photos'));
     Route::get('/video', fn (PublicController $site) => $site->page('videos'))->name('public.videos');
+    Route::get('/galeri/video', fn (PublicController $site) => $site->page('videos'));
     Route::get('/prestasi', fn (PublicController $site) => $site->page('achievements'))->name('public.achievements');
     Route::get('/prestasi/{slug}', fn (PublicController $site, string $slug) => $site->page('achievements', $slug));
     Route::get('/fasilitas', fn (PublicController $site) => $site->page('facilities'))->name('public.facilities');
