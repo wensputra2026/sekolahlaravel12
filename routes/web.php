@@ -137,6 +137,9 @@ Route::get('/signin', function (\Illuminate\Http\Request $request) {
         if ($user->isAdmin()) {
             return redirect('/admin/dashboard');
         }
+        if ((bool) preg_match('/android|iphone|ipad|ipod|mobile|tablet|silk|playbook|harmonyos|miui|samsungbrowser/i', $ua)) {
+            return redirect()->route('public.launch_mobile', ['next' => 'app']);
+        }
         if ($user->isSiswa()) {
             return redirect('/siswa/dashboard');
         }

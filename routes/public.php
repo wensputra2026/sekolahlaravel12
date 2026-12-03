@@ -5,10 +5,11 @@ use App\Http\Controllers\PublicController;
 use App\Http\Middleware\MinifyPublicHtml;
 use Illuminate\Support\Facades\Route;
 
-// Mobile APK Auto-Update JSON API, Real-Time Notification Poll & Binary Download (bypass HTML minifier)
+// Mobile APK Auto-Update JSON API, Real-Time Notification Poll, Smart Launcher & Binary Download (bypass HTML minifier)
 Route::get('/api/mobile/version', [MobileAppController::class, 'version'])->name('api.mobile.version');
 Route::get('/api/mobile/notifications/poll', [MobileAppController::class, 'pollNotifications'])->name('api.mobile.notifications.poll');
 Route::get('/download-apk/file', [MobileAppController::class, 'downloadFile'])->name('public.download_apk.file');
+Route::get('/buka-aplikasi', [MobileAppController::class, 'launchMobile'])->name('public.launch_mobile');
 Route::post('/polling/submit', [PublicController::class, 'pollingSubmit'])->name('public.polling.submit');
 Route::post('/polling/vote', [PublicController::class, 'pollingSubmit'])->name('public.polling.vote');
 

@@ -195,6 +195,37 @@
     @stack('styles')
 </head>
 <body class="public-site">
+    @php
+        $pubUa = (string) request()->userAgent();
+        $isPubNativeApp = str_contains($pubUa, 'SMANBenlutuApp') || str_contains($pubUa, 'SMANBenlutuIOS');
+        $isPubMobileOrTablet = !$isPubNativeApp && (bool) preg_match('/android|iphone|ipad|ipod|mobile|tablet|silk|playbook|harmonyos|miui|samsungbrowser/i', $pubUa);
+        $isPubAndroid = $isPubMobileOrTablet && (bool) preg_match('/android/i', $pubUa);
+        $isPubGateExempt = request()->is('download-apk', 'download-apk/*', 'buka-aplikasi');
+    @endphp
+    @if($isPubMobileOrTablet && !$isPubGateExempt && auth()->check() && !auth()->user()->isAdmin())
+        <script>
+            window.location.replace(@json(route('public.launch_mobile', ['next' => 'app'])));
+        </script>
+    @elseif($isPubAndroid && !$isPubGateExempt)
+        @php
+            $pubSmartIntent = 'intent://open/app#Intent;scheme=smanben;package=com.smanbenlutu.portal;S.browser_fallback_url=' . rawurlencode(route('public.download_apk', ['from' => 'mobile'])) . ';end';
+        @endphp
+        <div x-data="{ open: true }" x-show="open" class="bg-[#071b4d] text-white border-b border-warning-400/35 px-3 py-2 text-xs lg:hidden">
+            <div class="public-container !px-1 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <button type="button" @click="open = false" aria-label="Tutup banner" class="text-white/60 hover:text-white px-1 cursor-pointer">&times;</button>
+                    <img src="{{ function_exists('school_logo') ? school_logo() : asset('uploads/images/logo.png') }}" alt="Logo" class="size-7 rounded-lg bg-white/10 p-0.5 object-contain shrink-0">
+                    <div class="min-w-0 leading-tight">
+                        <strong class="block text-[11.5px] font-extrabold text-white truncate">SMAN BENLUTU MOBILE</strong>
+                        <span class="block text-[10px] text-warning-200 truncate">Aplikasi Resmi GTK &amp; Siswa</span>
+                    </div>
+                </div>
+                <a href="{{ $pubSmartIntent }}" class="shrink-0 rounded-lg bg-warning-400 px-3 py-1.5 text-[11px] font-extrabold text-[#071b4d] shadow-xs">
+                    Buka / Instal
+                </a>
+            </div>
+        </div>
+    @endif
 
     <a class="public-skip-link" href="#main-content">Lewati ke konten</a>
     <x-public.navbar :public-site="$publicSite" />

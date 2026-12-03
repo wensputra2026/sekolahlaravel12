@@ -155,7 +155,22 @@ class EnforcePortalAccess
             ]);
         }
 
-        // 4. Mobile App UI (/app/*) and /api/v1/* are shared across all authenticated roles (Admin, GTK, Siswa)
+        // 4. For GTK & Siswa accessing portal from a Mobile Phone / Tablet web browser (outside native APK/iOS app),
+        //    automatically route to Smart APK Launcher (/buka-aplikasi) which opens the installed APK or redirects to /download-apk.
+        if (
+            !$user->isAdmin()
+            && $request->isMethod('GET')
+            && !$request->expectsJson()
+            && !$request->ajax()
+            && $request->is('app', 'app/*', 'gtk', 'gtk/*', 'siswa', 'siswa/*')
+            && $this->isMobileOrTabletWebBrowser($request)
+        ) {
+            return redirect()->route('public.launch_mobile', [
+                'next' => ltrim((string) $request->getRequestUri(), '/'),
+            ]);
+        }
+
+        // 4b. Mobile App UI (/app/*) and /api/v1/* are shared across all authenticated roles (Admin, GTK, Siswa)
         if ($request->is('app', 'app/*', 'api/v1/*')) {
             return $next($request);
         }
@@ -211,5 +226,21 @@ class EnforcePortalAccess
         }
 
         return $next($request);
+    }
+
+    /**
+     * Detect mobile phones & tablets running a standard web browser (NOT inside SMANBenlutuApp / SMANBenlutuIOS).
+     */
+    private function isMobileOrTabletWebBrowser(Request $request): bool
+    {
+        $ua = (string) $request->userAgent();
+        if ($ua === '') {
+            return false;
+        }
+        if (str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS')) {
+            return false;
+        }
+
+        return (bool) preg_match('/android|iphone|ipad|ipod|mobile|tablet|silk|playbook|harmonyos|miui|samsungbrowser/i', $ua);
     }
 }

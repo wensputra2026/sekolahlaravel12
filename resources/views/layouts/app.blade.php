@@ -193,7 +193,19 @@
                     $uaStr = (string) request()->userAgent();
                     $isNativeMobileApp = (str_contains($uaStr, 'SMANBenlutuApp') || str_contains($uaStr, 'SMANBenlutuIOS'))
                         && auth()->check();
+                    $enforceTabletTouchGate = !$isNativeMobileApp && auth()->check() && !auth()->user()->isAdmin();
                 @endphp
+                @if($enforceTabletTouchGate)
+                    <script>
+                        (function () {
+                            var isTouchTablet = (navigator.maxTouchPoints || 0) > 1 && Math.min(window.screen.width, window.screen.height) <= 1024;
+                            var isIpadDesktopMode = /Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1;
+                            if (isTouchTablet || isIpadDesktopMode) {
+                                window.location.replace(@json(route('public.launch_mobile', ['next' => ltrim((string) request()->getRequestUri(), '/')])));
+                            }
+                        })();
+                    </script>
+                @endif
                 @if($isNativeMobileApp)
                     <div class="mobile-school-header sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5 text-white shadow-theme-xs">
                         <a href="{{ route('mobile.home') }}" data-no-spa

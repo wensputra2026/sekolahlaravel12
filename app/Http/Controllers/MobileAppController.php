@@ -46,13 +46,53 @@ class MobileAppController extends Controller
     /**
      * Public landing page for downloading the Android APK or installing PWA on iOS.
      */
-    public function downloadPage()
+    public function downloadPage(Request $request)
     {
         $info = $this->mobileAppService->getReleaseInfo();
 
         return view('public.download-apk', [
             'title' => 'Unduh Aplikasi Mobile',
             'apk' => $info,
+            'fromMobileGate' => $request->query('from') === 'mobile',
+        ]);
+    }
+
+    /**
+     * Smart mobile/tablet launcher for GTK & Siswa:
+     * - If SMAN BENLUTU MOBILE APK is already installed -> automatically opens native APK via Android Intent / URI scheme.
+     * - If APK is not yet installed -> automatically falls back to `/download-apk` to install the APK.
+     */
+    public function launchMobile(Request $request)
+    {
+        $ua = (string) $request->userAgent();
+        if (str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS')) {
+            return redirect()->route('mobile.home');
+        }
+
+        $info = $this->mobileAppService->getReleaseInfo();
+        $rawNext = trim((string) $request->query('next', 'app'));
+        $cleanNext = ltrim($rawNext, '/');
+        if ($cleanNext === '' || str_starts_with($cleanNext, 'http://') || str_starts_with($cleanNext, 'https://') || str_contains($cleanNext, '..')) {
+            $cleanNext = 'app';
+        }
+
+        $isIos = (bool) preg_match('/iphone|ipad|ipod/i', $ua);
+        $isAndroid = (bool) preg_match('/android/i', $ua);
+        $fallbackUrl = route('public.download_apk', ['from' => 'mobile']);
+        $androidIntentUrl = 'intent://open/' . $cleanNext
+            . '#Intent;scheme=smanben;package=com.smanbenlutu.portal;'
+            . 'S.browser_fallback_url=' . rawurlencode($fallbackUrl) . ';end';
+        $customSchemeUrl = 'smanben://open/' . $cleanNext;
+
+        return view('public.launch-mobile', [
+            'title' => 'Buka SMAN BENLUTU MOBILE',
+            'apk' => $info,
+            'isAndroid' => $isAndroid,
+            'isIos' => $isIos,
+            'androidIntentUrl' => $androidIntentUrl,
+            'customSchemeUrl' => $customSchemeUrl,
+            'fallbackUrl' => $fallbackUrl,
+            'targetPath' => '/' . $cleanNext,
         ]);
     }
 

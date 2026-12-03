@@ -157,6 +157,10 @@ class LoginController extends Controller
         if ($normalizedRole === 'admin') {
             return redirect()->intended('/admin/dashboard');
         }
+        // GTK & Siswa signing in from a mobile phone or tablet browser -> auto-open APK or guide to install APK
+        if ((bool) preg_match('/android|iphone|ipad|ipod|mobile|tablet|silk|playbook|harmonyos|miui|samsungbrowser/i', $ua)) {
+            return redirect()->route('public.launch_mobile', ['next' => 'app']);
+        }
         if ($normalizedRole === 'siswa') {
             return redirect()->intended('/siswa/dashboard');
         }

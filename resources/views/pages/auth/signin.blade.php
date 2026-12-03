@@ -16,7 +16,13 @@
                 </div>
                 <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
                     <div>
-                        {{-- Mobile-Only Official SMAN Benlutu Navy & Gold Brand Header --}}
+                        {{-- Mobile-Only Official SMAN Benlutu Navy & Gold Brand Header + Smart APK Prompt --}}
+                        @php
+                            $signUa = (string) request()->userAgent();
+                            $isSignInNativeApp = str_contains($signUa, 'SMANBenlutuApp') || str_contains($signUa, 'SMANBenlutuIOS');
+                            $isSignInAndroidWeb = !$isSignInNativeApp && (bool) preg_match('/android/i', $signUa);
+                            $signInIntentUrl = 'intent://open/app#Intent;scheme=smanben;package=com.smanbenlutu.portal;S.browser_fallback_url=' . rawurlencode(route('public.download_apk', ['from' => 'mobile'])) . ';end';
+                        @endphp
                         <div class="mobile-school-header relative mb-6 overflow-hidden rounded-2xl p-4 text-white shadow-theme-md lg:hidden">
                             <div class="flex items-center gap-3.5">
                                 <div class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/15 p-1.5 ring-1 ring-warning-300/50">
@@ -31,6 +37,15 @@
                                     <p class="text-[11px] text-warning-200/90 truncate">Ilmu Untuk Masa Depanku</p>
                                 </div>
                             </div>
+                            @if($isSignInAndroidWeb)
+                                <div class="mt-3 pt-3 border-t border-white/15 flex items-center justify-between gap-2">
+                                    <span class="text-[11px] text-white/90 leading-snug">GTK &amp; Siswa di HP/Tablet: gunakan aplikasi resmi APK.</span>
+                                    <a href="{{ $signInIntentUrl }}"
+                                       class="shrink-0 rounded-xl bg-warning-400 px-3 py-1.5 text-[11px] font-extrabold text-[#071b4d] shadow-xs">
+                                        Buka / Instal APK
+                                    </a>
+                                </div>
+                            @endif
                             <div class="mobile-gold-stripe absolute bottom-0 inset-x-0 h-1"></div>
                         </div>
                         <div class="mb-5 sm:mb-8">
