@@ -329,6 +329,10 @@ class SendAttendanceReminders extends Command
         return $now->greaterThanOrEqualTo($target) && $now->lessThan($cutoff);
     }
 
+    private int $dispatchedInRun = 0;
+
+    private bool $dailyCapHit = false;
+
     private function dispatchMessage(
         AbsensiService $absensiService,
         string $phone,
@@ -337,13 +341,40 @@ class SendAttendanceReminders extends Command
         bool $dryRun,
         string $label
     ): bool {
+        if ($this->dailyCapHit) {
+            return false;
+        }
+
+        $normalized = $absensiService->normalizePhone($phone);
+        if (!$absensiService->isValidWaTarget($normalized)) {
+            $this->warn("[LEWATI] {$label}: nomor WA tidak valid ({$phone}).");
+            return false;
+        }
+
         if ($dryRun) {
-            $this->line("[DRY-RUN] {$label} ({$absensiService->normalizePhone($phone)})");
+            $this->line("[DRY-RUN] {$label} ({$normalized})");
             return true;
         }
 
-        $res = $absensiService->sendFonnte($phone, $message);
+        // Anti-banned natural human pacing: random 4-9 second delay between consecutive messages
+        if ($this->dispatchedInRun > 0) {
+            sleep(random_int(4, 9));
+        }
+
+        // Subtle greeting variation so bulk messages are never 100% identical
+        $greetings = ['Shalom, Salve,', 'Salam sejahtera,', 'Selamat pagi,'];
+        $prefix = $greetings[$this->dispatchedInRun % count($greetings)];
+        $variedMessage = "{$prefix}\n{$message}";
+
+        $res = $absensiService->sendFonnte($phone, $variedMessage);
+        if (!empty($res['cap_reached'])) {
+            $this->dailyCapHit = true;
+            $this->warn('[BATAS HARIAN] ' . ($res['message'] ?? 'Batas harian WA tercapai.'));
+            return false;
+        }
+
         if (!empty($res['status'])) {
+            $this->dispatchedInRun++;
             Cache::put($cacheKey, 1, Carbon::now()->endOfDay());
             $this->line("[TERKIRIM] {$label}");
             return true;

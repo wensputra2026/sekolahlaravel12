@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -68,22 +69,64 @@ class AbsensiService
     }
 
     /**
-     * Send WhatsApp message via Fonnte API and return structured response array.
+     * Validate Indonesian mobile number format (or WA group @g.us) to avoid bounce-rate bans.
      */
-    public function sendFonnte(string $target, string $message, ?string $tokenOverride = null): array
+    public function isValidWaTarget(string $normalizedTarget): bool
+    {
+        if ($normalizedTarget === '') {
+            return false;
+        }
+        if (str_contains($normalizedTarget, '@g.us')) {
+            return (bool) preg_match('/^[0-9\-]+@g\.us$/', $normalizedTarget);
+        }
+        return (bool) preg_match('/^628[0-9]{7,12}$/', $normalizedTarget);
+    }
+
+    /**
+     * Get today's total outbound WA message count tracked for anti-ban daily cap.
+     */
+    public function getTodayWaSentCount(): int
+    {
+        try {
+            return (int) Cache::get('fonnte_daily_sent_' . date('Y-m-d'), 0);
+        } catch (\Throwable) {
+            return 0;
+        }
+    }
+
+    /**
+     * Send WhatsApp message via Fonnte API with built-in Anti-Banned safeguards:
+     * - Phone format validation (prevents invalid-number bounces)
+     * - Daily safety cap (for automated personal messages)
+     * - Natural typing indicator (`typing=true`) & Fonnte delay (`5-12`)
+     */
+    public function sendFonnte(string $target, string $message, ?string $tokenOverride = null, bool $bypassCap = false): array
     {
         $settings = $this->getSettings();
         $token = trim((string) ($tokenOverride ?: ($settings->fonnte_token ?? '')));
         $normalizedTarget = $this->normalizePhone($target);
 
-        if ($normalizedTarget === '') {
-            return ['status' => false, 'message' => 'Nomor tujuan tidak valid.'];
+        if (!$this->isValidWaTarget($normalizedTarget)) {
+            return ['status' => false, 'message' => 'Nomor WA tujuan tidak valid (harus format HP Indonesia 08xx/628xx atau ID Grup @g.us).'];
         }
 
         if ($token === '') {
             return [
                 'status' => false,
                 'message' => 'Token Fonnte belum dikonfigurasi. Silakan isi & simpan API Token Fonnte terlebih dahulu.',
+            ];
+        }
+
+        $isGroup = str_contains($normalizedTarget, '@g.us');
+        $waCfg = $this->getWaReminderSettings();
+        $dailyLimit = max(20, min(1000, (int) ($waCfg['wa_daily_limit'] ?? 150)));
+        $sentToday = $this->getTodayWaSentCount();
+
+        if (!$bypassCap && !$isGroup && $sentToday >= $dailyLimit) {
+            return [
+                'status' => false,
+                'cap_reached' => true,
+                'message' => "Batas pengaman anti-banned harian tercapai ({$sentToday}/{$dailyLimit} pesan hari ini). Pengiriman pribadi dijeda otomatis sampai besok.",
             ];
         }
 
@@ -102,6 +145,8 @@ class AbsensiService
                     'target' => $normalizedTarget,
                     'message' => $message,
                     'countryCode' => '62',
+                    'typing' => 'true',
+                    'delay' => '5-12',
                 ],
                 CURLOPT_HTTPHEADER => [
                     'Authorization: ' . $token,
@@ -117,6 +162,13 @@ class AbsensiService
 
             $decoded = json_decode((string) $raw, true) ?: [];
             $ok = !empty($decoded['status']);
+            if ($ok) {
+                try {
+                    $cacheKey = 'fonnte_daily_sent_' . date('Y-m-d');
+                    Cache::put($cacheKey, $sentToday + 1, now()->endOfDay()->addHour());
+                } catch (\Throwable) {
+                }
+            }
             return [
                 'status' => $ok,
                 'target' => $normalizedTarget,
@@ -213,9 +265,10 @@ class AbsensiService
             'wa_reminder_siswa_time' => '07:45',
             'wa_reminder_siswa_mode' => 'wali_kelas',
             'wa_parent_notify_enabled' => '0',
-            'wa_parent_notify_events' => 'all',
+            'wa_parent_notify_events' => 'alert_only',
             'wa_birthday_gtk_enabled' => '1',
             'wa_group_gtk_absen_enabled' => '1',
+            'wa_daily_limit' => '150',
         ];
 
         if (!Schema::hasTable('settings')) {
@@ -251,6 +304,7 @@ class AbsensiService
             'wa_parent_notify_events',
             'wa_birthday_gtk_enabled',
             'wa_group_gtk_absen_enabled',
+            'wa_daily_limit',
         ];
 
         $hasUpdatedAt = Schema::hasColumn('settings', 'updated_at');

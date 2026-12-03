@@ -117,6 +117,7 @@ class AbsensiAdminController extends Controller
             'wa_parent_notify_events' => $parentEvents,
             'wa_birthday_gtk_enabled' => $request->has('wa_birthday_gtk_enabled') ? '1' : '0',
             'wa_group_gtk_absen_enabled' => $request->has('wa_group_gtk_absen_enabled') ? '1' : '0',
+            'wa_daily_limit' => (string) max(20, min(1000, (int) $request->input('wa_daily_limit', 150))),
         ]);
 
         return redirect()->route('admin.absensi.settings')->with('success', 'Pengaturan absensi, jam kerja, dan pengingat WA Fonnte berhasil diperbarui.');
@@ -405,7 +406,7 @@ class AbsensiAdminController extends Controller
             return redirect()->back()->with('error', 'Nomor WhatsApp tujuan wajib diisi.');
         }
 
-        $result = $this->absensiService->sendFonnte((string) $phone, (string) $message, $token);
+        $result = $this->absensiService->sendFonnte((string) $phone, (string) $message, $token, true);
 
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json($result);
@@ -425,7 +426,7 @@ class AbsensiAdminController extends Controller
             return response()->json(['status' => false, 'message' => 'Nomor tujuan tidak ditemukan. Tambahkan ?target=08xxxx di URL.']);
         }
         $msg = 'Ini adalah pesan tes dari Sistem Informasi Sekolah ' . school_name('SMAN Benlutu') . '. Integrasi WhatsApp Gateway BERHASIL.';
-        return response()->json($this->absensiService->sendFonnte((string) $target, $msg));
+        return response()->json($this->absensiService->sendFonnte((string) $target, $msg, null, true));
     }
 
     public function testScheduleWa(Request $request)

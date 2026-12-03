@@ -158,9 +158,31 @@
                             <label class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">Jenis Kejadian yang Dikirim ke Orang Tua</label>
                             <select name="wa_parent_notify_events"
                                 class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                <option value="alert_only" {{ $waParentEvents === 'alert_only' ? 'selected' : '' }}>Hanya Peringatan — Direkomendasikan Anti-Banned (Terlambat, Izin, Sakit, Alpa)</option>
                                 <option value="all" {{ $waParentEvents === 'all' ? 'selected' : '' }}>Semua Presensi (Hadir, Terlambat, Pulang, Izin, Sakit, Alpa)</option>
-                                <option value="alert_only" {{ $waParentEvents === 'alert_only' ? 'selected' : '' }}>Hanya Peringatan (Terlambat, Izin, Sakit, Alpa)</option>
                             </select>
+                        </div>
+                        @php
+                            $waDailyLimit = (int) ($waReminder['wa_daily_limit'] ?? 150);
+                            $waSentToday = app(\App\Services\AbsensiService::class)->getTodayWaSentCount();
+                        @endphp
+                        <div class="md:col-span-2 rounded-xl border border-success-200/80 bg-success-50/50 p-4 dark:border-success-500/20 dark:bg-success-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-xs font-bold text-gray-800 dark:text-white">Pelindung Anti-Banned Fonnte Aktif</span>
+                                    <span class="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-success-700 border border-success-200 dark:bg-gray-900 dark:text-success-400 dark:border-success-500/30">
+                                        Terkirim Hari Ini: {{ $waSentToday }} / {{ $waDailyLimit }} pesan
+                                    </span>
+                                </div>
+                                <p class="mt-1 text-[11px] text-gray-600 dark:text-gray-300">
+                                    Otomatis memakai indikator <code>typing</code>, jeda acak 4–9 detik saat kirim massal, variasi sapaan, validasi nomor HP (<code>628xx</code>), dan batas aman harian untuk pesan pribadi.
+                                </p>
+                            </div>
+                            <div class="w-full sm:w-44 shrink-0">
+                                <label class="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 mb-1">Batas Aman / Hari</label>
+                                <input type="number" name="wa_daily_limit" min="20" max="1000" value="{{ $waDailyLimit }}"
+                                    class="h-9 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs font-bold text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white" />
+                            </div>
                         </div>
                     </div>
                 </div>
