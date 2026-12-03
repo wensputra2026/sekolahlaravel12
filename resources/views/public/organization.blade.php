@@ -161,19 +161,21 @@
         display: block;
     }
 
-    /* Wali Kelas Capsule Pill (exact match to GAMBAR STRUKTUR.jpg) */
+    /* Wali Kelas Capsule Card — wraps full class & teacher name cleanly without truncation */
     .sman-wk-pill {
         background: linear-gradient(135deg, #0b3d91 0%, #1d57b8 100%);
         color: #ffffff;
-        border-radius: 9999px;
-        padding: 5px 8px;
+        border-radius: 14px;
+        padding: 7px 6px;
         text-align: center;
         box-shadow: 0 4px 10px -2px rgba(11, 61, 145, 0.35);
         border: 1px solid rgba(255, 255, 255, 0.25);
-        min-height: 40px;
+        min-height: 62px;
         display: flex;
         flex-direction: column;
         justify-content: center;
+        align-items: center;
+        gap: 2px;
     }
 
     /* Tree Connector Lines (Desktop) */
@@ -409,8 +411,8 @@
                                                 <img src="{{ $item['avatar_url'] }}" alt="{{ $item['display_name'] }}" class="sman-photo-img" loading="lazy">
                                             </div>
                                             <div class="ms-2.5 text-start flex-1 min-w-0">
-                                                <div class="text-[9.5px] font-extrabold uppercase tracking-wide text-amber-200 leading-tight">{{ $item['position'] }}</div>
-                                                <div class="text-[11.5px] font-bold text-white leading-snug mt-0.5 line-clamp-2">{{ $item['display_name'] }}</div>
+                                                <div class="text-[9.5px] font-extrabold uppercase tracking-wide text-amber-200 leading-tight break-words">{{ $item['position'] }}</div>
+                                                <div class="text-[11.5px] font-bold text-white leading-snug mt-0.5 break-words">{{ $item['display_name'] }}</div>
                                             </div>
                                         </div>
                                     </div>
@@ -427,8 +429,8 @@
                                                 <img src="{{ $item['avatar_url'] }}" alt="{{ $item['display_name'] }}" class="sman-photo-img" loading="lazy">
                                             </div>
                                             <div class="ms-2.5 text-start flex-1 min-w-0">
-                                                <div class="text-[9.5px] font-extrabold uppercase tracking-wide text-amber-200 leading-tight">{{ $item['position'] }}</div>
-                                                <div class="text-[11.5px] font-bold text-white leading-snug mt-0.5 line-clamp-2">{{ $item['display_name'] }}</div>
+                                                <div class="text-[9.5px] font-extrabold uppercase tracking-wide text-amber-200 leading-tight break-words">{{ $item['position'] }}</div>
+                                                <div class="text-[11.5px] font-bold text-white leading-snug mt-0.5 break-words">{{ $item['display_name'] }}</div>
                                             </div>
                                         </div>
                                     </div>
@@ -461,8 +463,8 @@
                                     <div @click="openDetail('{{ $wk['id'] }}')" class="sman-wk-item relative flex flex-col items-center cursor-pointer">
                                         <div class="hidden lg:block w-[2px] h-6 bg-slate-900 -mt-6"></div>
                                         <div class="sman-wk-pill w-full">
-                                            <div class="text-[9px] font-extrabold uppercase tracking-wide text-amber-300 truncate">{{ $wk['kelas_nama'] }}</div>
-                                            <div class="text-[10px] font-semibold text-white truncate leading-tight">{{ $wk['display_name'] }}</div>
+                                            <div class="text-[9px] font-extrabold uppercase tracking-wide text-amber-300 leading-tight break-words">{{ $wk['kelas_nama'] }}</div>
+                                            <div class="text-[10px] font-semibold text-white leading-tight break-words">{{ $wk['display_name'] }}</div>
                                         </div>
                                         <div class="sman-photo-wk">
                                             <img src="{{ $wk['avatar_url'] }}" alt="{{ $wk['display_name'] }}" class="sman-photo-img" loading="lazy">
@@ -477,8 +479,8 @@
                                     <div @click="openDetail('{{ $wk['id'] }}')" class="sman-wk-item relative flex flex-col items-center cursor-pointer">
                                         <div class="hidden lg:block w-[2px] h-6 bg-slate-900 -mt-6"></div>
                                         <div class="sman-wk-pill w-full">
-                                            <div class="text-[9px] font-extrabold uppercase tracking-wide text-amber-300 truncate">{{ $wk['kelas_nama'] }}</div>
-                                            <div class="text-[10px] font-semibold text-white truncate leading-tight">{{ $wk['display_name'] }}</div>
+                                            <div class="text-[9px] font-extrabold uppercase tracking-wide text-amber-300 leading-tight break-words">{{ $wk['kelas_nama'] }}</div>
+                                            <div class="text-[10px] font-semibold text-white leading-tight break-words">{{ $wk['display_name'] }}</div>
                                         </div>
                                         <div class="sman-photo-wk">
                                             <img src="{{ $wk['avatar_url'] }}" alt="{{ $wk['display_name'] }}" class="sman-photo-img" loading="lazy">
@@ -528,8 +530,8 @@
                         <div @click="openDetail('{{ $top['id'] }}')" class="flex items-center gap-3.5 rounded-2xl border border-blue-200 bg-gradient-to-br from-[#071b4d] to-[#0b3d91] p-4 text-white shadow-sm hover:shadow-md transition cursor-pointer">
                             <div class="sman-photo-md"><img src="{{ $top['avatar_url'] }}" alt="{{ $top['display_name'] }}" class="sman-photo-img"></div>
                             <div class="min-w-0 flex-1">
-                                <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300 truncate">{{ $top['position'] }}</div>
-                                <div class="text-sm font-bold text-white truncate mt-0.5">{{ $top['display_name'] }}</div>
+                                <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300 break-words">{{ $top['position'] }}</div>
+                                <div class="text-sm font-bold text-white leading-snug break-words mt-0.5">{{ $top['display_name'] }}</div>
                                 @if(!empty($top['nip']))<div class="text-[11px] text-blue-200 mt-0.5">NIP {{ $top['nip'] }}</div>@endif
                             </div>
                         </div>
@@ -538,8 +540,8 @@
                         <div @click="openDetail('{{ $p['id'] }}')" class="flex items-center gap-3.5 rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs hover:border-blue-300 hover:shadow-sm transition cursor-pointer">
                             <div class="sman-photo-md"><img src="{{ $p['avatar_url'] }}" alt="{{ $p['display_name'] }}" class="sman-photo-img" loading="lazy"></div>
                             <div class="min-w-0 flex-1">
-                                <div class="text-[10px] font-bold uppercase tracking-wider text-[#0b3d91] truncate">{{ $p['position'] }}</div>
-                                <div class="text-sm font-bold text-gray-900 truncate mt-0.5">{{ $p['display_name'] }}</div>
+                                <div class="text-[10px] font-bold uppercase tracking-wider text-[#0b3d91] break-words">{{ $p['position'] }}</div>
+                                <div class="text-sm font-bold text-gray-900 leading-snug break-words mt-0.5">{{ $p['display_name'] }}</div>
                                 @if(!empty($p['nip']))<div class="text-[11px] text-gray-500 mt-0.5">NIP {{ $p['nip'] }}</div>@endif
                             </div>
                         </div>
@@ -560,7 +562,7 @@
                             <div class="sman-photo-sm"><img src="{{ $wk['avatar_url'] }}" alt="{{ $wk['display_name'] }}" class="sman-photo-img" loading="lazy"></div>
                             <div class="min-w-0 flex-1">
                                 <span class="inline-block rounded-full bg-blue-50 text-[#0b3d91] px-2 py-0.5 text-[10px] font-bold">{{ $wk['kelas_nama'] }}</span>
-                                <div class="text-xs sm:text-sm font-bold text-gray-900 truncate mt-1">{{ $wk['display_name'] }}</div>
+                                <div class="text-xs sm:text-sm font-bold text-gray-900 leading-snug break-words mt-1">{{ $wk['display_name'] }}</div>
                             </div>
                         </div>
                     @endforeach
