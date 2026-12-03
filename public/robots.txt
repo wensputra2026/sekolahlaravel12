@@ -1,2 +1,26 @@
 User-agent: *
-Disallow:
+Allow: /
+
+# Block backend portals, authentication, internal chat, mobile app & private endpoints
+Disallow: /admin
+Disallow: /admin/
+Disallow: /gtk/
+Disallow: /siswa/
+Disallow: /app
+Disallow: /app/
+Disallow: /chat
+Disallow: /chat/
+Disallow: /api/
+Disallow: /signin
+Disallow: /login
+Disallow: /logout
+Disallow: /register
+Disallow: /dashboard
+Disallow: /notifications
+Disallow: /buka-aplikasi
+Disallow: /download-apk/file
+Disallow: /ppdb/cetak/
+Disallow: /ppdb/cari
+Disallow: /polling/
+
+Sitemap: https://smanben.sch.id/sitemap.xml

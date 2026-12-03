@@ -3,15 +3,29 @@
     $school = data_get($publicSite, 'school', []);
     $settings = data_get($publicSite, 'settings', []);
     $schoolName = data_get($school, 'nama_sekolah', data_get($settings, 'site_name', 'SMA Negeri Benlutu'));
-    $pageTitle = ($title ?? 'Beranda') . ' | ' . $schoolName;
+    $rawTitle = !empty($seo_title) ? (string) $seo_title : (string) ($title ?? 'Beranda');
+    $isHomePage = request()->path() === '/';
+    $pageTitle = $isHomePage
+        ? ($schoolName . ' — Website Resmi Sekolah')
+        : ($rawTitle . ' | ' . $schoolName);
     $metaDescription = !empty($meta_description)
         ? (string) $meta_description
-        : data_get($settings, 'site_description', 'Website resmi ' . $schoolName);
+        : data_get($settings, 'site_description', 'Website resmi ' . $schoolName . ' — profil sekolah, berita, pengumuman, agenda, galeri, dan PPDB Online.');
     $ogType = !empty($og_type) ? (string) $og_type : 'website';
-    $metaKeywords = data_get($settings, 'site_keywords', 'sman benlutu, sma negeri benlutu, sekolah soe tts, ntt');
+    $metaKeywords = data_get($settings, 'site_keywords', 'sma negeri benlutu, sman benlutu, sekolah menengah atas, batuputih, soe, timor tengah selatan, ntt, ppdb sman benlutu');
     $metaAuthor = data_get($settings, 'meta_author', $schoolName);
+    $canonicalUrl = !empty($canonical_url) ? (string) $canonical_url : url()->current();
+    $isSearchQuery = request()->filled('keyword') || request()->filled('q') || request()->filled('search');
+    $robotsDirective = $isSearchQuery
+        ? 'noindex, follow'
+        : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
-    $ogImg = function_exists('school_logo') ? school_logo() : asset('uploads/images/logo.png');
+    $schoolLogoUrl = function_exists('school_logo') ? school_logo() : asset('uploads/images/logo.png');
+    if (!str_starts_with((string) $schoolLogoUrl, 'http')) {
+        $schoolLogoUrl = url(ltrim((string) $schoolLogoUrl, '/'));
+    }
+
+    $ogImg = $schoolLogoUrl;
     if (isset($og_image) && !empty($og_image)) {
         $ogImg = $og_image;
     }
@@ -29,33 +43,137 @@
         'svg' => 'image/svg+xml',
         default => 'image/jpeg',
     };
+
+    // Build Google Rich Snippets JSON-LD (@graph) strictly for public frontend
+    $orgSchema = [
+        '@type' => 'HighSchool',
+        '@id' => url('/') . '#school',
+        'name' => $schoolName,
+        'alternateName' => 'SMAN Benlutu',
+        'url' => url('/'),
+        'logo' => [
+            '@type' => 'ImageObject',
+            'url' => $schoolLogoUrl,
+        ],
+        'image' => $schoolLogoUrl,
+        'description' => data_get($settings, 'site_description', 'Website resmi ' . $schoolName),
+        'email' => data_get($school, 'email') ?: null,
+        'telephone' => data_get($school, 'telepon') ?: null,
+        'address' => array_filter([
+            '@type' => 'PostalAddress',
+            'streetAddress' => data_get($school, 'alamat'),
+            'addressLocality' => trim(implode(', ', array_filter([data_get($school, 'kecamatan'), data_get($school, 'kabupaten_kota')]))),
+            'addressRegion' => data_get($school, 'provinsi'),
+            'postalCode' => data_get($school, 'kode_pos'),
+            'addressCountry' => 'ID',
+        ]),
+    ];
+    $orgSchema = array_filter($orgSchema, fn ($v) => $v !== null && $v !== '' && $v !== []);
+
+    $graphNodes = [
+        $orgSchema,
+        [
+            '@type' => 'WebSite',
+            '@id' => url('/') . '#website',
+            'url' => url('/'),
+            'name' => $schoolName,
+            'inLanguage' => 'id-ID',
+            'publisher' => ['@id' => url('/') . '#school'],
+            'potentialAction' => [
+                '@type' => 'SearchAction',
+                'target' => url('/berita') . '?keyword={search_term_string}',
+                'query-input' => 'required name=search_term_string',
+            ],
+        ],
+    ];
+
+    if (!empty($seo_breadcrumbs) && is_array($seo_breadcrumbs)) {
+        $bcItems = [];
+        foreach (array_values($seo_breadcrumbs) as $idx => $bc) {
+            $bcItems[] = [
+                '@type' => 'ListItem',
+                'position' => $idx + 1,
+                'name' => (string) ($bc['name'] ?? ''),
+                'item' => (string) ($bc['url'] ?? url('/')),
+            ];
+        }
+        $graphNodes[] = [
+            '@type' => 'BreadcrumbList',
+            'itemListElement' => $bcItems,
+        ];
+    }
+
+    $pubIso = null;
+    $modIso = null;
+    if ($ogType === 'article') {
+        try {
+            if (!empty($seo_published_at)) {
+                $pubIso = \Illuminate\Support\Carbon::parse($seo_published_at)->toAtomString();
+            }
+            if (!empty($seo_modified_at)) {
+                $modIso = \Illuminate\Support\Carbon::parse($seo_modified_at)->toAtomString();
+            }
+        } catch (\Throwable) {
+        }
+        $articleNode = [
+            '@type' => (isset($page) && $page === 'news') ? 'NewsArticle' : 'Article',
+            'headline' => $rawTitle,
+            'description' => $metaDescription,
+            'image' => [$ogImg],
+            'inLanguage' => 'id-ID',
+            'mainEntityOfPage' => [
+                '@type' => 'WebPage',
+                '@id' => $canonicalUrl,
+            ],
+            'author' => [
+                '@type' => 'Organization',
+                'name' => data_get($author ?? null, 'name', $schoolName),
+            ],
+            'publisher' => ['@id' => url('/') . '#school'],
+        ];
+        if ($pubIso) {
+            $articleNode['datePublished'] = $pubIso;
+        }
+        if ($modIso) {
+            $articleNode['dateModified'] = $modIso;
+        }
+        $graphNodes[] = $articleNode;
+    }
+
+    $jsonLdPayload = [
+        '@context' => 'https://schema.org',
+        '@graph' => $graphNodes,
+    ];
 @endphp
 <!doctype html>
 <html lang="id">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5.0, viewport-fit=cover">
-    <meta name="theme-color" content="#0b3d91">
-    <link rel="apple-touch-icon" href="{{ asset('uploads/images/logo.png') }}">
     <title>{{ $pageTitle }}</title>
 
-    <!-- SEO Meta Tags -->
+    <!-- Google SEO Meta Tags (Public Frontend Only) -->
     <meta name="description" content="{{ $metaDescription }}">
     <meta name="keywords" content="{{ $metaKeywords }}">
     <meta name="author" content="{{ $metaAuthor }}">
-    <meta name="robots" content="index, follow">
-    <link rel="canonical" href="{{ url()->current() }}">
+    <meta name="robots" content="{{ $robotsDirective }}">
+    <meta name="googlebot" content="{{ $robotsDirective }}">
+    <link rel="canonical" href="{{ $canonicalUrl }}">
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="{{ url('/sitemap.xml') }}">
 
-    <!-- Open Graph / Facebook -->
+    <!-- Open Graph / Facebook / WhatsApp -->
+    <meta property="og:locale" content="id_ID">
     <meta property="og:type" content="{{ $ogType }}">
     <meta property="og:title" content="{{ $pageTitle }}">
     <meta property="og:description" content="{{ $metaDescription }}">
-    <meta property="og:url" content="{{ url()->current() }}">
+    <meta property="og:url" content="{{ $canonicalUrl }}">
     <meta property="og:site_name" content="{{ $schoolName }}">
     <meta property="og:image" content="{{ $ogImg }}">
     <meta property="og:image:secure_url" content="{{ $ogImgSecure }}">
     <meta property="og:image:type" content="{{ $mime }}">
     <meta property="og:image:alt" content="{{ $pageTitle }}">
+    @if($pubIso)<meta property="article:published_time" content="{{ $pubIso }}">@endif
+    @if($modIso)<meta property="article:modified_time" content="{{ $modIso }}">@endif
     <meta itemprop="image" content="{{ $ogImg }}">
     <link rel="image_src" href="{{ $ogImg }}">
 
@@ -65,16 +183,23 @@
     <meta name="twitter:description" content="{{ $metaDescription }}">
     <meta name="twitter:image" content="{{ $ogImg }}">
 
+    <!-- Google Rich Snippets (JSON-LD Structured Data) -->
+    <script type="application/ld+json">{!! json_encode($jsonLdPayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
+
     <!-- Mobile & PWA -->
-    <meta name="theme-color" content="#071b4d">
+    <meta name="theme-color" content="#0b3d91">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="{{ $schoolName }}">
     <link rel="icon" href="{{ function_exists('school_favicon') ? school_favicon() : asset('favicon.ico') }}">
     <link rel="shortcut icon" href="{{ function_exists('school_favicon') ? school_favicon() : asset('favicon.ico') }}">
-    <link rel="apple-touch-icon" href="{{ function_exists('school_logo') ? school_logo() : asset('uploads/images/logo.png') }}">
+    <link rel="apple-touch-icon" href="{{ $schoolLogoUrl }}">
 
+    <link rel="dns-prefetch" href="//fonts.googleapis.com">
+    <link rel="dns-prefetch" href="//fonts.gstatic.com">
+    <link rel="dns-prefetch" href="//cdn.jsdelivr.net">
+    <link rel="dns-prefetch" href="//unpkg.com">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap" rel="stylesheet">

@@ -694,6 +694,88 @@ class PublicSiteData
                 abort(404);
         }
 
+        // Enrich per-page SEO metadata (strictly for public frontend pages)
+        $schoolNameSeo = (string) data_get($site, 'school.nama_sekolah', 'SMA Negeri Benlutu');
+        $defaultDescriptions = [
+            'profile' => "Profil resmi {$schoolNameSeo}, identitas satuan pendidikan, NPSN, pimpinan, serta alamat sekolah.",
+            'mission' => "Visi dan Misi resmi {$schoolNameSeo} dalam membentuk peserta didik berprestasi, berkarakter, berbudaya, dan berwawasan global.",
+            'staff' => "Direktori Guru dan Tenaga Kependidikan (GTK) resmi {$schoolNameSeo}.",
+            'students' => "Informasi peserta didik dan rombongan belajar aktif {$schoolNameSeo}.",
+            'news' => "Kumpulan berita terbaru, kegiatan siswa, dan dokumentasi resmi {$schoolNameSeo}.",
+            'articles' => "Artikel pendidikan, karya tulis, dan informasi akademik dari {$schoolNameSeo}.",
+            'announcements' => "Pengumuman resmi terbaru untuk peserta didik, orang tua/wali, dan GTK {$schoolNameSeo}.",
+            'posts' => "Informasi publikasi berita, artikel, dan pengumuman resmi {$schoolNameSeo}.",
+            'static-pages' => "Halaman informasi resmi dan profil kelembagaan {$schoolNameSeo}.",
+            'agenda' => "Jadwal kegiatan dan kalender agenda akademik terbaru {$schoolNameSeo}.",
+            'gallery' => "Galeri album dokumentasi kegiatan resmi {$schoolNameSeo}.",
+            'photos' => "Koleksi galeri foto kegiatan dan dokumentasi {$schoolNameSeo}.",
+            'videos' => "Koleksi galeri video kegiatan dan dokumentasi {$schoolNameSeo}.",
+            'facilities' => "Sarana, prasarana, dan fasilitas penunjang pembelajaran {$schoolNameSeo}.",
+            'extracurriculars' => "Daftar kegiatan ekstrakurikuler pengembangan minat dan bakat siswa {$schoolNameSeo}.",
+            'achievements' => "Daftar prestasi akademik dan non-akademik membanggakan dari {$schoolNameSeo}.",
+            'alumni' => "Penelusuran alumni (Tracer Study) lulusan {$schoolNameSeo}.",
+            'welcome' => "Sambutan resmi Kepala Sekolah {$schoolNameSeo}.",
+            'downloads' => "Pusat unduhan dokumen, formulir, dan berkas resmi {$schoolNameSeo}.",
+            'statistics' => "Data statistik peserta didik, GTK, rombongan belajar, dan alumni {$schoolNameSeo}.",
+            'ppdb' => "Informasi pendaftaran dan jadwal Penerimaan Peserta Didik Baru (PPDB) {$schoolNameSeo}.",
+            'about' => "Tentang {$schoolNameSeo} — profil singkat, identitas resmi, dan komitmen pendidikan.",
+            'contact' => "Alamat, kontak resmi, email, dan formulir pesan {$schoolNameSeo}.",
+        ];
+
+        if (empty($data['meta_description'])) {
+            $recordMetaDesc = trim((string) data_get($data, 'record.meta_description', ''));
+            if ($recordMetaDesc !== '') {
+                $data['meta_description'] = \Illuminate\Support\Str::limit($recordMetaDesc, 160);
+            } else {
+                $data['meta_description'] = $defaultDescriptions[$page] ?? "Informasi resmi {$schoolNameSeo}.";
+            }
+        }
+
+        if (!empty(data_get($data, 'record.meta_title'))) {
+            $data['seo_title'] = (string) data_get($data, 'record.meta_title');
+        }
+
+        // Canonical URL deduplication for alias routes
+        $path = trim(request()->path(), '/');
+        $canonicalAliases = [
+            'visi-misi' => '/profil/visi-misi',
+            'profil-sekolah' => '/profil',
+            'tentang-kami' => '/halaman/tentang-kami',
+            'galeri/foto' => '/foto',
+            'galeri/video' => '/video',
+            'kontak' => '/hubungi-kami',
+            'gtk' => '/profil/guru',
+            'pengumumantampilan' => '/pengumuman',
+        ];
+        $data['canonical_url'] = isset($canonicalAliases[$path])
+            ? url($canonicalAliases[$path])
+            : url('/' . $path);
+
+        // Structured Breadcrumbs for JSON-LD BreadcrumbList
+        $sectionMeta = [
+            'news' => ['Berita', '/berita'],
+            'articles' => ['Artikel', '/artikel'],
+            'announcements' => ['Pengumuman', '/pengumuman'],
+            'static-pages' => ['Halaman', '/halaman'],
+            'gallery' => ['Galeri', '/galeri'],
+            'facilities' => ['Fasilitas', '/fasilitas'],
+            'extracurriculars' => ['Ekstrakurikuler', '/ekstrakurikuler'],
+            'achievements' => ['Prestasi', '/prestasi'],
+        ];
+        $breadcrumbs = [
+            ['name' => 'Beranda', 'url' => url('/')],
+        ];
+        if ($parameter && isset($sectionMeta[$page])) {
+            $breadcrumbs[] = ['name' => $sectionMeta[$page][0], 'url' => url($sectionMeta[$page][1])];
+        }
+        $breadcrumbs[] = ['name' => (string) ($data['title'] ?? 'Informasi'), 'url' => $data['canonical_url']];
+        $data['seo_breadcrumbs'] = $breadcrumbs;
+
+        if (!empty($data['record']) && is_object($data['record'])) {
+            $data['seo_published_at'] = $data['record']->published_at ?? $data['record']->created_at ?? null;
+            $data['seo_modified_at'] = $data['record']->updated_at ?? $data['record']->published_at ?? $data['record']->created_at ?? null;
+        }
+
         return $data;
     }
 

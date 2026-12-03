@@ -24,8 +24,9 @@ class ChatService
 
     /**
      * Automatically enroll the authenticated user into their official school groups:
-     * - Admin & GTK -> "Grup GTK & Staf Sekolah" + active-year class groups they teach / homeroom
-     * - Siswa -> active-year class group ("Grup Kelas ...")
+     * - Admin & GTK -> "Grup GTK & Staf Sekolah", active-year class groups (Wali Kelas / Guru Mapel),
+     *   and "Grup Guru Wali" if assigned as Guru Wali for active-year students.
+     * - Siswa -> active-year "Grup Kelas ..." (with Wali Kelas) & "Grup Guru Wali ..." (with Guru Wali).
      */
     public function ensureDefaultGroupsForUser(User $user): void
     {
@@ -34,7 +35,10 @@ class ChatService
         }
 
         $now = now();
-        $activeYearId = active_school_year()?->id;
+        $activeYearId = official_school_year()?->id ?? active_school_year()?->id;
+        $yearSuffix = $activeYearId ? '_y' . $activeYearId : '';
+        $hasSiswaSy = Schema::hasTable('siswa') && Schema::hasColumn('siswa', 'school_year_id');
+        $hasGuruWaliCol = Schema::hasTable('siswa') && Schema::hasColumn('siswa', 'guru_wali_id');
 
         // 1. Grup GTK & Staf Sekolah (Admin + GTK)
         if ($user->isAdmin() || $user->isGtk()) {
@@ -42,29 +46,67 @@ class ChatService
             $this->ensureParticipant($convId, (int) $user->id, $now);
         }
 
-        // 2. Grup Kelas (Siswa -> kelasnya; GTK -> kelas wali kelas & kelas ajar di tahun ajaran aktif)
+        // 2. Grup Kelas (Wali Kelas <-> Siswa) & Grup Bimbingan Guru Wali (Guru Wali <-> Siswa Bimbingan)
         if ($user->isSiswa() && !empty($user->id_siswa) && Schema::hasTable('siswa') && Schema::hasTable('kelas')) {
-            $siswa = DB::table('siswa')
-                ->join('kelas', 'kelas.id', '=', 'siswa.id_kelas')
-                ->where('siswa.id', $user->id_siswa)
-                ->select('kelas.id', 'kelas.nama')
-                ->first();
-            if ($siswa) {
-                $convId = $this->firstOrCreateGroup('kelas_' . $siswa->id, 'group_kelas', 'Grup Kelas ' . $siswa->nama, (int) $siswa->id, (int) $user->id);
+            $siswa = $this->resolveActiveSiswaForUser($user, $activeYearId);
+
+            if ($siswa && !empty($siswa->id_kelas) && !empty($siswa->kelas_nama)) {
+                $convId = $this->firstOrCreateGroup(
+                    'kelas_' . $siswa->id_kelas,
+                    'group_kelas',
+                    'Grup Kelas ' . $siswa->kelas_nama,
+                    (int) $siswa->id_kelas,
+                    (int) $user->id
+                );
                 $this->ensureParticipant($convId, (int) $user->id, $now);
+                // Enroll Wali Kelas into the class group automatically
+                if (!empty($siswa->wali_kelas_id)) {
+                    $wkUserId = DB::table('users')
+                        ->where('id_gtk', $siswa->wali_kelas_id)
+                        ->where('status', 'active')
+                        ->value('id');
+                    if ($wkUserId) {
+                        $this->ensureParticipant($convId, (int) $wkUserId, $now, false);
+                    }
+                }
+            }
+
+            // Enroll Siswa & their Guru Wali into Grup Bimbingan Guru Wali
+            if ($hasGuruWaliCol && $siswa && !empty($siswa->guru_wali_id) && Schema::hasTable('gtk')) {
+                $gwId = (int) $siswa->guru_wali_id;
+                $gwNama = (string) (DB::table('gtk')->where('id', $gwId)->value('nama') ?: 'Guru Wali');
+                $gwConvId = $this->firstOrCreateGroup(
+                    'guru_wali_' . $gwId . $yearSuffix,
+                    'group_guru_wali',
+                    'Grup Guru Wali — ' . $gwNama,
+                    null,
+                    (int) $user->id
+                );
+                $this->ensureParticipant($gwConvId, (int) $user->id, $now);
+                $gwUserId = DB::table('users')
+                    ->where('id_gtk', $gwId)
+                    ->where('status', 'active')
+                    ->value('id');
+                if ($gwUserId) {
+                    $this->ensureParticipant($gwConvId, (int) $gwUserId, $now, false);
+                }
             }
         } elseif ($user->isGtk() && !empty($user->id_gtk) && Schema::hasTable('kelas')) {
-            $kelasIds = DB::table('kelas')
+            $waliKelasIds = DB::table('kelas')
                 ->where('wali_kelas_id', $user->id_gtk)
                 ->when($activeYearId && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
                 ->pluck('id')
+                ->map(fn ($v) => (int) $v)
                 ->all();
+
+            $kelasIds = $waliKelasIds;
 
             if (Schema::hasTable('guru_mapel')) {
                 $taughtIds = DB::table('guru_mapel')
                     ->where('gtk_id', $user->id_gtk)
                     ->when($activeYearId && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
                     ->pluck('kelas_id')
+                    ->map(fn ($v) => (int) $v)
                     ->all();
                 $kelasIds = array_values(array_unique(array_merge($kelasIds, $taughtIds)));
             }
@@ -72,11 +114,238 @@ class ChatService
             if (!empty($kelasIds)) {
                 $classes = DB::table('kelas')->whereIn('id', $kelasIds)->orderBy('nama')->get(['id', 'nama']);
                 foreach ($classes as $kl) {
-                    $convId = $this->firstOrCreateGroup('kelas_' . $kl->id, 'group_kelas', 'Grup Kelas ' . $kl->nama, (int) $kl->id, (int) $user->id);
+                    $convId = $this->firstOrCreateGroup(
+                        'kelas_' . $kl->id,
+                        'group_kelas',
+                        'Grup Kelas ' . $kl->nama,
+                        (int) $kl->id,
+                        (int) $user->id
+                    );
                     $this->ensureParticipant($convId, (int) $user->id, $now);
+                    // Sync all active students in homeroom class so Wali Kelas can message them right away
+                    if (in_array((int) $kl->id, $waliKelasIds, true)) {
+                        $this->syncClassStudentParticipants($convId, (int) $kl->id, $activeYearId, $now);
+                    }
+                }
+            }
+
+            // Grup Bimbingan Guru Wali (for GTK assigned as Guru Wali on active-year siswa)
+            if ($hasGuruWaliCol && Schema::hasTable('gtk')) {
+                $menteeQuery = DB::table('siswa')
+                    ->where('guru_wali_id', $user->id_gtk)
+                    ->where('status', 'Aktif')
+                    ->when($activeYearId && $hasSiswaSy, fn ($q) => $q->where('school_year_id', $activeYearId));
+
+                if ($menteeQuery->exists()) {
+                    $gwNama = (string) (DB::table('gtk')->where('id', $user->id_gtk)->value('nama') ?: $user->name);
+                    $gwConvId = $this->firstOrCreateGroup(
+                        'guru_wali_' . (int) $user->id_gtk . $yearSuffix,
+                        'group_guru_wali',
+                        'Grup Guru Wali — ' . $gwNama,
+                        null,
+                        (int) $user->id
+                    );
+                    $this->ensureParticipant($gwConvId, (int) $user->id, $now);
+                    $this->syncGuruWaliStudentParticipants($gwConvId, (int) $user->id_gtk, $activeYearId, $now);
                 }
             }
         }
+    }
+
+    /**
+     * Resolve a student user's active-year siswa record (handles promoted students whose
+     * users.id_siswa still points to a prior school_year_id by bridging via NISN / NIPD).
+     */
+    private function resolveActiveSiswaForUser(User $user, ?int $activeYearId): ?object
+    {
+        if (empty($user->id_siswa) || !Schema::hasTable('siswa')) {
+            return null;
+        }
+        $hasSy = Schema::hasColumn('siswa', 'school_year_id');
+        $hasGw = Schema::hasColumn('siswa', 'guru_wali_id');
+
+        $baseCols = ['siswa.id', 'siswa.nisn', 'siswa.nipd', 'siswa.id_kelas', 'kelas.nama as kelas_nama', 'kelas.wali_kelas_id'];
+        if ($hasSy) {
+            $baseCols[] = 'siswa.school_year_id';
+        }
+        if ($hasGw) {
+            $baseCols[] = 'siswa.guru_wali_id';
+        }
+
+        $linked = DB::table('siswa')
+            ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+            ->where('siswa.id', $user->id_siswa)
+            ->select($baseCols)
+            ->first();
+
+        if (!$linked) {
+            return null;
+        }
+
+        if ($activeYearId && $hasSy && (int) ($linked->school_year_id ?? 0) !== (int) $activeYearId) {
+            $nisn = trim((string) ($linked->nisn ?? ''));
+            $nipd = trim((string) ($linked->nipd ?? ''));
+            if ($nisn !== '' || $nipd !== '') {
+                $activeRow = DB::table('siswa')
+                    ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                    ->where('siswa.school_year_id', $activeYearId)
+                    ->where('siswa.status', 'Aktif')
+                    ->where(function ($q) use ($nisn, $nipd) {
+                        if ($nisn !== '') {
+                            $q->where('siswa.nisn', $nisn);
+                        }
+                        if ($nipd !== '') {
+                            if ($nisn !== '') {
+                                $q->orWhere('siswa.nipd', $nipd);
+                            } else {
+                                $q->where('siswa.nipd', $nipd);
+                            }
+                        }
+                    })
+                    ->orderByDesc('siswa.id')
+                    ->select($baseCols)
+                    ->first();
+                if ($activeRow) {
+                    return $activeRow;
+                }
+            }
+        }
+
+        return $linked;
+    }
+
+    /**
+     * Resolve active user IDs corresponding to a set of active-year siswa rows
+     * (matches both direct users.id_siswa and promoted students via NISN).
+     */
+    private function resolveUserIdsForActiveSiswa(array $activeSiswaIds, array $activeNisns): array
+    {
+        $activeSiswaIds = array_values(array_unique(array_filter(array_map('intval', $activeSiswaIds))));
+        $activeNisns = array_values(array_unique(array_filter(array_map(fn ($v) => trim((string) $v), $activeNisns))));
+
+        if (empty($activeSiswaIds) && empty($activeNisns)) {
+            return [];
+        }
+
+        $userIds = [];
+        if (!empty($activeSiswaIds)) {
+            $direct = DB::table('users')
+                ->where('status', 'active')
+                ->whereRaw("LOWER(role) = 'siswa'")
+                ->whereIn('id_siswa', $activeSiswaIds)
+                ->pluck('id')
+                ->map(fn ($v) => (int) $v)
+                ->all();
+            $userIds = array_merge($userIds, $direct);
+        }
+
+        if (!empty($activeNisns) && Schema::hasTable('siswa')) {
+            $bridged = DB::table('users as u')
+                ->join('siswa as s_link', 's_link.id', '=', 'u.id_siswa')
+                ->where('u.status', 'active')
+                ->whereRaw("LOWER(u.role) = 'siswa'")
+                ->whereIn('s_link.nisn', $activeNisns)
+                ->pluck('u.id')
+                ->map(fn ($v) => (int) $v)
+                ->all();
+            $userIds = array_merge($userIds, $bridged);
+        }
+
+        return array_values(array_unique($userIds));
+    }
+
+    private function activeSiswaUserIdsByClass(array $kelasIds, ?int $activeYearId): array
+    {
+        if (empty($kelasIds) || !Schema::hasTable('siswa')) {
+            return [];
+        }
+        $hasSiswaSy = Schema::hasColumn('siswa', 'school_year_id');
+        $rows = DB::table('siswa')
+            ->where('status', 'Aktif')
+            ->whereIn('id_kelas', $kelasIds)
+            ->when($activeYearId && $hasSiswaSy, fn ($q) => $q->where('school_year_id', $activeYearId))
+            ->get(['id', 'nisn']);
+
+        return $this->resolveUserIdsForActiveSiswa(
+            $rows->pluck('id')->all(),
+            $rows->pluck('nisn')->all()
+        );
+    }
+
+    private function activeSiswaUserIdsByGuruWali(int $gtkId, ?int $activeYearId): array
+    {
+        if ($gtkId <= 0 || !Schema::hasTable('siswa') || !Schema::hasColumn('siswa', 'guru_wali_id')) {
+            return [];
+        }
+        $hasSiswaSy = Schema::hasColumn('siswa', 'school_year_id');
+        $rows = DB::table('siswa')
+            ->where('status', 'Aktif')
+            ->where('guru_wali_id', $gtkId)
+            ->when($activeYearId && $hasSiswaSy, fn ($q) => $q->where('school_year_id', $activeYearId))
+            ->get(['id', 'nisn']);
+
+        return $this->resolveUserIdsForActiveSiswa(
+            $rows->pluck('id')->all(),
+            $rows->pluck('nisn')->all()
+        );
+    }
+
+    private function syncClassStudentParticipants(int $conversationId, int $kelasId, ?int $activeYearId, $now): void
+    {
+        foreach ($this->activeSiswaUserIdsByClass([$kelasId], $activeYearId) as $uid) {
+            $this->ensureParticipant($conversationId, $uid, $now, false);
+        }
+    }
+
+    private function syncGuruWaliStudentParticipants(int $conversationId, int $gtkId, ?int $activeYearId, $now): void
+    {
+        foreach ($this->activeSiswaUserIdsByGuruWali($gtkId, $activeYearId) as $uid) {
+            $this->ensureParticipant($conversationId, $uid, $now, false);
+        }
+    }
+
+    /**
+     * Metadata for quick contact filter tabs (Wali Kelas homeroom students & Guru Wali mentees).
+     */
+    public function contactScopeMeta(User $me): array
+    {
+        $activeYearId = official_school_year()?->id ?? active_school_year()?->id;
+        $hasGuruWaliCol = Schema::hasTable('siswa') && Schema::hasColumn('siswa', 'guru_wali_id');
+
+        $meta = [
+            'is_wali_kelas' => false,
+            'wali_kelas_names' => [],
+            'wali_kelas_count' => 0,
+            'is_guru_wali' => false,
+            'guru_wali_count' => 0,
+        ];
+
+        if (!$me->isGtk() || empty($me->id_gtk)) {
+            return $meta;
+        }
+
+        if (Schema::hasTable('kelas')) {
+            $wkClasses = DB::table('kelas')
+                ->where('wali_kelas_id', $me->id_gtk)
+                ->when($activeYearId && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+                ->get(['id', 'nama']);
+
+            if ($wkClasses->isNotEmpty()) {
+                $meta['is_wali_kelas'] = true;
+                $meta['wali_kelas_names'] = $wkClasses->pluck('nama')->all();
+                $meta['wali_kelas_count'] = count($this->activeSiswaUserIdsByClass($wkClasses->pluck('id')->all(), $activeYearId));
+            }
+        }
+
+        if ($hasGuruWaliCol) {
+            $gwUserIds = $this->activeSiswaUserIdsByGuruWali((int) $me->id_gtk, $activeYearId);
+            if (!empty($gwUserIds)) {
+                $meta['is_guru_wali'] = true;
+                $meta['guru_wali_count'] = count($gwUserIds);
+            }
+        }
+
+        return $meta;
     }
 
     private function firstOrCreateGroup(string $groupKey, string $type, string $title, ?int $kelasId, int $creatorId): int
@@ -139,38 +408,48 @@ class ChatService
 
     /**
      * Build role-safe contact list that the current user is allowed to chat with directly.
+     * Supports scope filters: 'all' | 'wali_kelas' | 'guru_wali' | 'gtk'
      */
-    public function allowedContactsFor(User $me, string $search = '', int $limit = 40): array
+    public function allowedContactsFor(User $me, string $search = '', int $limit = 50, string $scope = 'all'): array
     {
         $search = trim($search);
-        $activeYearId = active_school_year()?->id;
+        $scope = strtolower(trim($scope));
+        $activeYearId = official_school_year()?->id ?? active_school_year()?->id;
+        $hasSiswaSy = Schema::hasTable('siswa') && Schema::hasColumn('siswa', 'school_year_id');
+        $hasGuruWaliCol = Schema::hasTable('siswa') && Schema::hasColumn('siswa', 'guru_wali_id');
         $onlineSet = array_flip($this->onlineUserIds());
 
         $query = DB::table('users')
             ->where('users.status', 'active')
             ->where('users.id', '!=', $me->id);
 
+        $studentWaliKelasGtkId = null;
+        $studentGuruWaliGtkId = null;
+
         if ($me->isSiswa()) {
-            // Siswa can chat with: Admin/Operator, Wali Kelas, Guru Mapel di kelasnya (TA aktif), dan Guru BK
+            // Siswa can chat with: Admin/Operator, Wali Kelas, Guru Wali, Guru Mapel di kelasnya (TA aktif), dan Guru BK
             $allowedGtkIds = [];
             $kelasId = null;
-            if (!empty($me->id_siswa) && Schema::hasTable('siswa')) {
-                $kelasId = DB::table('siswa')->where('id', $me->id_siswa)->value('id_kelas');
+            $sRow = $this->resolveActiveSiswaForUser($me, $activeYearId);
+            if ($sRow) {
+                $kelasId = $sRow->id_kelas ?? null;
+                if ($hasGuruWaliCol && !empty($sRow->guru_wali_id)) {
+                    $studentGuruWaliGtkId = (int) $sRow->guru_wali_id;
+                    $allowedGtkIds[] = $studentGuruWaliGtkId;
+                }
+                if (!empty($sRow->wali_kelas_id)) {
+                    $studentWaliKelasGtkId = (int) $sRow->wali_kelas_id;
+                    $allowedGtkIds[] = $studentWaliKelasGtkId;
+                }
             }
-            if ($kelasId && Schema::hasTable('kelas')) {
-                $wkId = DB::table('kelas')->where('id', $kelasId)->value('wali_kelas_id');
-                if ($wkId) {
-                    $allowedGtkIds[] = (int) $wkId;
-                }
-                if (Schema::hasTable('guru_mapel')) {
-                    $gmGtk = DB::table('guru_mapel')
-                        ->where('kelas_id', $kelasId)
-                        ->when($activeYearId && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
-                        ->pluck('gtk_id')
-                        ->map(fn ($v) => (int) $v)
-                        ->all();
-                    $allowedGtkIds = array_merge($allowedGtkIds, $gmGtk);
-                }
+            if ($kelasId && Schema::hasTable('guru_mapel')) {
+                $gmGtk = DB::table('guru_mapel')
+                    ->where('kelas_id', $kelasId)
+                    ->when($activeYearId && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+                    ->pluck('gtk_id')
+                    ->map(fn ($v) => (int) $v)
+                    ->all();
+                $allowedGtkIds = array_merge($allowedGtkIds, $gmGtk);
             }
             // Add Guru BK
             if (Schema::hasTable('gtk_tugas') && Schema::hasTable('tugas_tambahan')) {
@@ -191,17 +470,46 @@ class ChatService
                 }
             });
         } else {
-            // Admin & GTK can chat with all active Admin/GTK and active-year Siswa
-            $query->where(function ($q) use ($activeYearId) {
-                $q->whereRaw("LOWER(users.role) != 'siswa'")
-                  ->orWhereExists(function ($sub) use ($activeYearId) {
-                      $sub->select(DB::raw(1))
-                          ->from('siswa')
-                          ->whereColumn('siswa.id', 'users.id_siswa')
-                          ->where('siswa.status', 'Aktif')
-                          ->when($activeYearId && Schema::hasColumn('siswa', 'school_year_id'), fn ($sq) => $sq->where('siswa.school_year_id', $activeYearId));
-                  });
-            });
+            // Admin & GTK: support targeted scopes for Wali Kelas homeroom students, Guru Wali mentees, or GTK/Admin
+            if ($scope === 'wali_kelas' && $me->isGtk() && !empty($me->id_gtk) && Schema::hasTable('kelas')) {
+                $wkKelasIds = DB::table('kelas')
+                    ->where('wali_kelas_id', $me->id_gtk)
+                    ->when($activeYearId && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+                    ->pluck('id')
+                    ->all();
+                $targetUserIds = $this->activeSiswaUserIdsByClass($wkKelasIds, $activeYearId);
+                if (empty($targetUserIds)) {
+                    return [];
+                }
+                $query->whereIn('users.id', $targetUserIds);
+            } elseif ($scope === 'guru_wali' && $me->isGtk() && !empty($me->id_gtk) && $hasGuruWaliCol) {
+                $targetUserIds = $this->activeSiswaUserIdsByGuruWali((int) $me->id_gtk, $activeYearId);
+                if (empty($targetUserIds)) {
+                    return [];
+                }
+                $query->whereIn('users.id', $targetUserIds);
+            } elseif ($scope === 'gtk') {
+                $query->whereRaw("LOWER(users.role) != 'siswa'");
+            } else {
+                // 'all': all active Admin/GTK + active-year Siswa (bridged via NISN)
+                $activeSiswaUserIds = [];
+                if (Schema::hasTable('siswa')) {
+                    $rows = DB::table('siswa')
+                        ->where('status', 'Aktif')
+                        ->when($activeYearId && $hasSiswaSy, fn ($sq) => $sq->where('school_year_id', $activeYearId))
+                        ->get(['id', 'nisn']);
+                    $activeSiswaUserIds = $this->resolveUserIdsForActiveSiswa(
+                        $rows->pluck('id')->all(),
+                        $rows->pluck('nisn')->all()
+                    );
+                }
+                $query->where(function ($q) use ($activeSiswaUserIds) {
+                    $q->whereRaw("LOWER(users.role) != 'siswa'");
+                    if (!empty($activeSiswaUserIds)) {
+                        $q->orWhereIn('users.id', $activeSiswaUserIds);
+                    }
+                });
+            }
         }
 
         if ($search !== '') {
@@ -218,7 +526,25 @@ class ChatService
             ->limit($limit)
             ->get(['users.id', 'users.name', 'users.role', 'users.photo', 'users.id_gtk', 'users.id_siswa']);
 
-        return $this->hydrateUserSummaries($users, $onlineSet);
+        $summaries = $this->hydrateUserSummaries($users, $onlineSet);
+
+        // Annotate Wali Kelas / Guru Wali badges for Siswa so they recognize them immediately
+        if ($me->isSiswa() && ($studentWaliKelasGtkId || $studentGuruWaliGtkId)) {
+            $gtkByUser = $users->pluck('id_gtk', 'id')->all();
+            foreach ($summaries as &$item) {
+                $gtkId = (int) ($gtkByUser[$item['id']] ?? 0);
+                if ($gtkId > 0 && $gtkId === $studentWaliKelasGtkId && $gtkId === $studentGuruWaliGtkId) {
+                    $item['subtitle'] = 'Wali Kelas & Guru Wali Anda';
+                } elseif ($gtkId > 0 && $gtkId === $studentWaliKelasGtkId) {
+                    $item['subtitle'] = 'Wali Kelas Anda';
+                } elseif ($gtkId > 0 && $gtkId === $studentGuruWaliGtkId) {
+                    $item['subtitle'] = 'Guru Wali Bimbingan Anda';
+                }
+            }
+            unset($item);
+        }
+
+        return $summaries;
     }
 
     public function canDirectChatWith(User $me, int $targetUserId): bool
@@ -383,7 +709,11 @@ class ChatService
                 ? ($c->title ?: 'Grup Sekolah')
                 : ($peer['name'] ?? 'Pengguna');
             $subtitle = $isGroup
-                ? ($c->type === 'group_gtk' ? 'Grup Resmi GTK & Staf' : 'Grup Kelas • ' . ($memberCounts[$cid] ?? 1) . ' anggota')
+                ? match ($c->type) {
+                    'group_gtk' => 'Grup Resmi GTK & Staf • ' . ($memberCounts[$cid] ?? 1) . ' anggota',
+                    'group_guru_wali' => 'Grup Bimbingan Guru Wali • ' . ($memberCounts[$cid] ?? 1) . ' anggota',
+                    default => 'Grup Wali Kelas & Siswa • ' . ($memberCounts[$cid] ?? 1) . ' anggota',
+                }
                 : ($peer['subtitle'] ?? 'Pengguna Portal');
             $avatar = $isGroup
                 ? (function_exists('school_logo') ? school_logo() : asset('uploads/images/logo.png'))
@@ -583,11 +913,36 @@ class ChatService
         $kelasBySiswa = [];
         $siswaIds = $users->pluck('id_siswa')->filter()->unique()->all();
         if (!empty($siswaIds) && Schema::hasTable('siswa') && Schema::hasTable('kelas')) {
-            $kelasBySiswa = DB::table('siswa')
+            $linkedRows = DB::table('siswa')
                 ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
                 ->whereIn('siswa.id', $siswaIds)
-                ->pluck('kelas.nama', 'siswa.id')
-                ->all();
+                ->get(['siswa.id', 'siswa.nisn', 'kelas.nama as kelas_nama']);
+
+            $nisnToOldIds = [];
+            foreach ($linkedRows as $lr) {
+                if (!empty($lr->kelas_nama)) {
+                    $kelasBySiswa[$lr->id] = $lr->kelas_nama;
+                }
+                if (!empty($lr->nisn)) {
+                    $nisnToOldIds[$lr->nisn][] = (int) $lr->id;
+                }
+            }
+
+            $activeYearId = official_school_year()?->id;
+            if ($activeYearId && !empty($nisnToOldIds) && Schema::hasColumn('siswa', 'school_year_id')) {
+                $activeRows = DB::table('siswa')
+                    ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                    ->where('siswa.school_year_id', $activeYearId)
+                    ->whereIn('siswa.nisn', array_keys($nisnToOldIds))
+                    ->get(['siswa.nisn', 'kelas.nama as kelas_nama']);
+                foreach ($activeRows as $ar) {
+                    if (!empty($ar->kelas_nama) && isset($nisnToOldIds[$ar->nisn])) {
+                        foreach ($nisnToOldIds[$ar->nisn] as $oldId) {
+                            $kelasBySiswa[$oldId] = $ar->kelas_nama;
+                        }
+                    }
+                }
+            }
         }
         $ptkByGtk = [];
         $gtkIds = $users->pluck('id_gtk')->filter()->unique()->all();

@@ -16,7 +16,8 @@ class ChatController extends Controller
     {
         $user = $request->user();
         $conversations = $this->chatService->listConversationsFor($user);
-        $contacts = $this->chatService->allowedContactsFor($user, '', 50);
+        $contacts = $this->chatService->allowedContactsFor($user, '', 50, 'all');
+        $scopeMeta = $this->chatService->contactScopeMeta($user);
 
         $requestedConvId = (int) $request->query('c', 0);
         if ($requestedConvId > 0 && !$this->chatService->canAccessConversation($user, $requestedConvId)) {
@@ -31,6 +32,7 @@ class ChatController extends Controller
             'title' => 'Pesan & Chat Sekolah',
             'conversations' => $conversations,
             'contacts' => $contacts,
+            'scopeMeta' => $scopeMeta,
             'activeConvId' => $activeConvId,
             'initialMessages' => $initialMessages,
             'isMobileView' => is_native_mobile_app($request),
@@ -47,8 +49,9 @@ class ChatController extends Controller
     public function contacts(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q', ''));
+        $scope = trim((string) $request->query('scope', 'all'));
         return response()->json([
-            'contacts' => $this->chatService->allowedContactsFor($request->user(), $q, 40),
+            'contacts' => $this->chatService->allowedContactsFor($request->user(), $q, 50, $scope),
         ]);
     }
 

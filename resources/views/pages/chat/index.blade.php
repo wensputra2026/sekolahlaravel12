@@ -5,6 +5,7 @@
     x-data="tailAdminChat({
         initialConversations: @js($conversations),
         initialContacts: @js($contacts),
+        scopeMeta: @js($scopeMeta ?? []),
         initialActiveId: @js($activeConvId),
         initialMessages: @js($initialMessages),
         csrfToken: '{{ csrf_token() }}',
@@ -23,7 +24,7 @@
         <div>
             <h2 class="text-xl font-bold text-gray-800 dark:text-white/90">Pesan &amp; Chat Sekolah</h2>
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                Komunikasi internal real-time antar Admin, GTK, Wali Kelas, Guru BK, dan Siswa (tersinkronisasi otomatis dengan APK Mobile).
+                Komunikasi internal real-time antar Admin, GTK, Wali Kelas, Guru Wali, Guru BK, dan Siswa (tersinkronisasi otomatis dengan APK Mobile).
             </p>
         </div>
         <div class="flex items-center gap-2">
@@ -59,8 +60,20 @@
                     <span class="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-gray-400">
                         <x-svg.search class="size-4" />
                     </span>
-                    <input type="text" x-model="searchConv" placeholder="Cari nama atau grup..."
+                    <input type="text" x-model="searchConv" placeholder="Cari nama, kelas, atau guru wali..."
                         class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50/70 ps-9 pe-3 text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-800 dark:bg-gray-900/70 dark:text-white" />
+                </div>
+                <!-- Quick Conversation Tabs -->
+                <div class="flex items-center gap-1.5">
+                    <button type="button" @click="convTab = 'all'"
+                        :class="convTab === 'all' ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'"
+                        class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer">Semua</button>
+                    <button type="button" @click="convTab = 'group'"
+                        :class="convTab === 'group' ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'"
+                        class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer">Grup Kelas &amp; Wali</button>
+                    <button type="button" @click="convTab = 'direct'"
+                        :class="convTab === 'direct' ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'"
+                        class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer">Pribadi</button>
                 </div>
             </div>
 
@@ -260,9 +273,33 @@
                 <h3 class="text-sm font-bold text-gray-800 dark:text-white">Mulai Percakapan Baru</h3>
                 <button type="button" @click="newChatModal = false" class="text-gray-400 hover:text-gray-700 dark:hover:text-white cursor-pointer">&times;</button>
             </div>
-            <div class="mt-3">
+            <div class="mt-3 space-y-2.5">
+                @if(!auth()->user()->isSiswa())
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" @click="setContactScope('all')"
+                        :class="contactScope === 'all' ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'"
+                        class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer">Semua</button>
+                    @if(!empty($scopeMeta['is_wali_kelas']))
+                    <button type="button" @click="setContactScope('wali_kelas')"
+                        :class="contactScope === 'wali_kelas' ? 'bg-brand-500 text-white' : 'bg-brand-50 text-brand-700 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300'"
+                        class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer">
+                        Siswa Kelas Saya ({{ $scopeMeta['wali_kelas_count'] ?? 0 }})
+                    </button>
+                    @endif
+                    @if(!empty($scopeMeta['is_guru_wali']))
+                    <button type="button" @click="setContactScope('guru_wali')"
+                        :class="contactScope === 'guru_wali' ? 'bg-success-600 text-white' : 'bg-success-50 text-success-700 hover:bg-success-100 dark:bg-success-500/15 dark:text-success-300'"
+                        class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer">
+                        Siswa Bimbingan Guru Wali ({{ $scopeMeta['guru_wali_count'] ?? 0 }})
+                    </button>
+                    @endif
+                    <button type="button" @click="setContactScope('gtk')"
+                        :class="contactScope === 'gtk' ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'"
+                        class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer">GTK &amp; Admin</button>
+                </div>
+                @endif
                 <input type="text" x-model="contactQuery" @input.debounce.300ms="searchContacts()"
-                    placeholder="Cari nama GTK, Wali Kelas, Guru BK, atau Siswa..."
+                    placeholder="Cari nama GTK, Wali Kelas, Guru Wali, Guru BK, atau Siswa..."
                     class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 text-xs text-gray-800 focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white" />
             </div>
             <div class="mt-3 max-h-72 overflow-y-auto custom-scrollbar space-y-1">
@@ -299,7 +336,9 @@ function tailAdminChat(cfg) {
         activeId: Number(cfg.initialActiveId || 0),
         messages: cfg.initialMessages || [],
         searchConv: '',
+        convTab: 'all',
         contactQuery: '',
+        contactScope: 'all',
         newChatModal: false,
         mobileThreadOpen: Number(cfg.initialActiveId || 0) > 0 && window.location.search.includes('c='),
         loadingMessages: false,
@@ -313,10 +352,12 @@ function tailAdminChat(cfg) {
 
         get filteredConversations() {
             const q = this.searchConv.trim().toLowerCase();
-            if (!q) return this.conversations;
-            return this.conversations.filter(c =>
-                (c.name || '').toLowerCase().includes(q) || (c.subtitle || '').toLowerCase().includes(q)
-            );
+            return this.conversations.filter(c => {
+                if (this.convTab === 'group' && !c.is_group) return false;
+                if (this.convTab === 'direct' && c.is_group) return false;
+                if (!q) return true;
+                return (c.name || '').toLowerCase().includes(q) || (c.subtitle || '').toLowerCase().includes(q);
+            });
         },
         get activeConversation() {
             return this.conversations.find(c => Number(c.id) === Number(this.activeId)) || null;
@@ -388,9 +429,13 @@ function tailAdminChat(cfg) {
             this.newChatModal = true;
             this.searchContacts();
         },
+        setContactScope(scope) {
+            this.contactScope = scope;
+            this.searchContacts();
+        },
         async searchContacts() {
             try {
-                const r = await fetch(`${cfg.urls.contacts}?q=${encodeURIComponent(this.contactQuery)}`, { headers: { 'Accept': 'application/json' } });
+                const r = await fetch(`${cfg.urls.contacts}?q=${encodeURIComponent(this.contactQuery)}&scope=${encodeURIComponent(this.contactScope)}`, { headers: { 'Accept': 'application/json' } });
                 if (r.ok) {
                     const data = await r.json();
                     this.contacts = data.contacts || [];
