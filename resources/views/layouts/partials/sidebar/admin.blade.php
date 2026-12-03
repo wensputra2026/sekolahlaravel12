@@ -7,7 +7,7 @@
     $isPpdbOpen = request()->is('admin/ppdb*');
     $isMonOpen = request()->is('admin/jurnal*') || request()->is('admin/asesmen*') || request()->is('admin/remedial*') || request()->is('admin/monitoring*');
     $isAbsenOpen = request()->is('admin/absensi*');
-    $isPubOpen = (request()->is('admin/halaman*') || request()->is('admin/post*') || request()->is('admin/agenda*') || request()->is('admin/polling*') || request()->is('admin/kategori*') || request()->is('admin/tag*') || request()->is('admin/quote*') || request()->is('admin/sambutan*') || request()->is('admin/komentar*') || request()->is('admin/link*') || request()->is('admin/ekstrakurikuler*') || request()->is('admin/prestasi*') || request()->is('admin/fasilitas*'));
+    $isPubOpen = (request()->is('admin/halaman*') || request()->is('admin/post*') || request()->is('admin/agenda*') || request()->is('admin/polling*') || request()->is('admin/kategori*') || request()->is('admin/tag*') || request()->is('admin/quote*') || request()->is('admin/sambutan*') || request()->is('admin/struktur-organisasi*') || request()->is('admin/komentar*') || request()->is('admin/link*') || request()->is('admin/ekstrakurikuler*') || request()->is('admin/prestasi*') || request()->is('admin/fasilitas*'));
     $isMediaOpen = (request()->is('admin/galeri*') || request()->is('admin/slider*') || request()->is('admin/download*'));
     $isInteraksiOpen = (request()->is('admin/bukutamu*') || request()->is('admin/kontak*'));
     $isUsersOpen = request()->is('admin/users*');
@@ -191,6 +191,7 @@
                 ['admin/tag', 'flag', 'Tag'],
                 ['admin/quote', 'text', 'Quote'],
                 ['admin/sambutan', 'chat', 'Sambutan Kepsek'],
+                ['admin/struktur-organisasi', 'users', 'Struktur Organisasi'],
                 ['admin/komentar', 'chat', 'Komentar'],
                 ['admin/link', 'link', 'Link Terkait'],
                 ['admin/ekstrakurikuler', 'star', 'Ekstrakurikuler'],
