@@ -260,6 +260,11 @@
                         @php
                             $rowId = is_array($row) ? ($row['id'] ?? 0) : ($row->id ?? 0);
                             $rowArr = is_array($row) ? $row : (array) $row;
+                            foreach ($rowArr as $_rk => $_rv) {
+                                if (is_string($_rv) && (str_contains($_rv, '<') || str_contains($_rv, '&nbsp;') || str_contains($_rv, '&amp;'))) {
+                                    $rowArr[$_rk] = clean_plain_text($_rv);
+                                }
+                            }
                             $rowStatus = strtolower((string)($rowArr['status'] ?? ''));
                         @endphp
                         <tr class="hover:bg-gray-50/50 dark:hover:bg-white/[0.02]">
@@ -315,7 +320,12 @@
                                     @elseif($colType === 'date' || (is_string($val) && preg_match('/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/', trim($val))))
                                         {{ format_tanggal_indo($val, is_string($val) && str_contains($val, ':')) }}
                                     @else
-                                        {{ $val !== null && $val !== '' ? $val : '-' }}
+                                        @php
+                                            $displayVal = is_string($val) && (str_contains($val, '<') || str_contains($val, '&nbsp;') || str_contains($val, '&amp;') || str_contains($val, '&quot;'))
+                                                ? clean_plain_text($val)
+                                                : $val;
+                                        @endphp
+                                        {{ $displayVal !== null && $displayVal !== '' ? $displayVal : '-' }}
                                     @endif
                                 </td>
                             @endforeach

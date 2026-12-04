@@ -84,6 +84,8 @@
                                 $val = format_tanggal_indo($val, str_contains($val, ':'));
                             } elseif (($col['type'] ?? '') === 'money') {
                                 $val = 'Rp ' . number_format((float) $val, 0, ',', '.');
+                            } elseif (is_string($val) && (str_contains($val, '<') || str_contains($val, '&nbsp;') || str_contains($val, '&amp;') || str_contains($val, '&quot;'))) {
+                                $val = clean_plain_text($val);
                             }
                         @endphp
                         <td class="{{ $col['align'] ?? '' }}">{{ $val !== '' && $val !== null ? $val : '-' }}</td>

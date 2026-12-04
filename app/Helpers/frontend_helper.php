@@ -626,6 +626,25 @@ if (! function_exists('getYouTubeId')) {
     }
 }
 
+if (! function_exists('clean_plain_text')) {
+    function clean_plain_text($value): string
+    {
+        $text = (string) ($value ?? '');
+        if ($text === '') {
+            return '';
+        }
+        $text = preg_replace('/<\s*br\s*\/?>/i', ' ', $text);
+        $text = preg_replace('/<\/\s*(p|div|li|h[1-6]|tr)\s*>/i', ' ', $text);
+        $text = strip_tags($text);
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = str_replace("\xC2\xA0", ' ', $text);
+        $text = preg_replace('/[ \t]+/', ' ', $text);
+        $text = preg_replace('/\s*\r?\n\s*/', "\n", $text);
+
+        return trim($text);
+    }
+}
+
 if (! function_exists('esc')) {
     function esc($data, $context = 'html')
     {

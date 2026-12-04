@@ -157,11 +157,11 @@ class TataUsahaController extends Controller
             'nomor_surat' => $request->nomor_surat,
             'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
             'tanggal_diterima' => $request->tanggal_diterima ?? now()->toDateString(),
-            'pengirim' => $request->pengirim,
-            'perihal' => $request->perihal,
+            'pengirim' => clean_plain_text($request->pengirim),
+            'perihal' => clean_plain_text($request->perihal),
             'sifat' => in_array($request->sifat, ['Biasa', 'Penting', 'Segera', 'Rahasia'], true) ? $request->sifat : 'Biasa',
-            'disposisi_ke' => $request->disposisi_ke,
-            'catatan_disposisi' => $request->catatan_disposisi,
+            'disposisi_ke' => clean_plain_text($request->disposisi_ke) ?: null,
+            'catatan_disposisi' => clean_plain_text($request->catatan_disposisi) ?: null,
             'file_surat' => $filePath,
             'status' => $status,
             'created_at' => now(),
@@ -178,12 +178,12 @@ class TataUsahaController extends Controller
             'nomor_surat' => $request->nomor_surat,
             'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
             'tanggal_diterima' => $request->tanggal_diterima ?? now()->toDateString(),
-            'pengirim' => $request->pengirim,
-            'perihal' => $request->perihal,
+            'pengirim' => clean_plain_text($request->pengirim),
+            'perihal' => clean_plain_text($request->perihal),
             'sifat' => in_array($request->sifat, ['Biasa', 'Penting', 'Segera', 'Rahasia'], true) ? $request->sifat : 'Biasa',
             'status' => $status,
-            'disposisi_ke' => $request->disposisi_ke,
-            'catatan_disposisi' => $request->catatan_disposisi,
+            'disposisi_ke' => clean_plain_text($request->disposisi_ke) ?: null,
+            'catatan_disposisi' => clean_plain_text($request->catatan_disposisi) ?: null,
             'updated_at' => now(),
         ];
         if ($request->hasFile('file_surat')) {
@@ -306,12 +306,12 @@ class TataUsahaController extends Controller
         DB::table('surat_keluar')->insert([
             'nomor_surat' => $request->nomor_surat,
             'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
-            'tujuan' => $request->tujuan,
-            'perihal' => $request->perihal,
-            'penandatangan' => $request->penandatangan ?? 'Kepala Sekolah',
+            'tujuan' => clean_plain_text($request->tujuan),
+            'perihal' => clean_plain_text($request->perihal),
+            'penandatangan' => clean_plain_text($request->penandatangan ?? 'Kepala Sekolah') ?: 'Kepala Sekolah',
             'file_surat' => $filePath,
             'status' => $status,
-            'catatan' => $request->catatan,
+            'catatan' => clean_plain_text($request->catatan) ?: null,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -325,11 +325,11 @@ class TataUsahaController extends Controller
         $data = [
             'nomor_surat' => $request->nomor_surat,
             'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
-            'tujuan' => $request->tujuan,
-            'perihal' => $request->perihal,
-            'penandatangan' => $request->penandatangan ?? 'Kepala Sekolah',
+            'tujuan' => clean_plain_text($request->tujuan),
+            'perihal' => clean_plain_text($request->perihal),
+            'penandatangan' => clean_plain_text($request->penandatangan ?? 'Kepala Sekolah') ?: 'Kepala Sekolah',
             'status' => $status,
-            'catatan' => $request->catatan,
+            'catatan' => clean_plain_text($request->catatan) ?: null,
             'updated_at' => now(),
         ];
         if ($request->hasFile('file_surat')) {
@@ -927,12 +927,12 @@ class TataUsahaController extends Controller
             $r->nomor_surat,
             format_tanggal_indo($r->tanggal_surat),
             format_tanggal_indo($r->tanggal_diterima),
-            $r->pengirim,
-            $r->perihal,
+            clean_plain_text($r->pengirim),
+            clean_plain_text($r->perihal),
             $r->sifat ?: '-',
             $r->status ?: 'Baru',
-            $r->disposisi_ke ?: '-',
-            $r->catatan_disposisi ?: '-',
+            clean_plain_text($r->disposisi_ke) ?: '-',
+            clean_plain_text($r->catatan_disposisi) ?: '-',
         ])->all();
 
         return \App\Support\ExcelHelper::download(
@@ -950,11 +950,11 @@ class TataUsahaController extends Controller
         $data = $rows->map(fn ($r) => [
             $r->nomor_surat,
             format_tanggal_indo($r->tanggal_surat),
-            $r->tujuan,
-            $r->perihal,
-            $r->penandatangan ?: '-',
+            clean_plain_text($r->tujuan),
+            clean_plain_text($r->perihal),
+            clean_plain_text($r->penandatangan) ?: '-',
             $r->status ?: 'Draft',
-            $r->catatan ?: '-',
+            clean_plain_text($r->catatan) ?: '-',
         ])->all();
 
         return \App\Support\ExcelHelper::download(
