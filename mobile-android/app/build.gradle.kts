@@ -12,12 +12,12 @@ val appBaseUrl: String = (project.findProperty("BASE_URL") as String?)
 
 val appVersionCode: Int = (project.findProperty("VERSION_CODE") as String?)
     ?.toIntOrNull()
-    ?: 5
+    ?: 6
 
 val appVersionName: String = (project.findProperty("VERSION_NAME") as String?)
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
-    ?: "1.3.0"
+    ?: "1.4.0"
 
 android {
     namespace = "com.smanbenlutu.portal"

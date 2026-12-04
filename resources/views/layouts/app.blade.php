@@ -279,6 +279,7 @@
     <x-common.soft-nav />
     <x-mobile.offline-cache-script />
     <x-chat.global-sound-notifier />
+    <x-mobile.gps-guard />
 </body>
 
 @stack('scripts')

@@ -74,6 +74,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var lastBackPressedMs: Long = 0L
     private var lastUpdateCheckMs: Long = 0L
+    private var lastGpsPromptMs: Long = 0L
+    private var activeGpsAlert: AlertDialog? = null
     private var hasLoadedOnce = false
     private var fallbackTried = false
 
@@ -118,20 +120,31 @@ class MainActivity : AppCompatActivity() {
         val locGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        pendingGeoCallback?.let { cb ->
-            val origin = pendingGeoOrigin
-            val trusted = origin != null && isTrustedOrigin(Uri.parse(origin))
-            cb.invoke(origin, locGranted && trusted, false)
+        if (pendingGeoCallback != null) {
+            pendingGeoCallback?.let { cb ->
+                val origin = pendingGeoOrigin
+                val trusted = origin != null && isTrustedOrigin(Uri.parse(origin))
+                cb.invoke(origin, locGranted && trusted, false)
+                if (!locGranted) {
+                    showPermissionSettingsHint(
+                        "Wajib Izinkan Akses Lokasi (GPS)",
+                        "Aktifkan izin Lokasi agar aplikasi dapat memverifikasi radius sekolah saat absensi."
+                    )
+                } else {
+                    promptEnableGpsIfDisabled(true)
+                }
+                pendingGeoCallback = null
+                pendingGeoOrigin = null
+            }
+        } else if (grants.containsKey(Manifest.permission.ACCESS_FINE_LOCATION) || grants.containsKey(Manifest.permission.ACCESS_COARSE_LOCATION)) {
             if (!locGranted) {
                 showPermissionSettingsHint(
-                    "Izin Lokasi GPS Diperlukan",
-                    "Aktifkan izin Lokasi agar aplikasi dapat memverifikasi radius sekolah saat absensi."
+                    "Wajib Izinkan Akses Lokasi (GPS)",
+                    "Aplikasi SMAN Benlutu mewajibkan izin Lokasi agar presensi berada di area sekolah."
                 )
             } else {
-                promptEnableGpsIfDisabled()
+                promptEnableGpsIfDisabled(true)
             }
-            pendingGeoCallback = null
-            pendingGeoOrigin = null
         }
     }
 
@@ -262,36 +275,92 @@ class MainActivity : AppCompatActivity() {
         offlineOverlay.visibility = View.VISIBLE
     }
 
-    private fun promptEnableGpsIfDisabled() {
-        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
-        val enabled = try {
+    private fun hasLocationPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun isGpsEnabled(): Boolean {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return true
+        return try {
             lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
         } catch (_: Exception) {
             true
         }
-        if (!enabled && !isFinishing) {
-            AlertDialog.Builder(this)
-                .setTitle("GPS Belum Aktif")
-                .setMessage("Aktifkan Layanan Lokasi (GPS) pada perangkat Anda agar absensi radius sekolah akurat.")
-                .setPositiveButton("Buka Pengaturan Lokasi") { _, _ ->
-                    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                }
-                .setNegativeButton("Nanti", null)
-                .show()
+    }
+
+    private fun ensureLocationAndGpsReady(forcePrompt: Boolean = false) {
+        if (isFinishing || isDestroyed) return
+        if (hasLocationPermission() && isGpsEnabled()) {
+            activeGpsAlert?.dismiss()
+            activeGpsAlert = null
+            return
         }
+
+        val now = System.currentTimeMillis()
+        if (!forcePrompt && (now - lastGpsPromptMs) < 30_000L) return
+        if (activeGpsAlert?.isShowing == true) return
+
+        if (!hasLocationPermission()) {
+            val prefs = getSharedPreferences("smanben_notifs", Context.MODE_PRIVATE)
+            val askedBefore = prefs.getBoolean("gps_perm_asked", false)
+            val shouldShowRationale = shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
+            if (!askedBefore || shouldShowRationale) {
+                lastGpsPromptMs = now
+                prefs.edit().putBoolean("gps_perm_asked", true).apply()
+                runtimePermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    )
+                )
+            } else {
+                lastGpsPromptMs = now
+                showPermissionSettingsHint(
+                    "Wajib Izinkan Akses Lokasi (GPS)",
+                    "Izin Lokasi belum diaktifkan. Aplikasi mewajibkan akses GPS untuk absensi di lokasi sekolah. Ketuk Pengaturan Aplikasi lalu aktifkan Izin → Lokasi."
+                )
+            }
+            return
+        }
+
+        promptEnableGpsIfDisabled(forcePrompt)
+    }
+
+    private fun promptEnableGpsIfDisabled(force: Boolean = false) {
+        if (isGpsEnabled() || isFinishing || isDestroyed) return
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastGpsPromptMs) < 30_000L) return
+        if (activeGpsAlert?.isShowing == true) return
+        lastGpsPromptMs = now
+        activeGpsAlert = AlertDialog.Builder(this)
+            .setTitle("Wajib Aktifkan GPS")
+            .setMessage("GPS pada HP Anda belum aktif. Wajib aktifkan Layanan Lokasi (GPS) agar aplikasi SMAN Benlutu dan absensi radius sekolah dapat digunakan.")
+            .setPositiveButton("Aktifkan GPS Sekarang") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                } catch (_: Exception) {
+                }
+            }
+            .setNegativeButton("Nanti", null)
+            .show()
     }
 
     private fun showPermissionSettingsHint(title: String, message: String) {
-        if (isFinishing) return
-        AlertDialog.Builder(this)
+        if (isFinishing || isDestroyed) return
+        if (activeGpsAlert?.isShowing == true) return
+        activeGpsAlert = AlertDialog.Builder(this)
             .setTitle(title)
             .setMessage(message)
             .setPositiveButton("Pengaturan Aplikasi") { _, _ ->
-                val intent = Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", packageName, null)
-                )
-                startActivity(intent)
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null)
+                    )
+                    startActivity(intent)
+                } catch (_: Exception) {
+                }
             }
             .setNegativeButton("Tutup", null)
             .show()
@@ -356,6 +425,38 @@ class MainActivity : AppCompatActivity() {
             val safeUrl = if (url.isNullOrBlank() || url.startsWith("/") || isTrustedUrl(url)) url else "/app"
             val key = "js_${System.currentTimeMillis()}_${cleanTitle.hashCode()}"
             NotificationHelper.showNotification(applicationContext, key, cleanTitle, body, safeUrl)
+        }
+
+        @JavascriptInterface
+        fun isLocationPermissionGranted(): Boolean {
+            return if (!currentWebHost.equals(baseHost, ignoreCase = true)) false else hasLocationPermission()
+        }
+
+        @JavascriptInterface
+        fun isGpsProviderEnabled(): Boolean {
+            return if (!currentWebHost.equals(baseHost, ignoreCase = true)) false else isGpsEnabled()
+        }
+
+        @JavascriptInterface
+        fun isGpsReady(): Boolean {
+            return if (!currentWebHost.equals(baseHost, ignoreCase = true)) false else (hasLocationPermission() && isGpsEnabled())
+        }
+
+        @JavascriptInterface
+        fun requestLocationPermission() {
+            if (!currentWebHost.equals(baseHost, ignoreCase = true)) return
+            runOnUiThread { ensureLocationAndGpsReady(true) }
+        }
+
+        @JavascriptInterface
+        fun openLocationSettings() {
+            if (!currentWebHost.equals(baseHost, ignoreCase = true)) return
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                } catch (_: Exception) {
+                }
+            }
         }
     }
 
@@ -472,6 +573,7 @@ class MainActivity : AppCompatActivity() {
                             NotificationAlarmReceiver.schedule(this@MainActivity)
                             ChatSyncService.start(this@MainActivity)
                             promptBatteryOptimizationExemptionOnce()
+                            ensureLocationAndGpsReady(false)
                         }
                     }
                 }
@@ -628,6 +730,15 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         startForegroundNotificationPolling()
+        if (hasLocationPermission() && isGpsEnabled()) {
+            activeGpsAlert?.dismiss()
+            activeGpsAlert = null
+        } else {
+            val path = webView.url?.let { Uri.parse(it).path.orEmpty() }.orEmpty()
+            if (path.startsWith("/app") || path.startsWith("/gtk") || path.startsWith("/siswa")) {
+                ensureLocationAndGpsReady(false)
+            }
+        }
         val now = System.currentTimeMillis()
         if (now - lastUpdateCheckMs > 15 * 60 * 1000L) {
             lastUpdateCheckMs = now
