@@ -1,4 +1,4 @@
-@props(['settings', 'gtkList' => collect(), 'siswaList' => collect()])
+@props(['settings', 'gtkList' => collect(), 'siswaList' => collect(), 'waLastGroupStatus' => null])
 
 <div class="rounded-2xl border border-gray-200 bg-gray-50/60 p-4 sm:p-5 dark:border-gray-800 dark:bg-gray-800/30 space-y-4">
     <div>
@@ -25,15 +25,32 @@
 
         <div>
             <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
-                ID Grup WA Sekolah (Opsional)
+                ID Grup WA Sekolah (Laporan Real-Time GTK)
             </label>
-            <input type="text" name="fonnte_group_target" id="input-fonnte-group"
-                value="{{ old('fonnte_group_target', $settings->fonnte_group_target ?? '') }}"
-                placeholder="Contoh: 1203631234567890@g.us"
-                class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white" />
-            <span class="text-[11px] text-gray-400 mt-1 block">Grup untuk notifikasi absen masuk, dinas luar, dan ulang tahun GTK otomatis (akhiri dengan <code>@g.us</code>).</span>
+            <div class="flex gap-2">
+                <input type="text" name="fonnte_group_target" id="input-fonnte-group"
+                    value="{{ old('fonnte_group_target', $settings->fonnte_group_target ?: '120363426375358896@g.us') }}"
+                    placeholder="Contoh: 120363426375358896@g.us"
+                    class="h-10 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white" />
+                <button type="button" id="btn-test-group-wa"
+                    class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-brand-500 px-3.5 text-xs font-semibold text-white hover:bg-brand-600 transition shrink-0 cursor-pointer"
+                    title="Uji kirim pesan langsung ke Grup WA Sekolah">
+                    <x-svg.send class="size-3.5" />
+                    <span>Test Grup</span>
+                </button>
+            </div>
+            <span class="text-[11px] text-gray-400 mt-1 block">Grup untuk laporan real-time absen GTK, dinas luar, dan ulang tahun (akhiri dengan <code>@g.us</code>).</span>
         </div>
     </div>
+
+    @if(!empty($waLastGroupStatus))
+        <div class="rounded-xl border px-3.5 py-2.5 text-xs {{ !empty($waLastGroupStatus['ok']) ? 'border-success-200 bg-success-50/70 text-success-800 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-300' : 'border-error-200 bg-error-50/70 text-error-800 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300' }}">
+            <span class="font-bold">Status Laporan Grup WA Terakhir ({{ $waLastGroupStatus['sent_at'] ?? '-' }}):</span>
+            {{ $waLastGroupStatus['gtk_name'] ?? 'GTK' }} ({{ $waLastGroupStatus['jenis'] ?? '-' }} - {{ $waLastGroupStatus['status'] ?? '-' }}) &rarr;
+            <strong>{{ !empty($waLastGroupStatus['ok']) ? 'Terkirim' : 'Gagal' }}</strong>
+            ({{ $waLastGroupStatus['target'] ?? '-' }}: {{ $waLastGroupStatus['detail'] ?? '-' }})
+        </div>
+    @endif
 
     <!-- 3 Interactive Simulators -->
     <div class="pt-3 border-t border-gray-200/70 dark:border-gray-700/70 space-y-3">

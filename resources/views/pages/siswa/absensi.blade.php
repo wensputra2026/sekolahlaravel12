@@ -263,6 +263,7 @@
     const SCHOOL_LAT = {{ (float) ($settings->latitude ?? -9.8925) }};
     const SCHOOL_LNG = {{ (float) ($settings->longitude ?? 124.2171) }};
     const MAX_RADIUS = {{ (int) ($settings->radius ?? 100) }};
+    const ALLOW_OUTSIDE = {{ empty($strictSchoolOnly) && (int) ($settings->allow_outside_siswa ?? 0) === 1 ? 'true' : 'false' }};
     const SUBMIT_URL = @json(route('siswa.absensi.submit'));
     const CSRF_TOKEN = @json(csrf_token());
 
@@ -332,7 +333,7 @@
                 const acc = Math.round(pos.coords.accuracy || 0);
                 if (accInfo) accInfo.textContent = 'Akurasi: ±' + acc + ' m';
 
-                const inRadius = userDistance <= MAX_RADIUS;
+                const inRadius = ALLOW_OUTSIDE || userDistance <= MAX_RADIUS;
                 if (gpsBadge) {
                     gpsBadge.textContent = inRadius ? 'GPS Siap' : 'Di Luar Radius';
                     gpsBadge.className = 'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ' + (inRadius ? 'bg-emerald-400 text-gray-900' : 'bg-rose-500 text-white');
@@ -351,6 +352,17 @@
     }
 
     window.takeSnapshot = async function (type, forceStatus = '', customKeterangan = '') {
+        if (!ALLOW_OUTSIDE) {
+            if (!userLat || !userLng) {
+                showError('Lokasi GPS perangkat belum aktif/terbaca. Aktifkan GPS dan pastikan Anda berada di area sekolah.');
+                return;
+            }
+            if (MAX_RADIUS > 0 && userDistance > MAX_RADIUS) {
+                showError('Anda berada di luar lokasi sekolah (' + Math.round(userDistance) + ' m dari batas ' + MAX_RADIUS + ' m). Absensi wajib dilakukan di lokasi sekolah.');
+                return;
+            }
+        }
+
         let keterangan = (customKeterangan || '').trim();
         if (forceStatus === 'Izin Terlambat' && !keterangan) {
             window.dispatchEvent(new CustomEvent('open-izin-terlambat-modal'));

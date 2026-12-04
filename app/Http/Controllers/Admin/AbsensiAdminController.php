@@ -38,6 +38,7 @@ class AbsensiAdminController extends Controller
             'title' => 'Pengaturan Absensi',
             'settings' => $settings,
             'waReminders' => $this->absensiService->getWaReminderSettings(),
+            'waLastGroupStatus' => $this->absensiService->getLastGroupWaStatus(),
             'gtkList' => $gtkList,
             'siswaList' => $siswaList,
             'dinasLuarList' => $dinasLuarList,
@@ -61,13 +62,17 @@ class AbsensiAdminController extends Controller
             'face_threshold' => 'nullable|numeric|min:0.35|max:0.70',
         ]);
 
+        $rawGroupTarget = trim((string) ($validated['fonnte_group_target'] ?? ''));
+        $cleanGroupTarget = $rawGroupTarget !== '' ? $this->absensiService->normalizePhone($rawGroupTarget) : '';
+        $strictSchoolOnly = $request->has('strict_school_location');
+
         $data = [
             'latitude' => trim($validated['latitude']),
             'longitude' => trim($validated['longitude']),
             'radius' => (int) $validated['radius'],
             'fonnte_token' => trim((string) ($validated['fonnte_token'] ?? '')),
-            'fonnte_group_target' => trim((string) ($validated['fonnte_group_target'] ?? '')),
-            'allow_outside_siswa' => $request->has('allow_outside_siswa') ? 1 : 0,
+            'fonnte_group_target' => $cleanGroupTarget,
+            'allow_outside_siswa' => (!$strictSchoolOnly && $request->has('allow_outside_siswa')) ? 1 : 0,
             'jam_masuk_mulai' => $this->absensiService->normalizeTime($validated['jam_masuk_mulai'], '06:00:00'),
             'jam_masuk_selesai' => $this->absensiService->normalizeTime($validated['jam_masuk_selesai'], '07:30:00'),
             'jam_pulang_mulai' => $this->absensiService->normalizeTime($validated['jam_pulang_mulai'], '14:00:00'),
@@ -91,11 +96,13 @@ class AbsensiAdminController extends Controller
             DB::table('absensi_settings')->insert($data);
         }
 
-        // Sync GTK Outside Attendance Permissions
-        $allowedGtkIds = array_filter(array_map('intval', (array) $request->input('allowed_gtk', [])));
+        // Sync GTK Outside Attendance Permissions (strict school mode forces all GTK inside school radius)
         DB::table('gtk')->update(['allow_outside_attendance' => 0]);
-        if (!empty($allowedGtkIds)) {
-            DB::table('gtk')->whereIn('id', $allowedGtkIds)->update(['allow_outside_attendance' => 1]);
+        if (!$strictSchoolOnly) {
+            $allowedGtkIds = array_filter(array_map('intval', (array) $request->input('allowed_gtk', [])));
+            if (!empty($allowedGtkIds)) {
+                DB::table('gtk')->whereIn('id', $allowedGtkIds)->update(['allow_outside_attendance' => 1]);
+            }
         }
 
         // Persist automated Fonnte WA Reminder scheduler settings
@@ -118,6 +125,7 @@ class AbsensiAdminController extends Controller
             'wa_birthday_gtk_enabled' => $request->has('wa_birthday_gtk_enabled') ? '1' : '0',
             'wa_group_gtk_absen_enabled' => $request->has('wa_group_gtk_absen_enabled') ? '1' : '0',
             'wa_daily_limit' => (string) max(20, min(1000, (int) $request->input('wa_daily_limit', 150))),
+            'strict_school_location' => $strictSchoolOnly ? '1' : '0',
         ]);
 
         return redirect()->route('admin.absensi.settings')->with('success', 'Pengaturan absensi, jam kerja, dan pengingat WA Fonnte berhasil diperbarui.');

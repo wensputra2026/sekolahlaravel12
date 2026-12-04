@@ -495,6 +495,10 @@ class SiswaPortalController extends Controller
             ->paginate(10)
             ->withQueryString();
 
+        $absensiSvc = app(\App\Services\AbsensiService::class);
+        $waCfg = $absensiSvc->getWaReminderSettings();
+        $strictSchoolOnly = ($waCfg['strict_school_location'] ?? '1') === '1';
+
         $faceService = app(\App\Services\FaceRecognitionService::class);
         $faceCfg = $faceService->getSettings($setting);
         $storedVec = $siswa ? $faceService->parseDescriptor($siswa->face_descriptor ?? null) : null;
@@ -506,6 +510,7 @@ class SiswaPortalController extends Controller
             'todayLogs' => $todayLogs,
             'settings' => $setting,
             'setting' => $setting,
+            'strictSchoolOnly' => $strictSchoolOnly,
             'stats' => $stats,
             'summary' => $summary,
             'bulan' => $bulan,
@@ -559,12 +564,41 @@ class SiswaPortalController extends Controller
                 : redirect()->back()->with('error', $msg);
         }
 
-        // Server-side 128-D Face Recognition & Liveness Verification for Siswa Masuk/Pulang
-        $faceVerified = false;
-        $faceScore = null;
-        $livenessVerified = false;
+        // Server-side GPS Radius Geofence & 128-D Face Recognition Verification for Siswa Masuk/Pulang
+        $absensiSvc = app(\App\Services\AbsensiService::class);
+        $waCfg = $absensiSvc->getWaReminderSettings();
+        $strictSchoolOnly = ($waCfg['strict_school_location'] ?? '1') === '1';
+        $allowOutsideSiswa = !$strictSchoolOnly && ((int) ($setting->allow_outside_siswa ?? 0) === 1);
+
+        $lat = (float) ($request->input('latitude') ?: 0);
+        $lng = (float) ($request->input('longitude') ?: 0);
+        $jarak = 0.0;
+        if (abs($lat) >= 0.0001 && abs($lng) >= 0.0001 && !empty($setting->latitude) && !empty($setting->longitude)) {
+            $jarak = $absensiSvc->calculateDistanceMeters(
+                $lat,
+                $lng,
+                (float) $setting->latitude,
+                (float) $setting->longitude
+            );
+        }
 
         if ($manualStatus === '' && $forceStatus === '') {
+            $maxRadius = (float) ($setting->radius ?? 100);
+            if (!$allowOutsideSiswa) {
+                if (abs($lat) < 0.0001 || abs($lng) < 0.0001) {
+                    $msg = 'Lokasi GPS perangkat tidak terbaca. Aktifkan GPS dan pastikan Anda berada di lokasi sekolah.';
+                    return $isAjax
+                        ? response()->json(['status' => false, 'message' => $msg], 422)
+                        : redirect()->back()->with('error', $msg);
+                }
+                if ($maxRadius > 0 && $jarak > $maxRadius) {
+                    $msg = 'Anda berada di luar lokasi sekolah (' . round($jarak) . ' m dari batas radius ' . round($maxRadius) . ' m). Absensi wajib dilakukan di lokasi sekolah.';
+                    return $isAjax
+                        ? response()->json(['status' => false, 'message' => $msg], 422)
+                        : redirect()->back()->with('error', $msg);
+                }
+            }
+
             $faceService = app(\App\Services\FaceRecognitionService::class);
             $faceCfg = $faceService->getSettings($setting);
 
@@ -615,6 +649,10 @@ class SiswaPortalController extends Controller
             $lampiranPath = $fname;
         }
 
+        $faceVerified = false;
+        $faceScore = null;
+        $livenessVerified = false;
+
         $isAutoApproved = in_array($status, ['Hadir', 'Tepat Waktu', 'Terlambat'], true) && $manualStatus === '' && $forceStatus === '';
 
         $data = [
@@ -624,9 +662,9 @@ class SiswaPortalController extends Controller
             'jam' => now()->format('H:i:s'),
             'jenis' => $jenis,
             'status' => $status,
-            'latitude' => (string) ($request->input('latitude') ?? '0'),
-            'longitude' => (string) ($request->input('longitude') ?? '0'),
-            'jarak' => (float) ($request->input('jarak') ?? 0),
+            'latitude' => (string) ($lat ?: '0'),
+            'longitude' => (string) ($lng ?: '0'),
+            'jarak' => round($jarak, 2),
             'foto' => $fotoFilename,
             'status_konfirmasi' => $isAutoApproved ? 'Disetujui' : 'Pending',
             'keterangan' => $request->input('keterangan') ?: null,

@@ -41,6 +41,10 @@ trait HandlesGtkAbsensi
                 ->first();
         }
 
+        $absensiSvc = app(\App\Services\AbsensiService::class);
+        $waCfg = $absensiSvc->getWaReminderSettings();
+        $strictSchoolOnly = ($waCfg['strict_school_location'] ?? '1') === '1';
+
         $faceService = app(\App\Services\FaceRecognitionService::class);
         $faceCfg = $faceService->getSettings($settings);
         $storedVec = $gtk ? $faceService->parseDescriptor($gtk->face_descriptor ?? null) : null;
@@ -49,6 +53,7 @@ trait HandlesGtkAbsensi
             'title' => 'Absensi Mandiri GTK',
             'gtk' => $gtk,
             'settings' => $settings,
+            'strictSchoolOnly' => $strictSchoolOnly,
             'todayLogs' => $todayLogs,
             'monthLogs' => $monthLogs,
             'dinasLuar' => $dinasLuar,
@@ -182,10 +187,11 @@ trait HandlesGtkAbsensi
 
         $lat = (float) ($request->input('latitude') ?: 0);
         $lng = (float) ($request->input('longitude') ?: 0);
-        $jarak = (float) ($request->input('jarak') ?: 0);
+        $absensiSvc = app(\App\Services\AbsensiService::class);
+        $jarak = 0.0;
 
-        if ($lat && $lng && !empty($settings->latitude) && !empty($settings->longitude)) {
-            $jarak = $this->calculateHaversineMeters(
+        if (abs($lat) >= 0.0001 && abs($lng) >= 0.0001 && !empty($settings->latitude) && !empty($settings->longitude)) {
+            $jarak = $absensiSvc->calculateDistanceMeters(
                 $lat,
                 $lng,
                 (float) $settings->latitude,
@@ -193,14 +199,26 @@ trait HandlesGtkAbsensi
             );
         }
 
-        $allowOutside = (int) ($gtk->allow_outside_attendance ?? 0) === 1;
+        $waCfg = $absensiSvc->getWaReminderSettings();
+        $strictSchoolOnly = ($waCfg['strict_school_location'] ?? '1') === '1';
+        $allowOutside = !$strictSchoolOnly && ((int) ($gtk->allow_outside_attendance ?? 0) === 1);
         $maxRadius = (float) ($settings->radius ?? 100);
-        if (!$allowOutside && $lat && $lng && $maxRadius > 0 && $jarak > $maxRadius) {
-            return $this->absensiResponse(
-                $request,
-                false,
-                'Anda berada di luar radius geofence sekolah (' . round($jarak) . ' m dari batas ' . round($maxRadius) . ' m).'
-            );
+
+        if (!$allowOutside) {
+            if (abs($lat) < 0.0001 || abs($lng) < 0.0001) {
+                return $this->absensiResponse(
+                    $request,
+                    false,
+                    'Lokasi GPS perangkat tidak terbaca. Aktifkan GPS dan pastikan Anda berada di lokasi sekolah.'
+                );
+            }
+            if ($maxRadius > 0 && $jarak > $maxRadius) {
+                return $this->absensiResponse(
+                    $request,
+                    false,
+                    'Anda berada di luar lokasi sekolah (' . round($jarak) . ' m dari batas radius ' . round($maxRadius) . ' m). Absensi wajib dilakukan di lokasi sekolah.'
+                );
+            }
         }
 
         // Server-side 128-D Face Recognition & Liveness Verification (Anti-Titip Absen)

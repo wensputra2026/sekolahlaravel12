@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 class AbsensiService
@@ -53,13 +54,31 @@ class AbsensiService
     }
 
     /**
-     * Normalize Indonesian phone number to 62xxx (unless it is a WhatsApp group @g.us).
+     * Calculate Haversine distance in meters between two GPS coordinates.
+     */
+    public function calculateDistanceMeters(float $lat1, float $lng1, float $lat2, float $lng2): float
+    {
+        $earthRadius = 6371000.0;
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLng = deg2rad($lng2 - $lng1);
+        $a = sin($dLat / 2) * sin($dLat / 2)
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLng / 2) * sin($dLng / 2);
+        $c = 2 * atan2(sqrt($a), sqrt(max(0.0, 1.0 - $a)));
+
+        return $earthRadius * $c;
+    }
+
+    /**
+     * Normalize Indonesian phone number to 62xxx (or extract clean @g.us group ID).
      */
     public function normalizePhone(string $target): string
     {
         $target = trim($target);
-        if (str_contains($target, '@g.us')) {
-            return $target;
+        if (str_contains(strtolower($target), '@g.us')) {
+            if (preg_match('/([0-9\-]+@g\.us)/i', $target, $m)) {
+                return strtolower($m[1]);
+            }
+            return strtolower($target);
         }
         $clean = preg_replace('/[^0-9]/', '', $target);
         if (str_starts_with($clean, '0')) {
@@ -131,44 +150,56 @@ class AbsensiService
         }
 
         try {
+            $postFields = [
+                'target' => $normalizedTarget,
+                'message' => $message,
+            ];
+            if ($isGroup || $bypassCap) {
+                $postFields['delay'] = '0';
+            } else {
+                $postFields['countryCode'] = '62';
+                $postFields['typing'] = 'true';
+                $postFields['delay'] = '5-12';
+            }
+
             $ch = curl_init();
             curl_setopt_array($ch, [
                 CURLOPT_URL => 'https://api.fonnte.com/send',
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_ENCODING => '',
                 CURLOPT_MAXREDIRS => 10,
-                CURLOPT_TIMEOUT => 12,
+                CURLOPT_CONNECTTIMEOUT => 8,
+                CURLOPT_TIMEOUT => 20,
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
                 CURLOPT_CUSTOMREQUEST => 'POST',
-                CURLOPT_POSTFIELDS => [
-                    'target' => $normalizedTarget,
-                    'message' => $message,
-                    'countryCode' => '62',
-                    'typing' => 'true',
-                    'delay' => '5-12',
-                ],
+                CURLOPT_POSTFIELDS => $postFields,
                 CURLOPT_HTTPHEADER => [
                     'Authorization: ' . $token,
                 ],
             ]);
             $raw = curl_exec($ch);
+            $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $err = curl_error($ch);
             curl_close($ch);
 
             if ($err) {
-                return ['status' => false, 'message' => 'Koneksi gagal: ' . $err];
+                Log::warning('Fonnte curl error', ['target' => $normalizedTarget, 'error' => $err]);
+                return ['status' => false, 'target' => $normalizedTarget, 'message' => 'Koneksi gagal: ' . $err];
             }
 
             $decoded = json_decode((string) $raw, true) ?: [];
-            $ok = !empty($decoded['status']);
+            $ok = !empty($decoded['status']) && $httpCode < 400;
             if ($ok) {
                 try {
                     $cacheKey = 'fonnte_daily_sent_' . date('Y-m-d');
                     Cache::put($cacheKey, $sentToday + 1, now()->endOfDay()->addHour());
                 } catch (\Throwable) {
                 }
+            } else {
+                Log::warning('Fonnte send rejected', ['target' => $normalizedTarget, 'http' => $httpCode, 'response' => $decoded ?: $raw]);
             }
+
             return [
                 'status' => $ok,
                 'target' => $normalizedTarget,
@@ -176,7 +207,8 @@ class AbsensiService
                 'fonnte' => $decoded,
             ];
         } catch (\Throwable $e) {
-            return ['status' => false, 'message' => $e->getMessage()];
+            Log::warning('Fonnte exception', ['target' => $normalizedTarget, 'error' => $e->getMessage()]);
+            return ['status' => false, 'target' => $normalizedTarget, 'message' => $e->getMessage()];
         }
     }
 
@@ -269,6 +301,7 @@ class AbsensiService
             'wa_birthday_gtk_enabled' => '1',
             'wa_group_gtk_absen_enabled' => '1',
             'wa_daily_limit' => '150',
+            'strict_school_location' => '1',
         ];
 
         if (!Schema::hasTable('settings')) {
@@ -305,6 +338,7 @@ class AbsensiService
             'wa_birthday_gtk_enabled',
             'wa_group_gtk_absen_enabled',
             'wa_daily_limit',
+            'strict_school_location',
         ];
 
         $hasUpdatedAt = Schema::hasColumn('settings', 'updated_at');
@@ -410,8 +444,9 @@ class AbsensiService
 
             $settings = $this->getSettings();
             $token = trim((string) ($settings->fonnte_token ?? ''));
-            $groupTarget = trim((string) ($settings->fonnte_group_target ?? ''));
+            $groupTarget = $this->normalizePhone((string) ($settings->fonnte_group_target ?? ''));
             if ($token === '' || $groupTarget === '') {
+                $this->recordLastGroupWaStatus(false, $groupTarget ?: '-', 'Token Fonnte atau ID Grup WA belum diisi.', $gtk->nama ?? 'GTK', $jenis, $status);
                 return;
             }
 
@@ -431,9 +466,43 @@ class AbsensiService
                 . "• Tanggal: {$tglLabel}\n"
                 . "• Pukul: {$jamShort}{$jarakLine}{$ketLine}";
 
-            $this->sendFonnte($groupTarget, $msg);
+            $res = $this->sendFonnte($groupTarget, $msg, null, true);
+            $this->recordLastGroupWaStatus(
+                !empty($res['status']),
+                $groupTarget,
+                (string) ($res['detail'] ?? $res['message'] ?? ''),
+                $gtk->nama ?? 'GTK',
+                $jenis,
+                $status
+            );
+        } catch (\Throwable $e) {
+            $this->recordLastGroupWaStatus(false, '-', $e->getMessage(), $gtk->nama ?? 'GTK', $jenis, $status);
+        }
+    }
+
+    public function getLastGroupWaStatus(): ?array
+    {
+        try {
+            $val = Cache::get('fonnte_last_group_status');
+            return is_array($val) ? $val : null;
         } catch (\Throwable) {
-            // Never block GTK attendance submission
+            return null;
+        }
+    }
+
+    private function recordLastGroupWaStatus(bool $ok, string $target, string $detail, string $gtkName, string $jenis, string $status): void
+    {
+        try {
+            Cache::put('fonnte_last_group_status', [
+                'ok' => $ok,
+                'target' => $target,
+                'detail' => $detail,
+                'gtk_name' => $gtkName,
+                'jenis' => $jenis,
+                'status' => $status,
+                'sent_at' => now()->format('d/m/Y H:i:s'),
+            ], now()->addDays(7));
+        } catch (\Throwable) {
         }
     }
 }

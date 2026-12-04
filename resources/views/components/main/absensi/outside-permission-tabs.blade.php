@@ -1,6 +1,7 @@
-@props(['gtkList' => collect(), 'settings'])
+@props(['gtkList' => collect(), 'settings', 'waReminders' => []])
 
 @php
+    $strictSchoolOnly = ($waReminders['strict_school_location'] ?? '1') === '1';
     $preselectedIds = collect($gtkList)
         ->filter(fn ($g) => !empty($g->allow_outside_attendance))
         ->pluck('id')
@@ -10,10 +11,12 @@
 @endphp
 
 <div x-data="{
+    strictSchool: {{ $strictSchoolOnly ? 'true' : 'false' }},
     activeTab: 'gtk',
     searchGtk: '',
     selectedGtk: {{ json_encode($preselectedIds) }},
     toggleGtk(id) {
+        if (this.strictSchool) return;
         if (this.selectedGtk.includes(id)) {
             this.selectedGtk = this.selectedGtk.filter(i => i !== id);
         } else {
@@ -21,6 +24,30 @@
         }
     }
 }" class="rounded-2xl border border-gray-200 bg-gray-50/60 p-4 sm:p-5 dark:border-gray-800 dark:bg-gray-800/30 space-y-4">
+    <label for="strict_school_location"
+        class="flex items-start justify-between gap-3 rounded-xl border p-3.5 cursor-pointer transition"
+        :class="strictSchool
+            ? 'border-success-300 bg-success-50/80 dark:border-success-500/30 dark:bg-success-500/10'
+            : 'border-warning-200 bg-warning-50/60 dark:border-warning-500/30 dark:bg-warning-500/10'">
+        <div>
+            <span class="block text-xs sm:text-sm font-bold text-gray-900 dark:text-white">
+                Wajib Absen di Lokasi Sekolah (Blokir Semua Absensi dari Luar Sekolah)
+            </span>
+            <span class="mt-0.5 block text-[11px] text-gray-600 dark:text-gray-300">
+                Jika dicentang, seluruh GTK dan Siswa <strong>wajib</strong> mengaktifkan GPS dan berada di dalam lingkaran radius lokasi sekolah saat absen Masuk/Pulang (pengecualian luar radius dinonaktifkan).
+            </span>
+        </div>
+        <input type="checkbox" id="strict_school_location" name="strict_school_location" value="1"
+            x-model="strictSchool"
+            {{ $strictSchoolOnly ? 'checked' : '' }}
+            class="mt-0.5 size-5 shrink-0 rounded border-gray-300 text-success-600 focus:ring-success-500" />
+    </label>
+
+    <div x-show="strictSchool" class="rounded-xl border border-success-200 bg-white/90 px-3.5 py-2.5 text-xs font-medium text-success-700 dark:border-success-500/20 dark:bg-gray-900/60 dark:text-success-300">
+        Mode Lokasi Sekolah Ketat aktif: Tidak ada GTK maupun Siswa yang dapat melakukan absensi dari luar radius sekolah.
+    </div>
+
+    <div x-show="!strictSchool" x-cloak class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
             <h4 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-gray-800 dark:text-white flex items-center gap-2">
@@ -105,5 +132,6 @@
                 </span>
             </div>
         </label>
+    </div>
     </div>
 </div>

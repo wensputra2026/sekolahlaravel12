@@ -6,12 +6,13 @@
     'izinLabel' => 'Lapor Izin / Sakit / Dinas Luar',
     'showIzinTerlambat' => true,
     'faceConfig' => null,
+    'strictSchoolOnly' => true,
 ])
 
 @php
     $hasMasuk = $todayLogs->contains(fn ($l) => ($l->jenis ?? '') === 'Masuk');
     $hasPulang = $todayLogs->contains(fn ($l) => ($l->jenis ?? '') === 'Pulang');
-    $allowOutside = (int) ($gtk->allow_outside_attendance ?? 0) === 1;
+    $allowOutside = empty($strictSchoolOnly) && (int) ($gtk->allow_outside_attendance ?? 0) === 1;
     $faceEnabled = !empty($faceConfig['enabled']);
     $faceEnrolled = !empty($faceConfig['enrolled']);
     $faceBlocksSubmit = $faceEnabled && !$faceEnrolled;

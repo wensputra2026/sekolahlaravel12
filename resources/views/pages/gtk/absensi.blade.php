@@ -36,7 +36,7 @@
     {{-- 2. Main 2-Column Layout: Left (Camera + Controls) & Right (History + Location + Monthly Stats) --}}
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
         <div class="lg:col-span-7">
-            <x-main.gtk.absensi-camera-card :gtk="$gtk ?? null" :settings="$settings ?? null" :todayLogs="$todayLogs" :dinasLuar="$dinasLuar ?? null" :faceConfig="$faceConfig ?? null" />
+            <x-main.gtk.absensi-camera-card :gtk="$gtk ?? null" :settings="$settings ?? null" :todayLogs="$todayLogs" :dinasLuar="$dinasLuar ?? null" :faceConfig="$faceConfig ?? null" :strictSchoolOnly="$strictSchoolOnly ?? true" />
         </div>
         <div class="lg:col-span-5">
             <x-main.gtk.absensi-history-stats :todayLogs="$todayLogs" :settings="$settings ?? null" :stats="$stats ?? []" />
@@ -54,7 +54,7 @@
     const SCHOOL_LAT = {{ (float) ($settings->latitude ?? -9.8925) }};
     const SCHOOL_LNG = {{ (float) ($settings->longitude ?? 124.2171) }};
     const MAX_RADIUS = {{ (int) ($settings->radius ?? 100) }};
-    const ALLOW_OUTSIDE = {{ (int) ($gtk->allow_outside_attendance ?? 0) === 1 ? 'true' : 'false' }};
+    const ALLOW_OUTSIDE = {{ empty($strictSchoolOnly) && (int) ($gtk->allow_outside_attendance ?? 0) === 1 ? 'true' : 'false' }};
     const SUBMIT_URL = @json(route('gtk.absensi.submit'));
     const CSRF_TOKEN = @json(csrf_token());
 
@@ -149,6 +149,17 @@
 
     // Global snapshot & submit handler
     window.takeSnapshot = async function (type, forceStatus = '', customKeterangan = '') {
+        if (!ALLOW_OUTSIDE) {
+            if (!userLat || !userLng) {
+                showError('Lokasi GPS perangkat belum aktif/terbaca. Aktifkan GPS dan pastikan Anda berada di area sekolah.');
+                return;
+            }
+            if (MAX_RADIUS > 0 && userDistance > MAX_RADIUS) {
+                showError('Anda berada di luar lokasi sekolah (' + Math.round(userDistance) + ' m dari batas ' + MAX_RADIUS + ' m). Absensi wajib dilakukan di lokasi sekolah.');
+                return;
+            }
+        }
+
         let keterangan = (customKeterangan || '').trim();
         if (forceStatus === 'Izin Terlambat' && !keterangan) {
             window.dispatchEvent(new CustomEvent('open-izin-terlambat-modal'));

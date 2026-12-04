@@ -45,10 +45,10 @@
                 <x-main.absensi.location-radius-card :settings="$settings" />
 
                 <!-- 2. Tab Izin Absensi Luar Lokasi (Bebas Radius) -->
-                <x-main.absensi.outside-permission-tabs :gtkList="$gtkList" :settings="$settings" />
+                <x-main.absensi.outside-permission-tabs :gtkList="$gtkList" :settings="$settings" :waReminders="$waReminders ?? []" />
 
                 <!-- 3. Konfigurasi & 3 Simulator WhatsApp (Fonnte) -->
-                <x-main.absensi.fonnte-wa-card :settings="$settings" :gtkList="$gtkList" :siswaList="$siswaList" />
+                <x-main.absensi.fonnte-wa-card :settings="$settings" :gtkList="$gtkList" :siswaList="$siswaList" :waLastGroupStatus="$waLastGroupStatus ?? null" />
 
                 <hr class="border-gray-100 dark:border-gray-800" />
 
@@ -119,10 +119,10 @@
 
                 <!-- Notifikasi WA Real-Time ke Orang Tua / Wali Siswa & Grup WA Sekolah -->
                 @php
-                    $waParentEnabled = ($waReminder['wa_parent_notify_enabled'] ?? '0') === '1';
-                    $waParentEvents = $waReminder['wa_parent_notify_events'] ?? 'all';
-                    $waBirthdayEnabled = ($waReminder['wa_birthday_gtk_enabled'] ?? '1') === '1';
-                    $waGroupGtkAbsenEnabled = ($waReminder['wa_group_gtk_absen_enabled'] ?? '1') === '1';
+                    $waParentEnabled = ($waReminders['wa_parent_notify_enabled'] ?? '0') === '1';
+                    $waParentEvents = $waReminders['wa_parent_notify_events'] ?? 'all';
+                    $waBirthdayEnabled = ($waReminders['wa_birthday_gtk_enabled'] ?? '1') === '1';
+                    $waGroupGtkAbsenEnabled = ($waReminders['wa_group_gtk_absen_enabled'] ?? '1') === '1';
                 @endphp
                 <div class="space-y-3 pt-4 border-t border-gray-100 dark:border-gray-800">
                     <div>
@@ -163,7 +163,7 @@
                             </select>
                         </div>
                         @php
-                            $waDailyLimit = (int) ($waReminder['wa_daily_limit'] ?? 150);
+                            $waDailyLimit = (int) ($waReminders['wa_daily_limit'] ?? 150);
                             $waSentToday = app(\App\Services\AbsensiService::class)->getTodayWaSentCount();
                         @endphp
                         <div class="md:col-span-2 rounded-xl border border-success-200/80 bg-success-50/50 p-4 dark:border-success-500/20 dark:bg-success-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -381,9 +381,39 @@ document.addEventListener('DOMContentLoaded', function () {
     // --- WhatsApp Simulators ---
     const waAlert = document.getElementById('wa-sim-alert');
     const btnTestWa = document.getElementById('btn-test-wa');
+    const btnTestGroupWa = document.getElementById('btn-test-group-wa');
     const btnTestSchedule = document.getElementById('btn-test-schedule');
     const btnTestSiswaHadir = document.getElementById('btn-test-siswa-hadir');
     const btnTestSiswaAlpha = document.getElementById('btn-test-siswa-alpha');
+
+    if (btnTestGroupWa) {
+        btnTestGroupWa.addEventListener('click', function () {
+            const groupId = (document.getElementById('input-fonnte-group')?.value || '').trim();
+            const token = (document.getElementById('input-fonnte-token')?.value || '').trim();
+            if (!groupId) {
+                showFeedback(waAlert, false, 'Isi ID Grup WA Sekolah (contoh: 120363426375358896@g.us) terlebih dahulu.');
+                return;
+            }
+            btnTestGroupWa.disabled = true;
+            fetch('{{ route('admin.absensi.settings.test_wa') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                },
+                body: JSON.stringify({
+                    phone: groupId,
+                    token: token,
+                    message: '*[TES GRUP WA SEKOLAH]*\nLaporan Real-Time Absensi GTK ke Grup WA siap berjalan!'
+                })
+            })
+            .then(r => r.json())
+            .then(d => showFeedback(waAlert, !!d.status, (d.status ? 'Berhasil dikirim ke Grup ' + (d.target || groupId) + ': ' : 'Gagal: ') + (d.detail || d.message || 'Selesai')))
+            .catch(() => showFeedback(waAlert, false, 'Terjadi kesalahan jaringan saat menghubungi Fonnte.'))
+            .finally(() => { btnTestGroupWa.disabled = false; });
+        });
+    }
 
     if (btnTestWa) {
         btnTestWa.addEventListener('click', function () {
