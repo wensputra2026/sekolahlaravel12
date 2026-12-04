@@ -178,7 +178,7 @@
         gap: 2px;
     }
 
-    /* Tree Connector Lines (Desktop) */
+    /* Tree Connector Lines (Desktop & Print — mathematically exact, zero hardcoded percentages) */
     .org-spine-v {
         width: 3px;
         background: #0f172a;
@@ -188,6 +188,158 @@
         height: 3px;
         background: #0f172a;
     }
+    .org-tier {
+        position: relative;
+    }
+    .org-tier-spine {
+        display: none;
+    }
+    .org-tier-split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem;
+    }
+    .org-tier-split-wk {
+        gap: 1.5rem;
+    }
+    .org-pimp-branch {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+        box-sizing: border-box;
+    }
+    @media (min-width: 640px) {
+        .org-pimp-branch {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    .org-wk-branch {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        box-sizing: border-box;
+    }
+    @media (min-width: 640px) {
+        .org-wk-branch {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+    }
+    .org-node {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        box-sizing: border-box;
+    }
+
+    @media (min-width: 1024px), print {
+        .org-tier-spine {
+            display: block;
+            position: absolute;
+            left: calc(50% - 1.5px);
+            top: -0.5px;
+            bottom: -0.5px;
+            width: 3px;
+            background: #0f172a;
+            pointer-events: none;
+        }
+        .org-tier-split {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0;
+            direction: ltr;
+        }
+
+        /* Tier 3: Wakasek & Kepala Instalasi (symmetrical around central spine) */
+        .org-branch-left.org-pimp-branch {
+            display: flex;
+            justify-content: flex-end;
+            align-items: stretch;
+            gap: 0;
+            padding-right: 10px;
+            --spine-bridge: 10px;
+        }
+        .org-branch-right.org-pimp-branch {
+            display: flex;
+            justify-content: flex-start;
+            align-items: stretch;
+            gap: 0;
+            padding-left: 10px;
+            --spine-bridge: 10px;
+        }
+        .org-pimp-node {
+            flex: 0 0 calc(100% / var(--pimp-cols, 3));
+            max-width: calc(100% / var(--pimp-cols, 3));
+            padding: 24px 6px 0;
+            align-items: stretch;
+            --stem-w: 3px;
+        }
+
+        /* Tier 4: Wali Kelas (uniform column widths, exact edge-to-edge touching connectors) */
+        .org-branch-left.org-wk-branch {
+            display: flex;
+            justify-content: flex-end;
+            align-items: flex-start;
+            gap: 0;
+            padding-right: 15px;
+            --spine-bridge: 15px;
+        }
+        .org-branch-right.org-wk-branch {
+            display: flex;
+            justify-content: flex-start;
+            align-items: flex-start;
+            gap: 0;
+            padding-left: 15px;
+            --spine-bridge: 15px;
+        }
+        .org-wk-node {
+            flex: 0 0 calc(100% / var(--wk-cols, 7));
+            max-width: calc(100% / var(--wk-cols, 7));
+            padding: 24px 5px 0;
+            --stem-w: 3px;
+        }
+
+        /* Vertical drop stem centered directly above each card */
+        .org-node::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: calc(50% - var(--stem-w, 3px) / 2);
+            width: var(--stem-w, 3px);
+            height: 24px;
+            background: #0f172a;
+            pointer-events: none;
+        }
+
+        /* Horizontal crossbar segment spanning seamlessly between sibling nodes */
+        .org-node::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: -0.5px;
+            right: -0.5px;
+            height: 3px;
+            background: #0f172a;
+            pointer-events: none;
+        }
+
+        /* Left branch outer start: start flush with left edge of first card's vertical stem */
+        .org-branch-left > .org-node.is-first::after {
+            left: calc(50% - var(--stem-w, 3px) / 2);
+        }
+        /* Left branch inner end: bridge cleanly into the central vertical spine */
+        .org-branch-left > .org-node.is-last::after {
+            right: calc(-1 * var(--spine-bridge, 10px) - 1.5px);
+        }
+
+        /* Right branch inner start: bridge cleanly from the central vertical spine */
+        .org-branch-right > .org-node.is-first::after {
+            left: calc(-1 * var(--spine-bridge, 10px) - 1.5px);
+        }
+        /* Right branch outer end: stop flush with right edge of last card's vertical stem */
+        .org-branch-right > .org-node.is-last::after {
+            right: calc(50% - var(--stem-w, 3px) / 2);
+        }
+    }
 
     /* Peserta Didik Base Banner */
     .sman-pd-banner {
@@ -196,23 +348,6 @@
         border-radius: 18px;
         border: 2px solid #f59e0b;
         box-shadow: 0 14px 30px -10px rgba(7, 27, 77, 0.38);
-    }
-
-    /* Responsive Wali Kelas Grid (exact balanced columns on Desktop, 4 on Tablet, 2 on Mobile) */
-    .sman-wk-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-    }
-    @media (min-width: 640px) {
-        .sman-wk-grid {
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-        }
-    }
-    @media (min-width: 1024px) {
-        .sman-wk-grid {
-            grid-template-columns: repeat(var(--wk-cols, 7), minmax(0, 1fr));
-        }
     }
 
     @media (max-width: 1023px) {
@@ -374,7 +509,7 @@
                 @if($kepalaTu)
                     <div class="relative grid grid-cols-1 lg:grid-cols-2 items-center">
                         <!-- Continuous Central Spine behind Tier 2 on Desktop -->
-                        <div class="hidden lg:block absolute left-1/2 top-0 bottom-0 w-[3px] bg-slate-900 -translate-x-1/2"></div>
+                        <div class="org-tier-spine"></div>
 
                         <div class="flex flex-col lg:flex-row items-center lg:justify-end">
                             <div @click="openDetail('{{ $kepalaTu['id'] }}')" class="sman-pill sman-pill-sub w-full max-w-[300px]">
@@ -396,19 +531,19 @@
 
                 <!-- TIER 3: JAJARAN WAKASEK & KEPALA INSTALASI (Kiri & Kanan Batang Tengah) -->
                 @if($pimpinan->isNotEmpty())
-                    <div class="relative">
+                    @php
+                        $pimpCols = max(3, $pimpinanLeft->count(), $pimpinanRight->count());
+                    @endphp
+                    <div class="org-tier">
                         <!-- Desktop Continuous Central Vertical Spine passing through Tier 3 down to Tier 4 -->
-                        <div class="hidden lg:block absolute left-1/2 top-0 bottom-0 w-[3px] bg-slate-900 -translate-x-1/2"></div>
-                        <!-- Desktop Horizontal Crossbar connecting all 6 Wakasek/Kepala Instalasi -->
-                        <div class="hidden lg:block absolute top-0 left-[8%] right-[8%] h-[3px] bg-slate-900"></div>
+                        <div class="org-tier-spine"></div>
 
-                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-8">
+                        <div class="org-tier-split">
                             <!-- Left Half (e.g. Kurikulum, Kesiswaan, Sarpras) -->
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 lg:pt-6">
+                            <div class="org-branch-left org-pimp-branch" style="--pimp-cols: {{ $pimpCols }};">
                                 @foreach($pimpinanLeft as $item)
-                                    <div class="relative flex flex-col items-center">
-                                        <div class="hidden lg:block w-[3px] h-6 bg-slate-900 -mt-6"></div>
-                                        <div @click="openDetail('{{ $item['id'] }}')" class="sman-pill sman-pill-wakasek w-full">
+                                    <div class="org-node org-pimp-node {{ $loop->first ? 'is-first' : '' }} {{ $loop->last ? 'is-last' : '' }}">
+                                        <div @click="openDetail('{{ $item['id'] }}')" class="sman-pill sman-pill-wakasek w-full h-full">
                                             <div class="sman-photo-sm">
                                                 <img src="{{ $item['avatar_url'] }}" alt="{{ $item['display_name'] }}" class="sman-photo-img" loading="lazy">
                                             </div>
@@ -422,11 +557,10 @@
                             </div>
 
                             <!-- Right Half (e.g. Humas, Kepala Lab, Kepala Perpus) -->
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 lg:pt-6">
+                            <div class="org-branch-right org-pimp-branch" style="--pimp-cols: {{ $pimpCols }};">
                                 @foreach($pimpinanRight as $item)
-                                    <div class="relative flex flex-col items-center">
-                                        <div class="hidden lg:block w-[3px] h-6 bg-slate-900 -mt-6"></div>
-                                        <div @click="openDetail('{{ $item['id'] }}')" class="sman-pill sman-pill-wakasek w-full">
+                                    <div class="org-node org-pimp-node {{ $loop->first ? 'is-first' : '' }} {{ $loop->last ? 'is-last' : '' }}">
+                                        <div @click="openDetail('{{ $item['id'] }}')" class="sman-pill sman-pill-wakasek w-full h-full">
                                             <div class="sman-photo-sm">
                                                 <img src="{{ $item['avatar_url'] }}" alt="{{ $item['display_name'] }}" class="sman-photo-img" loading="lazy">
                                             </div>
@@ -446,7 +580,10 @@
 
                 <!-- TIER 4: JAJARAN WALI KELAS (Otomatis dari Database `kelas` + `gtk`) -->
                 @if($waliKelas->isNotEmpty())
-                    <div class="relative">
+                    @php
+                        $wkCols = max(1, $wkLeft->count(), $wkRight->count());
+                    @endphp
+                    <div class="org-tier">
                         <div class="lg:hidden text-center mb-3">
                             <span class="inline-block rounded-full bg-blue-100 text-[#0b3d91] px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-wider">
                                 Jajaran Wali Kelas ({{ $waliKelas->count() }} Rombel)
@@ -454,16 +591,13 @@
                         </div>
 
                         <!-- Desktop Central Vertical Spine down to Peserta Didik -->
-                        <div class="hidden lg:block absolute left-1/2 top-0 bottom-0 w-[3px] bg-slate-900 -translate-x-1/2"></div>
-                        <!-- Desktop Horizontal Crossbar spanning Wali Kelas -->
-                        <div class="hidden lg:block absolute top-0 left-[4%] right-[4%] h-[3px] bg-slate-900"></div>
+                        <div class="org-tier-spine"></div>
 
-                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10">
+                        <div class="org-tier-split org-tier-split-wk">
                             <!-- Wali Kelas Left Group -->
-                            <div class="sman-wk-grid lg:pt-6" style="--wk-cols: {{ max(1, min(7, $wkLeft->count())) }};">
+                            <div class="org-branch-left org-wk-branch" style="--wk-cols: {{ $wkCols }};">
                                 @foreach($wkLeft as $wk)
-                                    <div @click="openDetail('{{ $wk['id'] }}')" class="sman-wk-item relative flex flex-col items-center cursor-pointer">
-                                        <div class="hidden lg:block w-[2px] h-6 bg-slate-900 -mt-6"></div>
+                                    <div @click="openDetail('{{ $wk['id'] }}')" class="sman-wk-item org-node org-wk-node cursor-pointer {{ $loop->first ? 'is-first' : '' }} {{ $loop->last ? 'is-last' : '' }}">
                                         <div class="sman-wk-pill w-full">
                                             <div class="text-[9px] font-extrabold uppercase tracking-wide text-amber-300 leading-tight break-words">{{ $wk['kelas_nama'] }}</div>
                                             <div class="text-[10px] font-semibold text-white leading-tight break-words">{{ $wk['display_name'] }}</div>
@@ -476,10 +610,9 @@
                             </div>
 
                             <!-- Wali Kelas Right Group -->
-                            <div class="sman-wk-grid lg:pt-6" style="--wk-cols: {{ max(1, min(7, $wkRight->count())) }};">
+                            <div class="org-branch-right org-wk-branch" style="--wk-cols: {{ $wkCols }};">
                                 @foreach($wkRight as $wk)
-                                    <div @click="openDetail('{{ $wk['id'] }}')" class="sman-wk-item relative flex flex-col items-center cursor-pointer">
-                                        <div class="hidden lg:block w-[2px] h-6 bg-slate-900 -mt-6"></div>
+                                    <div @click="openDetail('{{ $wk['id'] }}')" class="sman-wk-item org-node org-wk-node cursor-pointer {{ $loop->first ? 'is-first' : '' }} {{ $loop->last ? 'is-last' : '' }}">
                                         <div class="sman-wk-pill w-full">
                                             <div class="text-[9px] font-extrabold uppercase tracking-wide text-amber-300 leading-tight break-words">{{ $wk['kelas_nama'] }}</div>
                                             <div class="text-[10px] font-semibold text-white leading-tight break-words">{{ $wk['display_name'] }}</div>
