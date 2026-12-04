@@ -70,11 +70,19 @@ return new class extends Migration
         }
 
         // 2. Reverse fill: if `users.photo` has a student photo while linked `siswa.foto` is empty
+        $userSelectCols = array_values(array_filter([
+            'id',
+            'id_siswa',
+            Schema::hasColumn('users', 'username') ? 'username' : null,
+            'email',
+            'photo',
+        ]));
+
         $siswaUsersWithPhoto = DB::table('users')
             ->whereRaw("LOWER(COALESCE(role, '')) = 'siswa'")
             ->whereNotNull('photo')
             ->where('photo', '!=', '')
-            ->get(['id', 'id_siswa', 'username', 'email', 'photo']);
+            ->get($userSelectCols);
 
         foreach ($siswaUsersWithPhoto as $u) {
             if ($isEmptyPhoto($u->photo)) {

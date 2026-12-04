@@ -265,8 +265,9 @@ class PhotoSyncService
 
         // Collect all siswa IDs related to those NISN/NIPD to match users.id_siswa even if pointing to old year
         $allRelatedIds = $rowIds;
+        $relatedByKey = [];
         if (!empty($nisns) || !empty($nipds)) {
-            $extraIds = DB::table('siswa')
+            $extraRows = DB::table('siswa')
                 ->where(function ($q) use ($nisns, $nipds) {
                     if (!empty($nisns)) {
                         $q->whereIn('nisn', $nisns);
@@ -275,21 +276,33 @@ class PhotoSyncService
                         !empty($nisns) ? $q->orWhereIn('nipd', $nipds) : $q->whereIn('nipd', $nipds);
                     }
                 })
-                ->pluck('id', 'nisn')
-                ->all();
-            $allRelatedIds = array_values(array_unique(array_merge($allRelatedIds, array_map('intval', array_values($extraIds)))));
+                ->get(['id', 'nisn', 'nipd']);
+            foreach ($extraRows as $er) {
+                $eid = (int) $er->id;
+                $allRelatedIds[] = $eid;
+                if (!empty($er->nisn)) {
+                    $relatedByKey['nisn:' . trim((string) $er->nisn)][] = $eid;
+                }
+                if (!empty($er->nipd)) {
+                    $relatedByKey['nipd:' . trim((string) $er->nipd)][] = $eid;
+                }
+            }
+            $allRelatedIds = array_values(array_unique($allRelatedIds));
         }
+
+        $hasUsername = Schema::hasTable('users') && Schema::hasColumn('users', 'username');
+        $userSelect = array_values(array_filter(['id', 'id_siswa', $hasUsername ? 'username' : null, 'email', 'photo']));
 
         $userFotos = Schema::hasTable('users')
             ? DB::table('users')
                 ->whereNotNull('photo')
                 ->where('photo', '!=', '')
-                ->where(function ($q) use ($allRelatedIds, $userIds, $nisns, $nipds) {
+                ->where(function ($q) use ($allRelatedIds, $userIds, $nisns, $nipds, $hasUsername) {
                     $q->whereIn('id_siswa', $allRelatedIds ?: [0]);
                     if (!empty($userIds)) {
                         $q->orWhereIn('id', $userIds);
                     }
-                    if (Schema::hasColumn('users', 'username')) {
+                    if ($hasUsername) {
                         if (!empty($nisns)) {
                             $q->orWhereIn('username', $nisns);
                         }
@@ -297,8 +310,15 @@ class PhotoSyncService
                             $q->orWhereIn('username', $nipds);
                         }
                     }
+                    if (!empty($nisns)) {
+                        $q->orWhere(function ($eq) use ($nisns) {
+                            foreach ($nisns as $n) {
+                                $eq->orWhere('email', $n)->orWhere('email', 'like', $n . '@%');
+                            }
+                        });
+                    }
                 })
-                ->get(['id', 'id_siswa', 'username', 'photo'])
+                ->get($userSelect)
             : collect();
 
         foreach ($missing as $row) {
@@ -318,11 +338,17 @@ class PhotoSyncService
             }
 
             if (!$resolved) {
+                $siblingIdsForRow = array_values(array_unique(array_merge(
+                    [$id],
+                    $nisn !== '' ? ($relatedByKey['nisn:' . $nisn] ?? []) : [],
+                    $nipd !== '' ? ($relatedByKey['nipd:' . $nipd] ?? []) : []
+                )));
                 foreach ($userFotos as $uf) {
+                    $emailPrefix = trim((string) (strstr((string) ($uf->email ?? ''), '@', true) ?: ($uf->email ?? '')));
                     $matches = (!empty($row->user_id) && (int) $uf->id === (int) $row->user_id)
-                        || ((int) ($uf->id_siswa ?? 0) === $id)
-                        || ($nisn !== '' && trim((string) ($uf->username ?? '')) === $nisn)
-                        || ($nipd !== '' && trim((string) ($uf->username ?? '')) === $nipd);
+                        || (!empty($uf->id_siswa) && in_array((int) $uf->id_siswa, $siblingIdsForRow, true))
+                        || ($nisn !== '' && (trim((string) ($uf->username ?? '')) === $nisn || $emailPrefix === $nisn))
+                        || ($nipd !== '' && (trim((string) ($uf->username ?? '')) === $nipd || $emailPrefix === $nipd));
                     if ($matches) {
                         $p = self::resolveExistingRelativePath($uf->photo, 'siswa');
                         if ($p) {
