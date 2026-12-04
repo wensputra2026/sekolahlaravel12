@@ -21,13 +21,6 @@
         return $bytes > 0 ? ($bytes . ' B') : '-';
     };
 
-    $detectExt = function ($item): string {
-        $t = strtoupper(trim((string) data_get($item, 'type', '')));
-        if ($t !== '') return \Illuminate\Support\Str::limit($t, 6, '');
-        $ext = strtoupper((string) pathinfo((string) data_get($item, 'file', ''), PATHINFO_EXTENSION));
-        return $ext !== '' ? \Illuminate\Support\Str::limit($ext, 6, '') : 'FILE';
-    };
-
     $totalFiles = $items->count();
     $totalDownloads = (int) $items->sum(fn ($i) => (int) data_get($i, 'download_count', 0));
 @endphp
@@ -68,31 +61,25 @@
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                     @forelse($items as $file)
                         @php
-                            $ext = $detectExt($file);
                             $sizeLabel = $formatDownloadSize($file);
                             $countVal = (int) data_get($file, 'download_count', 0);
                             $createdRaw = data_get($file, 'created_at');
                             $tglIndo = $createdRaw ? format_tanggal_indo($createdRaw) : '-';
                             $jamUpload = $createdRaw ? date('H:i', strtotime((string) $createdRaw)) : '';
                             $desc = trim((string) data_get($file, 'description', ''));
-                            $searchKey = strtolower((string) data_get($file, 'title', '') . ' ' . $desc . ' ' . $ext);
+                            $searchKey = strtolower((string) data_get($file, 'title', '') . ' ' . $desc);
                         @endphp
                         <tr x-data="{ cnt: {{ $countVal }} }"
                             x-show="!q.trim() || {{ json_encode($searchKey) }}.includes(q.trim().toLowerCase())"
                             class="hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors">
                             <td class="px-5 py-4">
-                                <div class="flex items-start gap-3.5">
-                                    <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-[11px] font-extrabold tracking-wide text-brand-600 border border-brand-100 dark:bg-brand-500/15 dark:border-brand-500/20 dark:text-brand-300">
-                                        {{ $ext }}
-                                    </span>
-                                    <div class="min-w-0">
-                                        <h3 class="text-sm font-bold text-gray-900 dark:text-white leading-snug">
-                                            {{ data_get($file, 'title', 'Tanpa Judul') }}
-                                        </h3>
-                                        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-2">
-                                            {{ $desc !== '' ? $desc : 'Tidak ada deskripsi' }}
-                                        </p>
-                                    </div>
+                                <div class="min-w-0">
+                                    <h3 class="text-sm font-bold text-gray-900 dark:text-white leading-snug">
+                                        {{ data_get($file, 'title', 'Tanpa Judul') }}
+                                    </h3>
+                                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-2">
+                                        {{ $desc !== '' ? $desc : 'Tidak ada deskripsi' }}
+                                    </p>
                                 </div>
                             </td>
                             <td class="px-4 py-4 text-center whitespace-nowrap">
