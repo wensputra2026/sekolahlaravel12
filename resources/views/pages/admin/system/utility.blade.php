@@ -16,9 +16,10 @@
                     </button>
                 </form>
             @endif
-            <form action="{{ route('admin.utility.clear_cache') }}" method="POST">
+            <form action="{{ route('admin.utility.clear_cache', [], false) }}" method="POST" data-no-spa>
                 @csrf
-                <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 cursor-pointer">
+                <input type="hidden" name="tab" value="{{ $tab }}">
+                <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 cursor-pointer transition">
                     Bersihkan Cache
                 </button>
             </form>
@@ -27,6 +28,12 @@
 
     @if(session('success'))
         <div class="rounded-xl border border-success-200 bg-success-50/80 p-4 text-sm text-success-800 dark:border-success-500/20 dark:bg-success-500/10 dark:text-success-300">{{ session('success') }}</div>
+    @endif
+    @if(session('warning'))
+        <div class="rounded-xl border border-warning-200 bg-warning-50/80 p-4 text-sm text-warning-800 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-300">{{ session('warning') }}</div>
+    @endif
+    @if(session('error'))
+        <div class="rounded-xl border border-error-200 bg-error-50/80 p-4 text-sm text-error-800 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-300">{{ session('error') }}</div>
     @endif
 
     <div class="flex flex-wrap gap-2">
@@ -39,20 +46,38 @@
     @if($tab === 'mobile')
         @include('pages.admin.system.partials._tab-mobile-apk')
     @elseif($tab === 'maintenance')
-        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] max-w-2xl">
-            <h3 class="text-base font-bold text-gray-800 dark:text-white mb-4">Mode Maintenance Website</h3>
-            <form action="{{ route('admin.utility.maintenance') }}" method="POST" class="space-y-4">
-                @csrf
-                <label class="flex items-center gap-3 cursor-pointer">
-                    <input type="checkbox" name="maintenance_mode" value="1" {{ ($settings['maintenance_mode'] ?? '0') === '1' ? 'checked' : '' }} class="size-4 rounded border-gray-300 text-brand-500">
-                    <span class="text-sm font-medium text-gray-800 dark:text-white">Aktifkan Mode Pemeliharaan (Halaman publik menampilkan pesan maintenance)</span>
-                </label>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-5xl">
+            <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+                <h3 class="text-base font-bold text-gray-800 dark:text-white mb-4">Mode Maintenance Website</h3>
+                <form action="{{ route('admin.utility.maintenance') }}" method="POST" class="space-y-4">
+                    @csrf
+                    <label class="flex items-center gap-3 cursor-pointer">
+                        <input type="checkbox" name="maintenance_mode" value="1" {{ ($settings['maintenance_mode'] ?? '0') === '1' ? 'checked' : '' }} class="size-4 rounded border-gray-300 text-brand-500">
+                        <span class="text-sm font-medium text-gray-800 dark:text-white">Aktifkan Mode Pemeliharaan (Halaman publik menampilkan pesan maintenance)</span>
+                    </label>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Pesan Maintenance</label>
+                        <textarea name="maintenance_message" rows="3" class="w-full rounded-xl border border-gray-200 bg-white p-3 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">{{ $settings['maintenance_message'] ?? 'Website sedang dalam pemeliharaan sistem.' }}</textarea>
+                    </div>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand-500 text-xs sm:text-sm font-semibold text-white hover:bg-brand-600 cursor-pointer">Simpan Status Maintenance</button>
+                </form>
+            </div>
+
+            <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] flex flex-col justify-between gap-4">
                 <div>
-                    <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Pesan Maintenance</label>
-                    <textarea name="maintenance_message" rows="3" class="w-full rounded-xl border border-gray-200 bg-white p-3 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">{{ $settings['maintenance_message'] ?? 'Website sedang dalam pemeliharaan sistem.' }}</textarea>
+                    <h3 class="text-base font-bold text-gray-800 dark:text-white mb-2">Pembersihan Cache Aplikasi</h3>
+                    <p class="text-xs sm:text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
+                        Bersihkan cache tampilan Blade, konfigurasi, route, data aplikasi, pengaturan maintenance, sitemap publik, serta OPcache server agar perubahan terbaru langsung aktif.
+                    </p>
                 </div>
-                <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand-500 text-xs sm:text-sm font-semibold text-white hover:bg-brand-600 cursor-pointer">Simpan Status Maintenance</button>
-            </form>
+                <form action="{{ route('admin.utility.clear_cache', [], false) }}" method="POST" data-no-spa>
+                    @csrf
+                    <input type="hidden" name="tab" value="maintenance">
+                    <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-gray-900 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-gray-800 dark:bg-brand-500 dark:hover:bg-brand-600 cursor-pointer transition">
+                        <span>Bersihkan Semua Cache Sekarang</span>
+                    </button>
+                </form>
+            </div>
         </div>
     @elseif($tab === 'menu')
         <script id="utility-menu-tree-json" type="application/json">@json($menuTree ?? [])</script>

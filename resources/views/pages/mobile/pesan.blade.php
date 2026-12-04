@@ -44,6 +44,41 @@
     <main class="mx-auto max-w-3xl px-4 sm:px-6 py-4 space-y-3 mobile-fade-up">
         {{-- Sub-tab 1: TailAdmin Chat List --}}
         <div x-show="subTab === 'chat'" class="space-y-2.5">
+            {{-- Real-Time Online Accounts Strip --}}
+            <div class="mobile-surface-card rounded-2xl p-3.5">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5">
+                        <span class="relative flex size-2">
+                            @if(!empty($onlineUsers))
+                                <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-400 opacity-75"></span>
+                            @endif
+                            <span class="relative inline-flex size-2 rounded-full {{ !empty($onlineUsers) ? 'bg-success-500' : 'bg-gray-300 dark:bg-gray-600' }}"></span>
+                        </span>
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-brand-900 dark:text-warning-300">
+                            Sedang Online ({{ count($onlineUsers ?? []) }})
+                        </span>
+                    </div>
+                    <a href="{{ route('chat.index') }}" data-no-spa class="text-[11px] font-bold text-brand-700 dark:text-warning-300 no-underline">Ruang Chat &rarr;</a>
+                </div>
+                @if(!empty($onlineUsers))
+                    <div class="mt-2.5 flex items-start gap-3 overflow-x-auto no-scrollbar pb-0.5">
+                        @foreach($onlineUsers as $ou)
+                            <a href="{{ route('chat.index', ['u' => $ou['id']]) }}" data-no-spa
+                               class="flex w-14 shrink-0 flex-col items-center text-center no-underline active:scale-95 transition">
+                                <div class="relative">
+                                    <img src="{{ $ou['avatar'] }}" alt="{{ $ou['name'] }}"
+                                         class="size-11 rounded-full object-cover ring-2 ring-success-500/80 bg-gray-100 dark:bg-gray-800">
+                                    <span class="absolute bottom-0 end-0 size-2.5 rounded-full bg-success-500 ring-2 ring-white dark:ring-gray-900"></span>
+                                </div>
+                                <span class="mt-1 w-full truncate text-[10px] font-bold text-gray-800 dark:text-gray-200">{{ explode(' ', trim($ou['name']))[0] }}</span>
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="mt-1.5 text-[11px] text-gray-400 dark:text-gray-500">Belum ada pengguna lain yang online saat ini.</p>
+                @endif
+            </div>
+
             @forelse(($chatConversations ?? []) as $conv)
                 <a href="{{ route('chat.index', ['c' => $conv['id']]) }}" data-no-spa
                    class="mobile-surface-card flex items-center gap-3 rounded-2xl p-3.5 hover:shadow-theme-sm transition active:scale-[0.99] no-underline">

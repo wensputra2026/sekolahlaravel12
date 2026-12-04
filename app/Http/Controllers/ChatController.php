@@ -23,11 +23,22 @@ class ChatController extends Controller
         }
 
         $user = $request->user();
+        $this->chatService->touchPresence($user);
+
+        $requestedUserId = (int) $request->query('u', 0);
+        $requestedConvId = (int) $request->query('c', 0);
+        if ($requestedUserId > 0 && $requestedConvId === 0) {
+            $directId = $this->chatService->getOrCreateDirectConversation($user, $requestedUserId);
+            if ($directId) {
+                $requestedConvId = $directId;
+            }
+        }
+
         $conversations = $this->chatService->listConversationsFor($user);
         $contacts = $this->chatService->allowedContactsFor($user, '', 50, 'all');
+        $onlineUsers = $this->chatService->onlineContactsFor($user, 40);
         $scopeMeta = $this->chatService->contactScopeMeta($user);
 
-        $requestedConvId = (int) $request->query('c', 0);
         if ($requestedConvId > 0 && !$this->chatService->canAccessConversation($user, $requestedConvId)) {
             $requestedConvId = 0;
         }
@@ -40,10 +51,12 @@ class ChatController extends Controller
             'title' => 'Pesan & Chat Sekolah',
             'conversations' => $conversations,
             'contacts' => $contacts,
+            'onlineUsers' => $onlineUsers,
             'scopeMeta' => $scopeMeta,
             'activeConvId' => $activeConvId,
             'initialMessages' => $initialMessages,
             'isMobileView' => is_native_mobile_app($request),
+            'openedViaQuery' => $requestedConvId > 0 || $requestedUserId > 0,
         ]);
     }
 
@@ -52,8 +65,11 @@ class ChatController extends Controller
         if (!is_chat_enabled()) {
             return response()->json(['disabled' => true, 'message' => 'Fitur Chat sedang dinonaktifkan oleh Administrator.'], 403);
         }
+        $user = $request->user();
+        $this->chatService->touchPresence($user);
         return response()->json([
-            'conversations' => $this->chatService->listConversationsFor($request->user()),
+            'conversations' => $this->chatService->listConversationsFor($user),
+            'online_users' => $this->chatService->onlineContactsFor($user, 40),
         ], 200, ['Cache-Control' => 'no-store, no-cache, must-revalidate']);
     }
 
@@ -99,6 +115,7 @@ class ChatController extends Controller
             return response()->json(['message' => 'Akses percakapan ditolak.'], 403);
         }
 
+        $this->chatService->touchPresence($request->user());
         $afterId = max(0, (int) $request->query('after_id', 0));
         return response()->json([
             'messages' => $this->chatService->fetchMessages($request->user(), $conversationId, $afterId),

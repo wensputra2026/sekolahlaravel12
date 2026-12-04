@@ -16,6 +16,18 @@ class RecordUserActivity
 
         ActivityLogService::recordRequest($request, $response);
 
+        // Keep online presence fresh whenever an authenticated user interacts in the foreground
+        if (
+            Auth::check()
+            && !$request->is('api/v1/chat/poll', 'api/v1/notifications*', 'chat/poll')
+            && !($request->is('api/v1/chat/unread') && !$request->boolean('fg'))
+        ) {
+            try {
+                app(\App\Services\ChatService::class)->touchPresence(Auth::user());
+            } catch (\Throwable) {
+            }
+        }
+
         // Prevent Android WebView from serving stale cached HTML (e.g. old avatar on Back button)
         if (
             Auth::check()

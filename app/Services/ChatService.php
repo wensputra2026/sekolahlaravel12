@@ -480,6 +480,50 @@ class ChatService
     }
 
     /**
+     * List currently online accounts that the viewer is allowed to chat with directly.
+     */
+    public function onlineContactsFor(User $me, int $limit = 30): array
+    {
+        $this->touchPresence($me);
+
+        $onlineIds = array_values(array_filter(
+            $this->onlineUserIds(),
+            static fn ($id) => (int) $id > 0 && (int) $id !== (int) $me->id
+        ));
+
+        if (empty($onlineIds)) {
+            return [];
+        }
+
+        if ($me->isSiswa()) {
+            $allowed = $this->allowedContactsFor($me, '', 250, 'all');
+            $onlineLookup = array_fill_keys($onlineIds, true);
+            $onlineAllowed = array_values(array_filter(
+                $allowed,
+                static fn ($c) => !empty($c['is_online']) || isset($onlineLookup[(int) ($c['id'] ?? 0)])
+            ));
+            return array_slice($onlineAllowed, 0, $limit);
+        }
+
+        $query = DB::table('users')
+            ->whereIn('id', $onlineIds)
+            ->where('status', 'active')
+            ->orderByRaw("CASE WHEN LOWER(role) IN ('admin','superadmin','operator') THEN 1 WHEN LOWER(role) != 'siswa' THEN 2 ELSE 3 END");
+
+        if (Schema::hasColumn('users', 'last_seen_at')) {
+            $query->orderByDesc('last_seen_at');
+        }
+
+        $users = $query
+            ->orderBy('name')
+            ->limit($limit)
+            ->get(['id', 'name', 'role', 'photo', 'id_gtk', 'id_siswa']);
+
+        $onlineSet = array_fill_keys($onlineIds, true);
+        return $this->hydrateUserSummaries($users, $onlineSet);
+    }
+
+    /**
      * Build role-safe contact list that the current user is allowed to chat with directly.
      * Supports scope filters: 'all' | 'wali_kelas' | 'guru_wali' | 'gtk'
      */
@@ -616,6 +660,16 @@ class ChatService
             }
             unset($item);
         }
+
+        // Sort online contacts first so users immediately see who is active right now
+        usort($summaries, static function (array $a, array $b): int {
+            $oa = !empty($a['is_online']) ? 1 : 0;
+            $ob = !empty($b['is_online']) ? 1 : 0;
+            if ($oa !== $ob) {
+                return $ob <=> $oa;
+            }
+            return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+        });
 
         return $summaries;
     }

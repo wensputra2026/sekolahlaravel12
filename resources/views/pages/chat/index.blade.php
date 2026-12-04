@@ -5,9 +5,11 @@
     x-data="tailAdminChat({
         initialConversations: @js($conversations),
         initialContacts: @js($contacts),
+        initialOnlineUsers: @js($onlineUsers ?? []),
         scopeMeta: @js($scopeMeta ?? []),
         initialActiveId: @js($activeConvId),
         initialMessages: @js($initialMessages),
+        openedViaQuery: @js($openedViaQuery ?? false),
         csrfToken: '{{ csrf_token() }}',
         urls: {
             conversations: '{{ route('chat.conversations') }}',
@@ -75,6 +77,44 @@
                         :class="convTab === 'direct' ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'"
                         class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer">Pribadi</button>
                 </div>
+            </div>
+
+            <!-- Real-Time Online Accounts Strip -->
+            <div class="border-b border-gray-100 bg-gray-50/50 px-3.5 py-2.5 dark:border-gray-800 dark:bg-gray-900/40 shrink-0">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5">
+                        <span class="relative flex size-2">
+                            <span x-show="onlineUsers.length > 0" class="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-400 opacity-75"></span>
+                            <span :class="onlineUsers.length > 0 ? 'bg-success-500' : 'bg-gray-300 dark:bg-gray-600'" class="relative inline-flex size-2 rounded-full"></span>
+                        </span>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300">Sedang Online</span>
+                        <span x-text="onlineUsers.length"
+                            class="inline-flex min-w-5 h-4 items-center justify-center rounded-full bg-success-100 px-1.5 text-[10px] font-extrabold text-success-700 dark:bg-success-500/20 dark:text-success-300"></span>
+                    </div>
+                    <button type="button" x-show="onlineUsers.length > 0" @click="onlineModal = true"
+                        class="text-[11px] font-semibold text-brand-600 hover:underline dark:text-brand-400 cursor-pointer">
+                        Lihat Semua
+                    </button>
+                </div>
+
+                <div x-show="onlineUsers.length > 0" class="mt-2 flex items-start gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
+                    <template x-for="ou in onlineUsers" :key="'ou-' + ou.id">
+                        <button type="button" @click="startDirectChat(ou.id)" :title="ou.name + ' • ' + ou.subtitle"
+                            class="group flex w-14 shrink-0 flex-col items-center text-center cursor-pointer">
+                            <div class="relative">
+                                <img :src="ou.avatar" :alt="ou.name"
+                                    class="size-10 rounded-full object-cover ring-2 ring-success-500/75 bg-gray-100 dark:bg-gray-800 group-hover:scale-105 transition" />
+                                <span class="absolute bottom-0 end-0 size-2.5 rounded-full bg-success-500 ring-2 ring-white dark:ring-gray-900"></span>
+                            </div>
+                            <span x-text="(ou.name || '').split(' ')[0]"
+                                class="mt-1 w-full truncate text-[10px] font-semibold text-gray-700 group-hover:text-brand-600 dark:text-gray-200 dark:group-hover:text-brand-400"></span>
+                        </button>
+                    </template>
+                </div>
+
+                <p x-show="onlineUsers.length === 0" class="mt-1.5 text-[11px] text-gray-400 dark:text-gray-500">
+                    Belum ada pengguna lain yang aktif saat ini.
+                </p>
             </div>
 
             <div class="flex-1 overflow-y-auto custom-scrollbar divide-y divide-gray-100/80 dark:divide-gray-800/70 p-2 space-y-1">
@@ -312,7 +352,10 @@
                                 class="absolute bottom-0 end-0 size-2.5 rounded-full ring-2 ring-white dark:ring-gray-900"></span>
                         </div>
                         <div class="min-w-0 flex-1">
-                            <div class="truncate text-xs font-bold text-gray-800 dark:text-white" x-text="ct.name"></div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="truncate text-xs font-bold text-gray-800 dark:text-white" x-text="ct.name"></span>
+                                <span x-show="ct.is_online" class="shrink-0 rounded-full bg-success-50 px-1.5 py-0.5 text-[9px] font-bold text-success-700 dark:bg-success-500/15 dark:text-success-400">Online</span>
+                            </div>
                             <div class="truncate text-[11px] text-gray-500 dark:text-gray-400" x-text="ct.subtitle"></div>
                         </div>
                         <span class="rounded-lg bg-brand-50 px-2.5 py-1 text-[10px] font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">Chat</span>
@@ -320,6 +363,42 @@
                 </template>
                 <div x-show="contacts.length === 0" class="py-8 text-center text-xs text-gray-400">
                     Kontak tidak ditemukan.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Daftar Lengkap Akun Online -->
+    <div x-cloak x-show="onlineModal" @keydown.escape.window="onlineModal = false"
+        class="fixed inset-0 z-99999 flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-xs" @click="onlineModal = false"></div>
+        <div class="relative z-10 w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+            <div class="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800">
+                <div class="flex items-center gap-2">
+                    <span class="size-2.5 rounded-full bg-success-500"></span>
+                    <h3 class="text-sm font-bold text-gray-800 dark:text-white">
+                        Akun Sedang Online (<span x-text="onlineUsers.length"></span>)
+                    </h3>
+                </div>
+                <button type="button" @click="onlineModal = false" class="text-gray-400 hover:text-gray-700 dark:hover:text-white cursor-pointer">&times;</button>
+            </div>
+            <div class="mt-3 max-h-80 overflow-y-auto custom-scrollbar space-y-1">
+                <template x-for="ou in onlineUsers" :key="'om-' + ou.id">
+                    <button type="button" @click="onlineModal = false; startDirectChat(ou.id)"
+                        class="w-full flex items-center gap-3 rounded-xl p-2.5 text-start hover:bg-brand-50/70 dark:hover:bg-white/5 transition cursor-pointer">
+                        <div class="relative shrink-0">
+                            <img :src="ou.avatar" :alt="ou.name" class="size-10 rounded-full object-cover border border-gray-200 dark:border-gray-700" />
+                            <span class="absolute bottom-0 end-0 size-2.5 rounded-full bg-success-500 ring-2 ring-white dark:ring-gray-900"></span>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="truncate text-xs font-bold text-gray-800 dark:text-white" x-text="ou.name"></div>
+                            <div class="truncate text-[11px] text-gray-500 dark:text-gray-400" x-text="ou.subtitle"></div>
+                        </div>
+                        <span class="rounded-lg bg-success-50 px-2.5 py-1 text-[10px] font-bold text-success-700 dark:bg-success-500/15 dark:text-success-400">Chat</span>
+                    </button>
+                </template>
+                <div x-show="onlineUsers.length === 0" class="py-8 text-center text-xs text-gray-400">
+                    Belum ada pengguna lain yang sedang online.
                 </div>
             </div>
         </div>
@@ -333,6 +412,7 @@ function tailAdminChat(cfg) {
     return {
         conversations: cfg.initialConversations || [],
         contacts: cfg.initialContacts || [],
+        onlineUsers: cfg.initialOnlineUsers || [],
         activeId: Number(cfg.initialActiveId || 0),
         messages: cfg.initialMessages || [],
         searchConv: '',
@@ -340,7 +420,8 @@ function tailAdminChat(cfg) {
         contactQuery: '',
         contactScope: 'all',
         newChatModal: false,
-        mobileThreadOpen: Number(cfg.initialActiveId || 0) > 0 && window.location.search.includes('c='),
+        onlineModal: false,
+        mobileThreadOpen: Number(cfg.initialActiveId || 0) > 0 && (Boolean(cfg.openedViaQuery) || window.location.search.includes('c=') || window.location.search.includes('u=')),
         loadingMessages: false,
         draftBody: '',
         selectedFile: null,
@@ -423,6 +504,9 @@ function tailAdminChat(cfg) {
                 if (r.ok) {
                     const data = await r.json();
                     this.conversations = data.conversations || [];
+                    if (Array.isArray(data.online_users)) {
+                        this.onlineUsers = data.online_users;
+                    }
                 }
             } catch (_) {}
         },

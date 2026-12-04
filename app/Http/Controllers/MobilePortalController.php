@@ -103,10 +103,12 @@ class MobilePortalController extends Controller
         $ctx = $this->baseContext();
         $chatEnabled = is_chat_enabled();
         $chatConversations = [];
+        $onlineUsers = [];
         $chatUnread = 0;
         if ($chatEnabled) {
             $chatService = app(\App\Services\ChatService::class);
             $chatConversations = $chatService->listConversationsFor($ctx['user']);
+            $onlineUsers = $chatService->onlineContactsFor($ctx['user'], 25);
             $chatUnread = collect($chatConversations)->sum('unread_count');
         }
 
@@ -116,6 +118,7 @@ class MobilePortalController extends Controller
             'chatEnabled' => $chatEnabled,
             'notifications' => $ctx['liveNotifications'],
             'chatConversations' => $chatConversations,
+            'onlineUsers' => $onlineUsers,
             'chatUnread' => $chatUnread,
             'unreadCount' => (int) ($ctx['unreadCount'] ?? 0) + (int) $chatUnread,
         ]);

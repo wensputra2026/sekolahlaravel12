@@ -13,11 +13,18 @@ class UtilityController extends Controller
 {
     private function forgetPublicCache(): void
     {
-        try {
-            Cache::forget('global_school_data');
-            Cache::forget('global_ppdb_setting');
-            Cache::forget('app_chat_enabled');
-        } catch (\Throwable $e) {
+        $keys = [
+            'global_school_data',
+            'global_ppdb_setting',
+            'app_chat_enabled',
+            'app_maintenance_settings',
+            'public_sitemap_xml_v1',
+        ];
+        foreach ($keys as $key) {
+            try {
+                Cache::forget($key);
+            } catch (\Throwable) {
+            }
         }
     }
 
@@ -286,17 +293,77 @@ class UtilityController extends Controller
         return redirect()->route('admin.utility.index', ['tab' => 'menu'])->with('success', 'Menu navigasi berhasil dihapus.');
     }
 
-    public function clearCache()
+    public function clearCache(Request $request)
     {
-        try {
-            $this->forgetPublicCache();
-            Artisan::call('view:clear');
-            Artisan::call('cache:clear');
-        } catch (\Throwable $e) {
-            // ignore
+        $tab = (string) $request->input('tab', 'general');
+        if (!in_array($tab, ['general', 'maintenance', 'menu', 'mobile'], true)) {
+            $tab = 'general';
         }
 
-        return redirect()->back()->with('success', 'Cache tampilan dan aplikasi berhasil dibersihkan.');
+        $cleared = [];
+        $failed = [];
+
+        // 1. Explicit public & maintenance keys + application cache store
+        $this->forgetPublicCache();
+        try {
+            Cache::flush();
+            $cleared[] = 'Cache Aplikasi';
+        } catch (\Throwable $e) {
+            $failed[] = 'Cache Aplikasi (' . $e->getMessage() . ')';
+        }
+
+        // 2. Compiled Blade views (manual per-file cleanup so 1 root-owned file never blocks the rest)
+        $viewsDeleted = 0;
+        $viewsLocked = 0;
+        $viewsDir = storage_path('framework/views');
+        if (is_dir($viewsDir)) {
+            foreach (glob($viewsDir . DIRECTORY_SEPARATOR . '*.php') ?: [] as $file) {
+                if (@unlink($file)) {
+                    $viewsDeleted++;
+                } else {
+                    $viewsLocked++;
+                }
+            }
+        }
+        try {
+            Artisan::call('view:clear');
+        } catch (\Throwable) {
+        }
+        $cleared[] = $viewsDeleted > 0 ? "View Cache ({$viewsDeleted} file)" : 'View Cache';
+        if ($viewsLocked > 0) {
+            $failed[] = "{$viewsLocked} file view terkunci izin server (chown www:www)";
+        }
+
+        // 3. Config, route, event, and file cache commands (isolated so one failure cannot skip others)
+        foreach (['config:clear' => 'Config', 'route:clear' => 'Route', 'event:clear' => 'Event', 'cache:clear' => 'Data Cache'] as $cmd => $label) {
+            try {
+                Artisan::call($cmd);
+                $cleared[] = $label;
+            } catch (\Throwable $e) {
+                $failed[] = $label;
+            }
+        }
+
+        // 4. Reset PHP OPcache if enabled on server (e.g. aaPanel PHP-FPM)
+        if (function_exists('opcache_reset')) {
+            try {
+                if (@opcache_reset()) {
+                    $cleared[] = 'OPcache';
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        $summary = 'Berhasil membersihkan: ' . implode(', ', array_unique($cleared)) . '.';
+        $redirect = redirect()->to('/admin/utility?tab=' . urlencode($tab));
+
+        if (!empty($failed)) {
+            return $redirect
+                ->with('success', $summary)
+                ->with('warning', 'Sebagian cache tidak dapat dihapus otomatis karena izin file: ' . implode(', ', array_unique($failed)) . '.');
+        }
+
+        return $redirect->with('success', $summary);
     }
 
     public function saveMobileApp(Request $request, \App\Services\MobileAppService $mobileAppService)
