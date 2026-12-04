@@ -3,6 +3,7 @@
 @section('content')
 <div
     x-data="tailAdminChat({
+        currentUserId: {{ (int) auth()->id() }},
         initialConversations: @js($conversations),
         initialContacts: @js($contacts),
         initialOnlineUsers: @js($onlineUsers ?? []),
@@ -214,11 +215,21 @@
                                 </div>
 
                                 <!-- Bubble Row -->
-                                <div :class="msg.is_mine ? 'justify-end' : 'justify-start'" class="flex items-end gap-2.5">
+                                <div :id="'chat-msg-' + msg.id"
+                                    :class="[
+                                        msg.is_mine ? 'justify-end' : 'justify-start',
+                                        Number(highlightedMsgId) === Number(msg.id) ? 'rounded-2xl bg-warning-100/70 dark:bg-warning-500/15 ring-2 ring-warning-400/80 p-1.5 -mx-1.5 transition' : ''
+                                    ]"
+                                    class="group flex items-end gap-2">
                                     <img x-show="!msg.is_mine" :src="msg.sender_avatar" :alt="msg.sender_name"
                                         class="size-8 rounded-full object-cover border border-gray-200 shrink-0 dark:border-gray-700" />
 
-                                    <div :class="msg.is_mine ? 'items-end' : 'items-start'" class="flex flex-col max-w-[82%] sm:max-w-[70%]">
+                                    <button type="button" x-show="msg.is_mine" @click="startReply(msg)" title="Balas pesan ini"
+                                        class="mb-6 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-gray-400 opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-gray-200/70 hover:text-brand-600 dark:hover:bg-white/10 dark:hover:text-brand-400 transition cursor-pointer">
+                                        <svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l6 6m-6-6l6-6"/></svg>
+                                    </button>
+
+                                    <div :class="msg.is_mine ? 'items-end' : 'items-start'" class="flex flex-col max-w-[80%] sm:max-w-[68%]">
                                         <span x-show="!msg.is_mine && activeConversation.is_group" x-text="msg.sender_name"
                                             class="mb-1 ms-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400"></span>
 
@@ -226,6 +237,21 @@
                                                 ? 'bg-brand-500 text-white rounded-2xl rounded-ee-xs'
                                                 : 'bg-white text-gray-800 border border-gray-200/80 dark:bg-gray-900 dark:border-gray-800 dark:text-white/90 rounded-2xl rounded-es-xs'"
                                             class="px-3.5 py-2.5 shadow-theme-xs space-y-2">
+
+                                            <!-- Quoted Reply Block (click to jump to original message) -->
+                                            <template x-if="msg.reply_to">
+                                                <button type="button" @click="scrollToMessage(msg.reply_to.id)"
+                                                    :class="msg.is_mine
+                                                        ? 'bg-black/15 border-white/75 text-white/95 hover:bg-black/25'
+                                                        : 'bg-gray-100 border-brand-500 text-gray-700 hover:bg-gray-200/80 dark:bg-white/10 dark:text-gray-200 dark:hover:bg-white/15'"
+                                                    class="block w-full rounded-xl border-s-[3px] px-2.5 py-1.5 text-start transition cursor-pointer">
+                                                    <div class="truncate text-[10px] font-extrabold"
+                                                        :class="msg.is_mine ? 'text-warning-200' : 'text-brand-600 dark:text-brand-400'"
+                                                        x-text="msg.reply_to.sender_name"></div>
+                                                    <div class="mt-0.5 line-clamp-2 text-[11px] opacity-90"
+                                                        x-text="msg.reply_to.body || (msg.reply_to.is_image ? '📷 Foto' : (msg.reply_to.attachment_name ? ('📎 ' + msg.reply_to.attachment_name) : 'Pesan'))"></div>
+                                                </button>
+                                            </template>
 
                                             <template x-if="msg.attachment_url && msg.is_image">
                                                 <a :href="msg.attachment_url" target="_blank" class="block overflow-hidden rounded-xl">
@@ -247,9 +273,19 @@
                                                 class="whitespace-pre-wrap break-words text-xs sm:text-sm leading-relaxed"></p>
                                         </div>
 
-                                        <span x-text="msg.time"
-                                            class="mt-1 px-1 text-[10px] text-gray-400"></span>
+                                        <div class="mt-1 flex items-center gap-2 px-1">
+                                            <span x-text="msg.time" class="text-[10px] text-gray-400"></span>
+                                            <button type="button" @click="startReply(msg)"
+                                                class="text-[10px] font-semibold text-gray-400 hover:text-brand-600 dark:hover:text-brand-400 cursor-pointer">
+                                                Balas
+                                            </button>
+                                        </div>
                                     </div>
+
+                                    <button type="button" x-show="!msg.is_mine" @click="startReply(msg)" title="Balas pesan ini"
+                                        class="mb-6 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-gray-400 opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-gray-200/70 hover:text-brand-600 dark:hover:bg-white/10 dark:hover:text-brand-400 transition cursor-pointer">
+                                        <svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l6 6m-6-6l6-6"/></svg>
+                                    </button>
                                 </div>
                             </div>
                         </template>
@@ -257,6 +293,18 @@
 
                     <!-- Message Composer -->
                     <form @submit.prevent="sendMessage()" class="sticky bottom-0 z-10 border-t border-gray-200 bg-white p-2.5 sm:p-4 dark:border-gray-800 dark:bg-gray-900 shrink-0">
+                        <!-- Reply Preview Bar -->
+                        <div x-show="replyingTo" x-cloak
+                            class="mb-2 flex items-center justify-between gap-2 rounded-xl border border-brand-200 border-s-[3px] border-s-brand-500 bg-brand-50/70 px-3 py-2 dark:border-brand-500/30 dark:border-s-brand-400 dark:bg-brand-500/10">
+                            <div class="min-w-0 flex-1">
+                                <div class="text-[11px] font-bold text-brand-700 dark:text-brand-300"
+                                    x-text="replyingTo ? ('Membalas ' + (replyingTo.is_mine ? 'Anda' : replyingTo.sender_name)) : ''"></div>
+                                <div class="truncate text-xs text-gray-600 dark:text-gray-300"
+                                    x-text="replyingTo ? (replyingTo.body || (replyingTo.is_image ? '📷 Foto' : (replyingTo.attachment_name ? ('📎 ' + replyingTo.attachment_name) : 'Pesan'))) : ''"></div>
+                            </div>
+                            <button type="button" @click="cancelReply()" title="Batal balas"
+                                class="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-200/70 hover:text-error-600 dark:text-gray-300 dark:hover:bg-white/10 cursor-pointer">&times;</button>
+                        </div>
                         <div x-show="selectedFileName" x-cloak
                             class="mb-2 flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/70 px-3 py-1.5 text-xs text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300">
                             <span class="truncate font-semibold" x-text="'Lampiran: ' + selectedFileName"></span>
@@ -275,7 +323,7 @@
                                 </svg>
                             </label>
 
-                            <input type="text" x-model="draftBody" placeholder="Ketik pesan Anda..."
+                            <input type="text" x-ref="composerInput" x-model="draftBody" placeholder="Ketik pesan Anda..."
                                 class="h-10 flex-1 rounded-xl border border-gray-200 bg-gray-50/70 px-3.5 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white" />
 
                             <button type="submit" :disabled="sending || (!draftBody.trim() && !selectedFile)"
@@ -409,12 +457,17 @@
 @push('scripts')
 <script>
 function tailAdminChat(cfg) {
+    const myId = Number(cfg.currentUserId || 0);
+    const excludeSelf = (arr) => (arr || []).filter(u => Number(u.id || 0) !== myId);
     return {
+        currentUserId: myId,
         conversations: cfg.initialConversations || [],
-        contacts: cfg.initialContacts || [],
-        onlineUsers: cfg.initialOnlineUsers || [],
+        contacts: excludeSelf(cfg.initialContacts),
+        onlineUsers: excludeSelf(cfg.initialOnlineUsers),
         activeId: Number(cfg.initialActiveId || 0),
         messages: cfg.initialMessages || [],
+        replyingTo: null,
+        highlightedMsgId: null,
         searchConv: '',
         convTab: 'all',
         contactQuery: '',
@@ -469,6 +522,7 @@ function tailAdminChat(cfg) {
             this.activeId = Number(id);
             this.mobileThreadOpen = true;
             this.loadingMessages = true;
+            this.replyingTo = null;
             this.sendError = '';
             try {
                 const r = await fetch(`${cfg.urls.messagesBase}/${id}/messages`, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
@@ -505,7 +559,7 @@ function tailAdminChat(cfg) {
                     const data = await r.json();
                     this.conversations = data.conversations || [];
                     if (Array.isArray(data.online_users)) {
-                        this.onlineUsers = data.online_users;
+                        this.onlineUsers = excludeSelf(data.online_users);
                     }
                 }
             } catch (_) {}
@@ -523,11 +577,40 @@ function tailAdminChat(cfg) {
                 const r = await fetch(`${cfg.urls.contacts}?q=${encodeURIComponent(this.contactQuery)}&scope=${encodeURIComponent(this.contactScope)}`, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
                 if (r.ok) {
                     const data = await r.json();
-                    this.contacts = data.contacts || [];
+                    this.contacts = excludeSelf(data.contacts);
                 }
             } catch (_) {}
         },
+        startReply(msg) {
+            if (!msg || !msg.id) return;
+            this.replyingTo = {
+                id: msg.id,
+                sender_name: msg.sender_name || 'Pengguna',
+                is_mine: Boolean(msg.is_mine),
+                body: msg.body || '',
+                attachment_name: msg.attachment_name || '',
+                is_image: Boolean(msg.is_image),
+            };
+            this.$nextTick(() => {
+                if (this.$refs.composerInput) this.$refs.composerInput.focus();
+            });
+        },
+        cancelReply() {
+            this.replyingTo = null;
+        },
+        scrollToMessage(msgId) {
+            const el = document.getElementById('chat-msg-' + msgId);
+            if (!el) return;
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            this.highlightedMsgId = Number(msgId);
+            setTimeout(() => {
+                if (Number(this.highlightedMsgId) === Number(msgId)) {
+                    this.highlightedMsgId = null;
+                }
+            }, 1800);
+        },
         async startDirectChat(userId) {
+            if (Number(userId) === Number(this.currentUserId)) return;
             try {
                 const r = await fetch(cfg.urls.direct, {
                     method: 'POST',
@@ -570,6 +653,7 @@ function tailAdminChat(cfg) {
                 const fd = new FormData();
                 if (this.draftBody.trim()) fd.append('body', this.draftBody.trim());
                 if (this.selectedFile) fd.append('attachment', this.selectedFile);
+                if (this.replyingTo && this.replyingTo.id) fd.append('reply_to_id', String(this.replyingTo.id));
 
                 const r = await fetch(`${cfg.urls.sendBase}/${this.activeId}/send`, {
                     method: 'POST',
@@ -588,6 +672,7 @@ function tailAdminChat(cfg) {
                     }
                     if (data.conversations) this.conversations = data.conversations;
                     this.draftBody = '';
+                    this.replyingTo = null;
                     this.clearAttachment();
                     this.scrollToBottom();
                 }

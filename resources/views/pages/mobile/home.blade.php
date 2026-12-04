@@ -99,6 +99,63 @@
             </a>
         @endif
 
+        {{-- Automatic Kelas XII Graduation & SKL PDF Highlight Banner (appears automatically in APK when enabled by Admin) --}}
+        @if($user->isSiswa() && (!empty($siswaSeniorFlags['kelulusan']) || !empty($siswaSeniorFlags['skl']) || !empty($siswaSeniorFlags['e_ijazah'])))
+            <section class="mobile-promo-banner relative overflow-hidden rounded-2xl p-4 text-white shadow-theme-md mobile-fade-up">
+                <div class="relative z-10 space-y-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-warning-400/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-warning-300 ring-1 ring-warning-400/35">
+                                <span class="size-1.5 rounded-full bg-warning-300 animate-pulse"></span>
+                                Khusus Kelas XII
+                            </span>
+                            <h2 class="mt-1.5 text-sm sm:text-base font-extrabold leading-snug">
+                                @if(!empty($siswaSeniorFlags['kelulusan']) && !empty($siswaSeniorFlags['skl']))
+                                    Pengumuman Kelulusan &amp; SKL Digital
+                                @elseif(!empty($siswaSeniorFlags['kelulusan']))
+                                    Pengumuman Kelulusan Kelas XII
+                                @elseif(!empty($siswaSeniorFlags['skl']))
+                                    Surat Keterangan Lulus (SKL)
+                                @else
+                                    Dokumen Kelulusan Kelas XII
+                                @endif
+                            </h2>
+                            <p class="mt-0.5 text-[11px] text-white/85 leading-relaxed">
+                                @if(!empty($siswaSeniorFlags['skl']) && !empty($siswaHasSklPdf))
+                                    File SKL PDF resmi dari e-Rapor sudah tersedia untuk Anda lihat dan unduh.
+                                @elseif(!empty($siswaSeniorFlags['kelulusan']))
+                                    Pengumuman resmi kelulusan sudah dibuka oleh sekolah. Ketuk tombol di bawah untuk mengecek.
+                                @else
+                                    Akses dokumen resmi kelulusan Anda langsung dari aplikasi.
+                                @endif
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if(!empty($siswaSeniorFlags['kelulusan']))
+                            <a href="{{ route('siswa.kelulusan') }}" data-no-spa
+                               class="inline-flex items-center gap-1.5 rounded-xl bg-warning-400 px-3.5 py-2 text-xs font-extrabold text-gray-950 shadow-theme-xs active:scale-95 transition no-underline">
+                                <span>Buka Info Kelulusan</span>
+                            </a>
+                        @endif
+                        @if(!empty($siswaSeniorFlags['skl']))
+                            <a href="{{ route('siswa.skl') }}" data-no-spa
+                               class="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-bold text-white ring-1 ring-white/25 backdrop-blur-xs active:scale-95 transition no-underline">
+                                <span>{{ !empty($siswaHasSklPdf) ? 'Lihat / Unduh SKL PDF' : 'Buka Menu SKL' }}</span>
+                            </a>
+                        @endif
+                        @if(!empty($siswaSeniorFlags['e_ijazah']))
+                            <a href="{{ route('siswa.e_ijazah') }}" data-no-spa
+                               class="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-bold text-white ring-1 ring-white/25 backdrop-blur-xs active:scale-95 transition no-underline">
+                                <span>E-Ijazah</span>
+                            </a>
+                        @endif
+                    </div>
+                </div>
+                <div class="mobile-gold-stripe absolute bottom-0 inset-x-0 h-1"></div>
+            </section>
+        @endif
+
         {{-- Role-Specific Dashboard KPIs & Schedule --}}
         @include('pages.mobile.partials.role-dashboard')
 

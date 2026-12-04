@@ -23,6 +23,33 @@ class MobilePortalController extends Controller
         $ctx = $this->baseContext();
         $user = $ctx['user'];
 
+        $siswaSeniorFlags = $user->isSiswa()
+            ? $this->menuRegistry->siswaSeniorFlags($user)
+            : ['is_xii' => false, 'kelulusan' => false, 'skl' => false, 'e_ijazah' => false];
+
+        $siswaHasSklPdf = false;
+        if (!empty($siswaSeniorFlags['skl']) && Schema::hasTable('kelulusan_siswa') && Schema::hasColumn('kelulusan_siswa', 'skl_file')) {
+            $activeSiswa = \App\Services\PhotoSyncService::resolveActiveSiswaForUser($user);
+            if ($activeSiswa) {
+                $candidateIds = [(int) $activeSiswa->id];
+                if (!empty($activeSiswa->nisn) && Schema::hasTable('siswa')) {
+                    $sameIds = DB::table('siswa')->where('nisn', $activeSiswa->nisn)->pluck('id')->map(fn ($v) => (int) $v)->all();
+                    $candidateIds = array_values(array_unique(array_merge($candidateIds, $sameIds)));
+                }
+                $activeYearId = official_school_year()?->id;
+                $sklFile = DB::table('kelulusan_siswa')
+                    ->whereIn('siswa_id', $candidateIds)
+                    ->when($activeYearId, fn ($q) => $q->where(function ($w) use ($activeYearId) {
+                        $w->where('school_year_id', $activeYearId)->orWhereNull('school_year_id');
+                    }))
+                    ->whereNotNull('skl_file')
+                    ->where('skl_file', '!=', '')
+                    ->orderByDesc('id')
+                    ->value('skl_file');
+                $siswaHasSklPdf = !empty($sklFile) && is_file(storage_path('app/' . ltrim((string) $sklFile, '/')));
+            }
+        }
+
         return view('pages.mobile.home', $ctx + [
             'title' => 'Beranda',
             'activeTab' => 'home',
@@ -31,6 +58,8 @@ class MobilePortalController extends Controller
             'roleDashboard' => $this->buildRoleDashboardData($user, $ctx['activeRoleSlug']),
             'quickMenu' => $this->menuRegistry->homeGrid($user, $ctx['activeRoleSlug']),
             'needFaceEnroll' => $this->needsGtkFaceEnroll($user),
+            'siswaSeniorFlags' => $siswaSeniorFlags,
+            'siswaHasSklPdf' => $siswaHasSklPdf,
         ]);
     }
 

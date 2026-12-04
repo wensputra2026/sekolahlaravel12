@@ -27,7 +27,7 @@ class ChatController extends Controller
 
         $requestedUserId = (int) $request->query('u', 0);
         $requestedConvId = (int) $request->query('c', 0);
-        if ($requestedUserId > 0 && $requestedConvId === 0) {
+        if ($requestedUserId > 0 && $requestedUserId !== (int) $user->id && $requestedConvId === 0) {
             $directId = $this->chatService->getOrCreateDirectConversation($user, $requestedUserId);
             if ($directId) {
                 $requestedConvId = $directId;
@@ -94,6 +94,10 @@ class ChatController extends Controller
             'user_id' => 'required|integer|min:1',
         ]);
 
+        if ((int) $v['user_id'] === (int) $request->user()->id) {
+            return response()->json(['message' => 'Tidak dapat mengirim pesan ke akun sendiri.'], 422);
+        }
+
         $convId = $this->chatService->getOrCreateDirectConversation($request->user(), (int) $v['user_id']);
         if (!$convId) {
             return response()->json(['message' => 'Anda tidak memiliki izin memulai percakapan dengan pengguna tersebut.'], 403);
@@ -133,17 +137,20 @@ class ChatController extends Controller
 
         $request->validate([
             'body' => 'nullable|string|max:4000',
+            'reply_to_id' => 'nullable|integer|min:1',
             'attachment' => 'nullable|file|max:5120|mimes:jpg,jpeg,png,webp,gif,pdf,doc,docx,xls,xlsx',
         ], [
             'attachment.max' => 'Ukuran lampiran maksimal 5 MB.',
             'attachment.mimes' => 'Format lampiran harus berupa gambar (JPG/PNG/WebP/GIF) atau dokumen (PDF/DOC/XLS).',
         ]);
 
+        $replyToId = (int) $request->input('reply_to_id', 0);
         $msg = $this->chatService->sendMessage(
             $request->user(),
             $conversationId,
             $request->input('body'),
-            $request->file('attachment')
+            $request->file('attachment'),
+            $replyToId > 0 ? $replyToId : null
         );
 
         if (!$msg) {

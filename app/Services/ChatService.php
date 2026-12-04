@@ -480,7 +480,31 @@ class ChatService
     }
 
     /**
-     * List currently online accounts that the viewer is allowed to chat with directly.
+     * Detect whether a candidate user row represents the same person as the logged-in user
+     * (prevents self-chatting even if the same person holds linked/duplicate accounts).
+     */
+    private function isSamePerson(User $me, object $other): bool
+    {
+        if ((int) ($other->id ?? 0) === (int) $me->id) {
+            return true;
+        }
+        if (! empty($me->id_gtk) && ! empty($other->id_gtk) && (int) $me->id_gtk === (int) $other->id_gtk) {
+            return true;
+        }
+        if (! empty($me->id_siswa) && ! empty($other->id_siswa) && (int) $me->id_siswa === (int) $other->id_siswa) {
+            return true;
+        }
+        $myEmail = strtolower(trim((string) ($me->email ?? '')));
+        $otherEmail = strtolower(trim((string) ($other->email ?? '')));
+        if ($myEmail !== '' && $otherEmail !== '' && $myEmail === $otherEmail) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * List currently online accounts that the viewer is allowed to chat with directly (never includes self).
      */
     public function onlineContactsFor(User $me, int $limit = 30): array
     {
@@ -500,13 +524,15 @@ class ChatService
             $onlineLookup = array_fill_keys($onlineIds, true);
             $onlineAllowed = array_values(array_filter(
                 $allowed,
-                static fn ($c) => !empty($c['is_online']) || isset($onlineLookup[(int) ($c['id'] ?? 0)])
+                static fn ($c) => (int) ($c['id'] ?? 0) !== (int) $me->id
+                    && (!empty($c['is_online']) || isset($onlineLookup[(int) ($c['id'] ?? 0)]))
             ));
             return array_slice($onlineAllowed, 0, $limit);
         }
 
         $query = DB::table('users')
             ->whereIn('id', $onlineIds)
+            ->where('id', '!=', $me->id)
             ->where('status', 'active')
             ->orderByRaw("CASE WHEN LOWER(role) IN ('admin','superadmin','operator') THEN 1 WHEN LOWER(role) != 'siswa' THEN 2 ELSE 3 END");
 
@@ -516,8 +542,15 @@ class ChatService
 
         $users = $query
             ->orderBy('name')
-            ->limit($limit)
-            ->get(['id', 'name', 'role', 'photo', 'id_gtk', 'id_siswa']);
+            ->limit($limit + 5)
+            ->get(['id', 'name', 'email', 'role', 'photo', 'id_gtk', 'id_siswa'])
+            ->reject(fn ($u) => $this->isSamePerson($me, $u))
+            ->take($limit)
+            ->values();
+
+        if ($users->isEmpty()) {
+            return [];
+        }
 
         $onlineSet = array_fill_keys($onlineIds, true);
         return $this->hydrateUserSummaries($users, $onlineSet);
@@ -640,8 +673,11 @@ class ChatService
         $users = $query
             ->orderByRaw("CASE WHEN LOWER(users.role) IN ('admin','superadmin','operator') THEN 1 WHEN LOWER(users.role) != 'siswa' THEN 2 ELSE 3 END")
             ->orderBy('users.name')
-            ->limit($limit)
-            ->get(['users.id', 'users.name', 'users.role', 'users.photo', 'users.id_gtk', 'users.id_siswa']);
+            ->limit($limit + 5)
+            ->get(['users.id', 'users.name', 'users.email', 'users.role', 'users.photo', 'users.id_gtk', 'users.id_siswa'])
+            ->reject(fn ($u) => $this->isSamePerson($me, $u))
+            ->take($limit)
+            ->values();
 
         $summaries = $this->hydrateUserSummaries($users, $onlineSet);
 
@@ -680,7 +716,7 @@ class ChatService
             return false;
         }
         $target = User::where('id', $targetUserId)->where('status', 'active')->first();
-        if (!$target) {
+        if (!$target || $this->isSamePerson($me, $target)) {
             return false;
         }
         if ($me->isAdmin() || $me->isGtk()) {
@@ -831,6 +867,9 @@ class ChatService
 
             $isGroup = $c->type !== 'direct';
             $peer = $peerByConv[$cid] ?? null;
+            if (! $isGroup && (! $peer || (int) ($peer['id'] ?? 0) === (int) $me->id)) {
+                continue;
+            }
 
             $name = $isGroup
                 ? ($c->title ?: 'Grup Sekolah')
@@ -910,10 +949,34 @@ class ChatService
             'id_siswa' => $m->sender_id_siswa,
         ]));
 
-        return $msgs->map(function ($m) use ($me, $avatarMap) {
+        // Batch-load replied-to messages (zero N+1)
+        $replyMap = [];
+        $replyIds = $msgs->pluck('reply_to_id')->filter()->map(fn ($v) => (int) $v)->unique()->values()->all();
+        if (! empty($replyIds)) {
+            $repliedRows = DB::table('chat_messages as rm')
+                ->leftJoin('users as ru', 'ru.id', '=', 'rm.sender_id')
+                ->where('rm.conversation_id', $conversationId)
+                ->whereIn('rm.id', $replyIds)
+                ->select('rm.id', 'rm.sender_id', 'rm.body', 'rm.attachment_name', 'rm.attachment_mime', 'ru.name as sender_name')
+                ->get();
+            foreach ($repliedRows as $rm) {
+                $rMime = (string) ($rm->attachment_mime ?? '');
+                $replyMap[(int) $rm->id] = [
+                    'id' => (int) $rm->id,
+                    'sender_id' => (int) $rm->sender_id,
+                    'sender_name' => ((int) $rm->sender_id === (int) $me->id) ? 'Anda' : (string) ($rm->sender_name ?: 'Pengguna'),
+                    'body' => Str::limit(trim((string) ($rm->body ?? '')), 120),
+                    'attachment_name' => $rm->attachment_name,
+                    'is_image' => str_starts_with($rMime, 'image/'),
+                ];
+            }
+        }
+
+        return $msgs->map(function ($m) use ($me, $avatarMap, $replyMap) {
             $mime = (string) ($m->attachment_mime ?? '');
             $isImage = str_starts_with($mime, 'image/');
             $attUrl = !empty($m->attachment_path) ? asset($m->attachment_path) : null;
+            $replyId = !empty($m->reply_to_id) ? (int) $m->reply_to_id : null;
 
             return [
                 'id' => (int) $m->id,
@@ -925,16 +988,30 @@ class ChatService
                 'attachment_url' => $attUrl,
                 'attachment_name' => $m->attachment_name,
                 'is_image' => $isImage,
+                'reply_to_id' => $replyId,
+                'reply_to' => ($replyId && isset($replyMap[$replyId])) ? $replyMap[$replyId] : null,
                 'time' => $m->created_at ? Carbon::parse($m->created_at)->format('H:i') : '',
                 'date_label' => $m->created_at ? $this->dateGroupLabel($m->created_at) : '',
             ];
         })->values()->all();
     }
 
-    public function sendMessage(User $me, int $conversationId, ?string $body, ?UploadedFile $attachment = null): ?array
+    public function sendMessage(User $me, int $conversationId, ?string $body, ?UploadedFile $attachment = null, ?int $replyToId = null): ?array
     {
         if (!$this->canAccessConversation($me, $conversationId)) {
             return null;
+        }
+
+        // Prevent sending to a corrupted self-only direct conversation
+        $convType = DB::table('chat_conversations')->where('id', $conversationId)->value('type');
+        if ($convType === 'direct') {
+            $hasOther = DB::table('chat_participants')
+                ->where('conversation_id', $conversationId)
+                ->where('user_id', '!=', $me->id)
+                ->exists();
+            if (! $hasOther) {
+                return null;
+            }
         }
 
         $cleanBody = trim((string) ($body ?? ''));
@@ -959,8 +1036,19 @@ class ChatService
             return null;
         }
 
+        $validReplyId = null;
+        if ($replyToId && $replyToId > 0 && Schema::hasColumn('chat_messages', 'reply_to_id')) {
+            $existsInConv = DB::table('chat_messages')
+                ->where('id', $replyToId)
+                ->where('conversation_id', $conversationId)
+                ->exists();
+            if ($existsInConv) {
+                $validReplyId = $replyToId;
+            }
+        }
+
         $now = now();
-        $msgId = (int) DB::table('chat_messages')->insertGetId([
+        $insertData = [
             'conversation_id' => $conversationId,
             'sender_id' => $me->id,
             'body' => $cleanBody !== '' ? $cleanBody : null,
@@ -969,7 +1057,12 @@ class ChatService
             'attachment_mime' => $attMime,
             'created_at' => $now,
             'updated_at' => $now,
-        ]);
+        ];
+        if (Schema::hasColumn('chat_messages', 'reply_to_id')) {
+            $insertData['reply_to_id'] = $validReplyId;
+        }
+
+        $msgId = (int) DB::table('chat_messages')->insertGetId($insertData);
 
         DB::table('chat_conversations')->where('id', $conversationId)->update([
             'last_message_at' => $now,

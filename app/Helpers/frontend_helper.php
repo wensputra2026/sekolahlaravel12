@@ -436,29 +436,97 @@ if (! function_exists('is_siswa_kelas_xii')) {
         $activeYearId = \Illuminate\Support\Facades\Schema::hasTable('school_years')
             ? \Illuminate\Support\Facades\DB::table('school_years')->where('status', 'Active')->value('id')
             : null;
+        $hasSyCol = \Illuminate\Support\Facades\Schema::hasColumn('siswa', 'school_year_id');
 
-        $baseQuery = \Illuminate\Support\Facades\DB::table('siswa')
-            ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
-            ->select('siswa.id', 'siswa.school_year_id', 'siswa.rombel_saat_ini', 'kelas.tingkat', 'kelas.nama as nama_kelas')
-            ->where(function ($q) use ($user) {
-                if (\Illuminate\Support\Facades\Schema::hasColumn('siswa', 'user_id')) {
-                    $q->where('siswa.user_id', $user->id);
-                }
-                if (! empty($user->username)) {
-                    $q->orWhere('siswa.nisn', $user->username)->orWhere('siswa.nipd', $user->username);
-                }
-                if (! empty($user->email)) {
-                    $q->orWhere('siswa.email', $user->email);
-                }
-            });
+        $selectCols = ['siswa.id', 'siswa.nisn', 'siswa.nipd', 'siswa.rombel_saat_ini', 'kelas.tingkat', 'kelas.nama as nama_kelas'];
+        if ($hasSyCol) {
+            $selectCols[] = 'siswa.school_year_id';
+        }
 
         $record = null;
-        if ($activeYearId) {
-            $record = (clone $baseQuery)->where('siswa.school_year_id', $activeYearId)->orderByDesc('siswa.id')->first();
+
+        // 1. Primary link: users.id_siswa (with active-year NISN/NIPD bridge for promoted students)
+        if (! empty($user->id_siswa)) {
+            $linked = \Illuminate\Support\Facades\DB::table('siswa')
+                ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                ->where('siswa.id', $user->id_siswa)
+                ->select($selectCols)
+                ->first();
+
+            if ($linked) {
+                if ($activeYearId && $hasSyCol && (int) ($linked->school_year_id ?? 0) !== (int) $activeYearId) {
+                    $nisn = trim((string) ($linked->nisn ?? ''));
+                    $nipd = trim((string) ($linked->nipd ?? ''));
+                    if ($nisn !== '' || $nipd !== '') {
+                        $activeMatch = \Illuminate\Support\Facades\DB::table('siswa')
+                            ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                            ->where('siswa.school_year_id', $activeYearId)
+                            ->where(function ($q) use ($nisn, $nipd) {
+                                if ($nisn !== '') {
+                                    $q->where('siswa.nisn', $nisn);
+                                }
+                                if ($nipd !== '') {
+                                    if ($nisn !== '') {
+                                        $q->orWhere('siswa.nipd', $nipd);
+                                    } else {
+                                        $q->where('siswa.nipd', $nipd);
+                                    }
+                                }
+                            })
+                            ->orderByDesc('siswa.id')
+                            ->select($selectCols)
+                            ->first();
+                        if ($activeMatch) {
+                            $linked = $activeMatch;
+                        }
+                    }
+                }
+                $record = $linked;
+            }
         }
+
+        // 2. Fallback: siswa.user_id / username / email
         if (! $record) {
-            $record = $baseQuery->orderByDesc('siswa.id')->first();
+            $hasUserIdCol = \Illuminate\Support\Facades\Schema::hasColumn('siswa', 'user_id');
+            $uname = ! empty($user->username) ? trim((string) $user->username) : '';
+            $uemail = ! empty($user->email) ? trim((string) $user->email) : '';
+
+            if ($hasUserIdCol || $uname !== '' || $uemail !== '') {
+                $baseQuery = \Illuminate\Support\Facades\DB::table('siswa')
+                    ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                    ->select($selectCols)
+                    ->where(function ($q) use ($user, $hasUserIdCol, $uname, $uemail) {
+                        $started = false;
+                        if ($hasUserIdCol) {
+                            $q->where('siswa.user_id', $user->id);
+                            $started = true;
+                        }
+                        if ($uname !== '') {
+                            if ($started) {
+                                $q->orWhere('siswa.nisn', $uname)->orWhere('siswa.nipd', $uname);
+                            } else {
+                                $q->where('siswa.nisn', $uname)->orWhere('siswa.nipd', $uname);
+                                $started = true;
+                            }
+                        }
+                        if ($uemail !== '') {
+                            if ($started) {
+                                $q->orWhere('siswa.email', $uemail);
+                            } else {
+                                $q->where('siswa.email', $uemail);
+                            }
+                        }
+                    });
+
+                if ($activeYearId && $hasSyCol) {
+                    $record = (clone $baseQuery)->where('siswa.school_year_id', $activeYearId)->orderByDesc('siswa.id')->first();
+                }
+                if (! $record) {
+                    $record = $baseQuery->orderByDesc('siswa.id')->first();
+                }
+            }
         }
+
         if (! $record) {
             return false;
         }

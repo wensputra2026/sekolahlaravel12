@@ -471,6 +471,10 @@ Route::prefix('admin')->group(function () {
     Route::post('/kelulusan/status/{siswaId}', [KelulusanController::class, 'updateStatus'])->name('admin.kelulusan.status');
     Route::post('/kelulusan/bulk-status', [KelulusanController::class, 'bulkSetStatus'])->name('admin.kelulusan.bulk_status');
     Route::post('/kelulusan/reset-cek/{siswaId}', [KelulusanController::class, 'resetCheck'])->name('admin.kelulusan.reset_cek');
+    Route::post('/kelulusan/skl/upload/{siswaId}', [KelulusanController::class, 'uploadSkl'])->name('admin.kelulusan.skl.upload');
+    Route::post('/kelulusan/skl/bulk-upload', [KelulusanController::class, 'bulkUploadSkl'])->name('admin.kelulusan.skl.bulk_upload');
+    Route::post('/kelulusan/skl/delete/{siswaId}', [KelulusanController::class, 'deleteSkl'])->name('admin.kelulusan.skl.delete');
+    Route::get('/kelulusan/skl/view/{siswaId}', [KelulusanController::class, 'viewSkl'])->name('admin.kelulusan.skl.view');
     Route::get('/kelulusan/export/excel', [KelulusanController::class, 'exportExcel'])->name('admin.kelulusan.export.excel');
     Route::get('/kelulusan/export/pdf', [KelulusanController::class, 'printReport'])->name('admin.kelulusan.export.pdf');
 });

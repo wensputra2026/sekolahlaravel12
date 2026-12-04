@@ -305,6 +305,10 @@ Route::prefix('gtk')->group(function () {
             Route::post('/kelulusan/status/{siswaId}', [KelulusanController::class, 'updateStatus']);
             Route::post('/kelulusan/bulk-status', [KelulusanController::class, 'bulkSetStatus']);
             Route::post('/kelulusan/reset-cek/{siswaId}', [KelulusanController::class, 'resetCheck']);
+            Route::post('/kelulusan/skl/upload/{siswaId}', [KelulusanController::class, 'uploadSkl']);
+            Route::post('/kelulusan/skl/bulk-upload', [KelulusanController::class, 'bulkUploadSkl']);
+            Route::post('/kelulusan/skl/delete/{siswaId}', [KelulusanController::class, 'deleteSkl']);
+            Route::get('/kelulusan/skl/view/{siswaId}', [KelulusanController::class, 'viewSkl']);
             Route::get('/kelulusan/export/excel', [KelulusanController::class, 'exportExcel']);
             Route::get('/kelulusan/export/pdf', [KelulusanController::class, 'printReport']);
         });

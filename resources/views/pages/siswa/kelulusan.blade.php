@@ -255,13 +255,19 @@
             {{-- Tombol Aksi --}}
             <div class="flex flex-wrap items-center justify-center gap-3 pt-2 print:hidden">
                 @if($isLulus && !empty($sklEnabled))
-                    <a href="{{ route('siswa.skl') }}" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-500 px-6 py-2.5 text-xs font-bold text-white shadow-theme-xs hover:bg-brand-600 transition">
+                    <a href="{{ route('siswa.skl') }}" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-500 px-6 py-2.5 text-xs font-bold text-white shadow-theme-xs hover:bg-brand-600 transition no-underline">
                         <x-svg.file class="size-4" />
-                        <span>Cetak SKL Digital</span>
+                        <span>{{ !empty($hasSklPdf) ? 'Lihat SKL PDF (e-Rapor)' : 'Lihat SKL Digital' }}</span>
                     </a>
+                    @if(!empty($hasSklPdf) && !empty($sklDownloadUrl))
+                        <a href="{{ $sklDownloadUrl }}" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-success-600 px-6 py-2.5 text-xs font-bold text-white shadow-theme-xs hover:bg-success-700 transition no-underline">
+                            <x-svg.download class="size-4" />
+                            <span>Unduh SKL PDF</span>
+                        </a>
+                    @endif
                 @endif
                 @if($isLulus && !empty($eIjazahEnabled))
-                    <a href="{{ route('siswa.e_ijazah') }}" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-success-600 px-6 py-2.5 text-xs font-bold text-white shadow-theme-xs hover:bg-success-700 transition">
+                    <a href="{{ route('siswa.e_ijazah') }}" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-success-600 px-6 py-2.5 text-xs font-bold text-white shadow-theme-xs hover:bg-success-700 transition no-underline">
                         <x-svg.graduation-cap class="size-4" />
                         <span>Lihat E-Ijazah</span>
                     </a>

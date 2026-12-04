@@ -118,6 +118,18 @@ class UtilityController extends Controller
             ? DB::table('users')->whereNotNull('password_plain')->where('password_plain', '!=', '')->count()
             : 0;
 
+        $sklUploadedCount = 0;
+        if (Schema::hasTable('kelulusan_siswa') && Schema::hasColumn('kelulusan_siswa', 'skl_file')) {
+            $activeYearId = active_school_year()?->id;
+            $sklUploadedCount = DB::table('kelulusan_siswa')
+                ->whereNotNull('skl_file')
+                ->where('skl_file', '!=', '')
+                ->when($activeYearId, fn ($q) => $q->where(function ($w) use ($activeYearId) {
+                    $w->where('school_year_id', $activeYearId)->orWhereNull('school_year_id');
+                }))
+                ->count();
+        }
+
         return view('pages.admin.system.utility', [
             'title' => 'Utility & Pengaturan Aplikasi',
             'tab' => $tab,
@@ -128,6 +140,7 @@ class UtilityController extends Controller
             'staticPages' => $staticPages,
             'mobileApk' => app(\App\Services\MobileAppService::class)->getReleaseInfo(),
             'plainPasswordCount' => $plainPasswordCount,
+            'sklUploadedCount' => $sklUploadedCount,
         ]);
     }
 

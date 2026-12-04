@@ -14,6 +14,13 @@
 <div class="space-y-6"
      x-data="{
         openSettings: false,
+        bulkSklModal: false,
+        uploadSklModal: false,
+        uploadSklAction: '',
+        uploadSklNama: '',
+        uploadSklNisn: '',
+        uploadSklKelas: '',
+        uploadSklHasFile: false,
         editModal: false,
         editAction: '',
         editNama: '',
@@ -29,9 +36,17 @@
             this.editStatus = row.status || 'LULUS';
             this.editCatatan = row.catatan || '';
             this.editModal = true;
+        },
+        openUploadSkl(row) {
+            this.uploadSklAction = '{{ $baseUrl }}/skl/upload/' + row.id;
+            this.uploadSklNama = row.nama;
+            this.uploadSklNisn = row.nisn || '-';
+            this.uploadSklKelas = row.kelas || 'Kelas XII';
+            this.uploadSklHasFile = Boolean(row.has_skl);
+            this.uploadSklModal = true;
         }
      }"
-     @keydown.escape.window="editModal = false">
+     @keydown.escape.window="editModal = false; uploadSklModal = false; bulkSklModal = false">
 
     {{-- Header --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -54,6 +69,11 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+            <button type="button" @click="bulkSklModal = true"
+                class="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-success-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-success-700 transition cursor-pointer">
+                <x-svg.upload class="size-4" />
+                <span>Upload SKL PDF (e-Rapor)</span>
+            </button>
             <button type="button" @click="openSettings = !openSettings"
                 class="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer"
                 :class="openSettings
@@ -86,6 +106,22 @@
         <div class="flex items-center justify-between rounded-xl border border-error-200 bg-error-50/80 p-4 text-sm text-error-800 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-300">
             <span class="font-medium">{{ session('error') }}</span>
             <button type="button" onclick="this.parentElement.remove()" class="text-error-600 hover:text-error-800 cursor-pointer"><x-svg.x class="size-4" /></button>
+        </div>
+    @endif
+    @if($errors->any())
+        <div class="rounded-xl border border-error-200 bg-error-50/80 p-4 text-xs text-error-800 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-300">
+            <p class="font-bold mb-1">Gagal memproses permintaan:</p>
+            <ul class="list-disc ps-5 space-y-0.5">
+                @foreach($errors->all() as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+    @if(session('skl_unmatched') && is_array(session('skl_unmatched')) && count(session('skl_unmatched')) > 0)
+        <div class="rounded-xl border border-warning-200 bg-warning-50/80 p-4 text-xs text-warning-900 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-200">
+            <p class="font-bold">File SKL PDF berikut belum cocok otomatis (silakan unggah satuan pada baris siswa):</p>
+            <p class="mt-1 font-mono text-[11px] break-all">{{ implode(', ', session('skl_unmatched')) }}</p>
         </div>
     @endif
 
@@ -211,13 +247,13 @@
         </a>
 
         <div class="rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Penetapan Status</div>
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Penetapan &amp; SKL PDF</div>
             <div class="mt-2 flex items-baseline justify-between">
                 <span class="text-2xl font-extrabold text-gray-900 dark:text-white">{{ $stats['lulus'] }}</span>
                 <span class="text-xs font-semibold text-success-600 dark:text-success-400">LULUS</span>
             </div>
             <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
-                Ditunda: <strong>{{ $stats['ditunda'] }}</strong> &bull; Tidak Lulus: <strong>{{ $stats['tidak_lulus'] }}</strong>
+                SKL PDF e-Rapor: <strong class="text-brand-600 dark:text-brand-400">{{ $stats['skl_uploaded'] ?? 0 }}/{{ $stats['total'] }}</strong> &bull; Tunda: <strong>{{ $stats['ditunda'] }}</strong>
             </p>
         </div>
     </div>
@@ -341,6 +377,7 @@
                         <th class="px-4 py-3.5">NISN / NIPD</th>
                         <th class="px-4 py-3.5">Kelas</th>
                         <th class="px-4 py-3.5 text-center">Kelulusan</th>
+                        <th class="px-4 py-3.5 text-center">File SKL PDF</th>
                         <th class="px-4 py-3.5 text-center">Status Cek</th>
                         <th class="px-4 py-3.5">Waktu Cek</th>
                         <th class="px-4 py-3.5 text-end">Aksi</th>
@@ -392,6 +429,38 @@
                                     <span class="inline-flex items-center rounded-full bg-error-50 px-2.5 py-1 text-xs font-bold text-error-700 dark:bg-error-500/15 dark:text-error-400">
                                         TIDAK LULUS
                                     </span>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3.5 text-center whitespace-nowrap">
+                                @if(!empty($row->skl_file))
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <a href="{{ $baseUrl }}/skl/view/{{ $row->id }}" target="_blank"
+                                            title="{{ $row->skl_original_name ?: 'Lihat SKL PDF' }}"
+                                            class="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-bold text-brand-700 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300">
+                                            <x-svg.file class="size-3.5" />
+                                            <span>Lihat PDF</span>
+                                        </a>
+                                        <button type="button"
+                                            @click="openUploadSkl(@js(['id' => $row->id, 'nama' => $row->nama, 'nisn' => $row->nisn, 'kelas' => $kelasNama, 'has_skl' => true]))"
+                                            class="rounded-lg border border-gray-200 px-2 py-1 text-[11px] font-semibold text-gray-600 hover:border-brand-500 hover:text-brand-600 dark:border-gray-700 dark:text-gray-300 cursor-pointer">
+                                            Ganti
+                                        </button>
+                                        <form action="{{ $baseUrl }}/skl/delete/{{ $row->id }}" method="POST"
+                                            onsubmit="return confirm('Hapus file SKL PDF milik {{ $row->nama }}?');" class="inline">
+                                            @csrf
+                                            <button type="submit" title="Hapus SKL PDF"
+                                                class="rounded-lg border border-error-200 px-1.5 py-1 text-[11px] font-semibold text-error-600 hover:bg-error-50 dark:border-error-500/30 dark:text-error-400 cursor-pointer">
+                                                &times;
+                                            </button>
+                                        </form>
+                                    </div>
+                                @else
+                                    <button type="button"
+                                        @click="openUploadSkl(@js(['id' => $row->id, 'nama' => $row->nama, 'nisn' => $row->nisn, 'kelas' => $kelasNama, 'has_skl' => false]))"
+                                        class="inline-flex items-center gap-1 rounded-lg border border-dashed border-gray-300 px-2.5 py-1 text-[11px] font-semibold text-gray-500 hover:border-brand-500 hover:text-brand-600 dark:border-gray-700 dark:text-gray-400 transition cursor-pointer">
+                                        <x-svg.upload class="size-3.5" />
+                                        <span>Upload PDF</span>
+                                    </button>
                                 @endif
                             </td>
                             <td class="px-4 py-3.5 text-center whitespace-nowrap">
@@ -447,7 +516,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="py-12">
+                            <td colspan="9" class="py-12">
                                 <x-common.empty-state
                                     title="Tidak Ada Data Siswa Kelas XII"
                                     description="Tidak ada siswa Kelas XII yang cocok dengan filter yang dipilih."
@@ -511,6 +580,92 @@
                     <button type="submit"
                         class="min-h-10 rounded-xl bg-brand-500 px-5 py-2 text-xs font-semibold text-white hover:bg-brand-600 transition cursor-pointer">
                         Simpan Status
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Modal Upload SKL PDF Individual --}}
+    <div x-show="uploadSklModal" x-cloak class="fixed inset-0 z-99999 flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-xs" @click="uploadSklModal = false"></div>
+        <div class="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
+            <div class="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800">
+                <div>
+                    <h3 class="text-base font-bold text-gray-900 dark:text-white" x-text="uploadSklHasFile ? 'Ganti File SKL PDF (e-Rapor)' : 'Upload File SKL PDF (e-Rapor)'"></h3>
+                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        <span class="font-semibold text-gray-800 dark:text-gray-200" x-text="uploadSklNama"></span>
+                        &bull; <span x-text="uploadSklKelas"></span> &bull; NISN: <span class="font-mono" x-text="uploadSklNisn"></span>
+                    </p>
+                </div>
+                <button type="button" @click="uploadSklModal = false" class="text-gray-400 hover:text-gray-600 cursor-pointer">
+                    <x-svg.x class="size-5" />
+                </button>
+            </div>
+
+            <form :action="uploadSklAction" method="POST" enctype="multipart/form-data" class="p-5 space-y-4">
+                @csrf
+                <div>
+                    <label class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">Pilih File SKL PDF dari e-Rapor *</label>
+                    <input type="file" name="skl_pdf" accept="application/pdf,.pdf" required
+                        class="w-full rounded-xl border border-gray-200 bg-white p-2.5 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200" />
+                    <p class="mt-1.5 text-[11px] text-gray-500 dark:text-gray-400">Format PDF (.pdf), maksimal 10 MB. File ini langsung dapat dilihat &amp; diunduh oleh siswa yang bersangkutan di Portal Web maupun APK saat Menu SKL aktif.</p>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="uploadSklModal = false"
+                        class="min-h-10 rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="submit"
+                        class="min-h-10 rounded-xl bg-brand-500 px-5 py-2 text-xs font-semibold text-white hover:bg-brand-600 transition cursor-pointer">
+                        Simpan File SKL
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Modal Upload Massal SKL PDF dari e-Rapor (Multi-PDF / ZIP Auto-Match) --}}
+    <div x-show="bulkSklModal" x-cloak class="fixed inset-0 z-99999 flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-xs" @click="bulkSklModal = false"></div>
+        <div class="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
+            <div class="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800">
+                <div>
+                    <h3 class="text-base font-bold text-gray-900 dark:text-white">Upload Massal SKL PDF dari e-Rapor</h3>
+                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Otomatis mencocokkan setiap file PDF ke data siswa Kelas XII berdasarkan NISN, NIPD, atau Nama Lengkap.</p>
+                </div>
+                <button type="button" @click="bulkSklModal = false" class="text-gray-400 hover:text-gray-600 cursor-pointer">
+                    <x-svg.x class="size-5" />
+                </button>
+            </div>
+
+            <form action="{{ $baseUrl }}/skl/bulk-upload" method="POST" enctype="multipart/form-data" class="p-5 space-y-4">
+                @csrf
+                <div class="rounded-xl border border-brand-200 bg-brand-50/60 p-3.5 text-xs text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200 space-y-1">
+                    <p class="font-bold">Cara Penamaan File e-Rapor (Auto-Match):</p>
+                    <ul class="list-disc ps-4 space-y-0.5 text-[11px]">
+                        <li>Bisa memilih <strong>banyak file PDF sekaligus</strong> atau <strong>1 file arsip .ZIP</strong> berisi PDF SKL dari e-Rapor.</li>
+                        <li>Contoh nama file yang otomatis dikenali: <code>SKL_0081234567_Budi_Santoso.pdf</code>, <code>0081234567.pdf</code>, atau <code>Budi Santoso.pdf</code>.</li>
+                        <li>Sistem mencocokkan urutan: <strong>NISN &rarr; NIPD &rarr; Nama Siswa</strong>.</li>
+                    </ul>
+                </div>
+
+                <div>
+                    <label class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">Pilih File PDF (Bisa Banyak) atau Arsip ZIP *</label>
+                    <input type="file" name="skl_files[]" accept="application/pdf,.pdf,application/zip,.zip" multiple required
+                        class="w-full rounded-xl border border-gray-200 bg-white p-2.5 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200" />
+                    <p class="mt-1 text-[11px] text-gray-400">Maksimal 50 MB per berkas. Jika ada yang belum cocok otomatis, Anda tetap dapat mengunggahnya satuan pada baris siswa.</p>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="bulkSklModal = false"
+                        class="min-h-10 rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="submit"
+                        class="min-h-10 rounded-xl bg-success-600 px-5 py-2 text-xs font-semibold text-white hover:bg-success-700 transition cursor-pointer">
+                        Proses &amp; Cocokkan SKL PDF
                     </button>
                 </div>
             </form>

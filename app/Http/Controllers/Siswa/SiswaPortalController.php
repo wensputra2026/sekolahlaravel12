@@ -186,6 +186,41 @@ class SiswaPortalController extends Controller
             ->with('success', $photoChanged ? 'Foto & profil siswa berhasil diperbarui dan disinkronkan.' : 'Profil biodata siswa berhasil diperbarui.');
     }
 
+    private function resolveKelulusanRecordForSiswa(?object $siswa, ?object $activeYear): ?object
+    {
+        if (! $siswa || ! Schema::hasTable('kelulusan_siswa')) {
+            return null;
+        }
+
+        $candidateIds = [(int) $siswa->id];
+        if (! empty($siswa->nisn) && Schema::hasTable('siswa')) {
+            $sameNisnIds = DB::table('siswa')->where('nisn', $siswa->nisn)->pluck('id')->map(fn ($v) => (int) $v)->all();
+            $candidateIds = array_values(array_unique(array_merge($candidateIds, $sameNisnIds)));
+        }
+
+        return DB::table('kelulusan_siswa')
+            ->whereIn('siswa_id', $candidateIds)
+            ->when($activeYear, fn ($q) => $q->where(function ($w) use ($activeYear) {
+                $w->where('school_year_id', $activeYear->id)->orWhereNull('school_year_id');
+            }))
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    private function resolveSklPdfFullPath(?string $relPath): ?string
+    {
+        $clean = ltrim(trim((string) $relPath), '/');
+        if ($clean === '' || str_contains($clean, '..')) {
+            return null;
+        }
+        foreach ([storage_path('app/' . $clean), public_path($clean), public_path('uploads/' . $clean)] as $path) {
+            if (is_file($path)) {
+                return $path;
+            }
+        }
+        return null;
+    }
+
     public function skl(Request $request)
     {
         $enabled = Schema::hasTable('settings') && DB::table('settings')->where('setting_key', 'siswa_skl_enabled')->value('value') === '1';
@@ -196,6 +231,12 @@ class SiswaPortalController extends Controller
         $siswa = $this->resolveSiswa($request);
         $kelas = $siswa && $siswa->id_kelas ? DB::table('kelas')->where('id', $siswa->id_kelas)->first() : null;
         $school = DB::table('school_identity')->first();
+        $activeYear = $this->activeYear();
+        $kelulusanRecord = $this->resolveKelulusanRecordForSiswa($siswa, $activeYear);
+        $sklFullPath = $kelulusanRecord && ! empty($kelulusanRecord->skl_file ?? null)
+            ? $this->resolveSklPdfFullPath($kelulusanRecord->skl_file)
+            : null;
+        $hasSklPdf = $sklFullPath !== null;
 
         return view('pages.siswa.dokumen', [
             'title' => 'Surat Keterangan Lulus (SKL)',
@@ -203,6 +244,44 @@ class SiswaPortalController extends Controller
             'siswa' => $siswa,
             'kelas' => $kelas,
             'school' => $school,
+            'kelulusanRecord' => $kelulusanRecord,
+            'hasSklPdf' => $hasSklPdf,
+            'sklPdfUrl' => $hasSklPdf ? route('siswa.skl.file') : null,
+            'sklDownloadUrl' => $hasSklPdf ? route('siswa.skl.file', ['download' => 1]) : null,
+            'sklOriginalName' => $kelulusanRecord->skl_original_name ?? null,
+        ]);
+    }
+
+    public function sklFile(Request $request)
+    {
+        $enabled = Schema::hasTable('settings') && DB::table('settings')->where('setting_key', 'siswa_skl_enabled')->value('value') === '1';
+        if (!$enabled || !is_siswa_kelas_xii()) {
+            abort(403, 'Akses dokumen SKL belum diaktifkan.');
+        }
+
+        $siswa = $this->resolveSiswa($request);
+        $activeYear = $this->activeYear();
+        $kelulusanRecord = $this->resolveKelulusanRecordForSiswa($siswa, $activeYear);
+        $statusKelulusan = strtoupper(trim((string) ($kelulusanRecord->status_kelulusan ?? 'LULUS')));
+        if ($statusKelulusan === 'TIDAK LULUS') {
+            abort(403, 'Dokumen SKL tidak tersedia untuk status kelulusan ini.');
+        }
+
+        $fullPath = $kelulusanRecord && ! empty($kelulusanRecord->skl_file ?? null)
+            ? $this->resolveSklPdfFullPath($kelulusanRecord->skl_file)
+            : null;
+        if (! $fullPath) {
+            abort(404, 'File SKL PDF dari e-Rapor belum diunggah oleh Admin.');
+        }
+
+        $safeStudent = preg_replace('/[^a-zA-Z0-9_-]+/', '_', (string) ($siswa->nama ?? 'Siswa'));
+        $fileName = $kelulusanRecord->skl_original_name ?: ('SKL_' . ($siswa->nisn ?: $siswa->id) . '_' . $safeStudent . '.pdf');
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+        return response()->file($fullPath, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => $disposition . '; filename="' . str_replace('"', '', $fileName) . '"',
+            'Cache-Control' => 'private, no-store, max-age=0',
         ]);
     }
 
@@ -223,6 +302,7 @@ class SiswaPortalController extends Controller
             'siswa' => $siswa,
             'kelas' => $kelas,
             'school' => $school,
+            'hasSklPdf' => false,
         ]);
     }
 
@@ -246,16 +326,9 @@ class SiswaPortalController extends Controller
             ? DB::table('settings')->pluck('value', 'setting_key')->toArray()
             : [];
 
-        $kelulusanRecord = null;
-        if ($siswa && Schema::hasTable('kelulusan_siswa')) {
-            $kelulusanRecord = DB::table('kelulusan_siswa')
-                ->where('siswa_id', $siswa->id)
-                ->when($activeYear, fn ($q) => $q->where(function ($w) use ($activeYear) {
-                    $w->where('school_year_id', $activeYear->id)->orWhereNull('school_year_id');
-                }))
-                ->orderByDesc('id')
-                ->first();
-        }
+        $kelulusanRecord = $this->resolveKelulusanRecordForSiswa($siswa, $activeYear);
+        $hasSklPdf = $kelulusanRecord && ! empty($kelulusanRecord->skl_file ?? null)
+            && $this->resolveSklPdfFullPath($kelulusanRecord->skl_file) !== null;
 
         $openAtRaw = trim((string) ($settings['siswa_kelulusan_open_at'] ?? ''));
         $openAt = null;
@@ -274,6 +347,8 @@ class SiswaPortalController extends Controller
             'kelas' => $kelas,
             'school' => $school,
             'kelulusanRecord' => $kelulusanRecord,
+            'hasSklPdf' => $hasSklPdf,
+            'sklDownloadUrl' => $hasSklPdf ? route('siswa.skl.file', ['download' => 1]) : null,
             'openAtIso' => $openAt ? $openAt->toIso8601String() : null,
             'openAtFormatted' => $openAt ? format_tanggal_indo($openAt, true) : null,
             'isCountdownLocked' => $isCountdownLocked,

@@ -685,8 +685,22 @@
         </div>
 
         <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-            <h3 class="text-base font-bold text-gray-800 dark:text-white mb-1">Akses Dokumen &amp; Pengumuman Kelulusan Portal Siswa</h3>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">Menu SKL, E-Ijazah, dan Info Kelulusan (khusus Kelas XII) pada sidebar siswa hanya akan muncul ketika diaktifkan di sini.</p>
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+                <div>
+                    <h3 class="text-base font-bold text-gray-800 dark:text-white mb-1">Akses Dokumen &amp; Pengumuman Kelulusan Portal Siswa</h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">Menu SKL, E-Ijazah, dan Info Kelulusan (khusus Kelas XII) pada sidebar Web maupun <strong>APK Siswa</strong> otomatis tampil begitu diaktifkan di sini.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-[11px] font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                        SKL PDF e-Rapor: {{ (int) ($sklUploadedCount ?? 0) }} Siswa
+                    </span>
+                    <a href="{{ route('admin.kelulusan.index') }}"
+                        class="inline-flex items-center gap-1.5 rounded-xl bg-success-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-success-700 transition no-underline">
+                        <x-svg.upload class="size-3.5" />
+                        <span>Upload &amp; Kelola SKL PDF e-Rapor</span>
+                    </a>
+                </div>
+            </div>
             <form action="{{ route('admin.utility.save') }}" method="POST" class="space-y-4">
                 @csrf
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -695,15 +709,15 @@
                         <input type="checkbox" name="siswa_kelulusan_enabled" value="1" {{ ($settings['siswa_kelulusan_enabled'] ?? '0') === '1' ? 'checked' : '' }} class="mt-0.5 size-4 rounded border-gray-300 text-brand-500">
                         <div>
                             <span class="block text-sm font-semibold text-gray-800 dark:text-white">Pengumuman Kelulusan (Khusus Kelas XII)</span>
-                            <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Tampilkan menu <code>/siswa/kelulusan</code> khusus untuk siswa tingkat XII.</span>
+                            <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Tampilkan menu <code>/siswa/kelulusan</code> di Web &amp; APK Siswa Kelas XII.</span>
                         </div>
                     </label>
                     <label class="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50/60 p-4 cursor-pointer dark:border-gray-700 dark:bg-gray-800/40">
                         <input type="hidden" name="siswa_skl_enabled" value="0">
                         <input type="checkbox" name="siswa_skl_enabled" value="1" {{ ($settings['siswa_skl_enabled'] ?? '0') === '1' ? 'checked' : '' }} class="mt-0.5 size-4 rounded border-gray-300 text-brand-500">
                         <div>
-                            <span class="block text-sm font-semibold text-gray-800 dark:text-white">Aktifkan Menu SKL</span>
-                            <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Tampilkan menu <code>/siswa/skl</code> di sidebar dan izinkan siswa mencetak SKL.</span>
+                            <span class="block text-sm font-semibold text-gray-800 dark:text-white">Aktifkan Menu SKL (PDF e-Rapor)</span>
+                            <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Tampilkan menu <code>/siswa/skl</code> di Web &amp; APK agar siswa dapat melihat &amp; mengunduh file SKL PDF dari e-Rapor.</span>
                         </div>
                     </label>
                     <label class="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50/60 p-4 cursor-pointer dark:border-gray-700 dark:bg-gray-800/40">
@@ -711,7 +725,7 @@
                         <input type="checkbox" name="siswa_e_ijazah_enabled" value="1" {{ ($settings['siswa_e_ijazah_enabled'] ?? '0') === '1' ? 'checked' : '' }} class="mt-0.5 size-4 rounded border-gray-300 text-brand-500">
                         <div>
                             <span class="block text-sm font-semibold text-gray-800 dark:text-white">Aktifkan Menu E-Ijazah Digital</span>
-                            <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Tampilkan menu <code>/siswa/e_ijazah</code> di sidebar dan izinkan siswa mengakses E-Ijazah.</span>
+                            <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Tampilkan menu <code>/siswa/e_ijazah</code> di Web &amp; APK Kelas XII.</span>
                         </div>
                     </label>
                 </div>

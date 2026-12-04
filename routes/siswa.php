@@ -53,6 +53,7 @@ Route::prefix('siswa')->group(function () {
     Route::get('/profile', [SiswaPortalController::class, 'profil']);
     Route::post('/profil/update', [SiswaPortalController::class, 'updateProfil'])->name('siswa.profil.update');
     Route::get('/skl', [SiswaPortalController::class, 'skl'])->name('siswa.skl');
+    Route::get('/skl/file', [SiswaPortalController::class, 'sklFile'])->name('siswa.skl.file');
     Route::get('/e_ijazah', [SiswaPortalController::class, 'eIjazah'])->name('siswa.e_ijazah');
     Route::get('/kelulusan', [SiswaPortalController::class, 'kelulusan'])->name('siswa.kelulusan');
     Route::post('/kelulusan/cek', [SiswaPortalController::class, 'logCekKelulusan'])->name('siswa.kelulusan.cek');
