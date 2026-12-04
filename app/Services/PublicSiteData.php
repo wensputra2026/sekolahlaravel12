@@ -464,17 +464,7 @@ class PublicSiteData
                     }
 
                     // Author
-                    $author = null;
-                    if (!empty($data['record']->author_id) && Schema::hasTable('users')) {
-                        $author = DB::table('users')->where('id', $data['record']->author_id)->first();
-                    }
-                    if ($author && (!isset($author->photo) || $author->photo === 'default.png' || empty($author->photo)) && !empty($author->id_gtk) && Schema::hasTable('gtk')) {
-                        $gtk = DB::table('gtk')->where('id', $author->id_gtk)->first();
-                        if ($gtk && !empty($gtk->foto)) {
-                            $author->photo = $gtk->foto;
-                        }
-                    }
-                    $data['author'] = $author;
+                    $data['author'] = $this->resolvePostAuthor($data['record']);
 
                     // Tags
                     $tags = collect();
@@ -544,6 +534,7 @@ class PublicSiteData
                     abort_unless($data['record'], 404);
                     $data['title'] = $data['record']->title;
                     $data['og_type'] = 'article';
+                    $data['author'] = $this->resolvePostAuthor($data['record']);
 
                     // Populate Open Graph featured image & clean meta description for WhatsApp/FB/X sharing
                     $rawOgImg = trim((string) (
@@ -1107,5 +1098,55 @@ class PublicSiteData
                 $item->display_role = trim((string) ($item->jenis_ptk ?? '')) ?: 'Tenaga Pendidik';
             }
         }
+    }
+
+    private function resolvePostAuthor(?object $record): ?object
+    {
+        if (!$record || !Schema::hasTable('users')) {
+            return null;
+        }
+
+        $author = null;
+        if (!empty($record->author_id)) {
+            $author = \App\Models\User::find((int) $record->author_id);
+        }
+
+        $rawAuthorName = trim((string) ($record->author_name ?? ''));
+        if (!$author && $rawAuthorName !== '') {
+            $lowerName = mb_strtolower($rawAuthorName, 'UTF-8');
+            $author = \App\Models\User::whereRaw('LOWER(TRIM(name)) = ?', [$lowerName])->first();
+            if (!$author && in_array($lowerName, ['admin', 'administrator', 'super admin', 'superadmin'], true)) {
+                $author = \App\Models\User::whereIn('role', ['superadmin', 'admin'])
+                    ->orderByRaw("CASE WHEN role = 'superadmin' THEN 0 ELSE 1 END, id ASC")
+                    ->first();
+            }
+        }
+
+        if ($author) {
+            $resolvedRel = \App\Services\PhotoSyncService::resolveExistingRelativePath($author->photo ?? null, 'users');
+            if (!$resolvedRel && !empty($author->id_gtk) && Schema::hasTable('gtk')) {
+                $gtk = DB::table('gtk')->where('id', $author->id_gtk)->first(['foto']);
+                if ($gtk && !empty($gtk->foto)) {
+                    $resolvedRel = \App\Services\PhotoSyncService::resolveExistingRelativePath($gtk->foto, 'gtk');
+                }
+            }
+            $author->resolved_photo = $resolvedRel;
+            return $author;
+        }
+
+        // Fallback to GTK author match by name if no User row matched
+        if ($rawAuthorName !== '' && Schema::hasTable('gtk')) {
+            $gtk = DB::table('gtk')->whereRaw('LOWER(TRIM(nama)) = ?', [mb_strtolower($rawAuthorName, 'UTF-8')])->first(['nama', 'foto', 'jk']);
+            if ($gtk) {
+                return (object) [
+                    'name' => $gtk->nama,
+                    'role' => 'gtk',
+                    'photo' => $gtk->foto ?? null,
+                    'resolved_photo' => \App\Services\PhotoSyncService::resolveExistingRelativePath($gtk->foto ?? null, 'gtk'),
+                ];
+            }
+        }
+
+        return null;
     }
 }

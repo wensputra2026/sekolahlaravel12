@@ -92,15 +92,22 @@
                 </div>
             @elseif($record && data_get($record, 'title'))
                 @php
-                    $authorName = data_get($author, 'name', data_get($record, 'author_name', 'Admin'));
-                    $isAdminAuthor = in_array(strtolower(trim((string) $authorName)), ['admin', 'administrator', 'operator', 'superadmin'], true)
+                    $authorName = data_get($author, 'name') ?: data_get($record, 'author_name', 'Admin');
+                    $isAdminAuthor = in_array(strtolower(trim((string) $authorName)), ['admin', 'administrator', 'operator', 'superadmin', 'super admin'], true)
                         || in_array(strtolower((string) data_get($author, 'role', '')), ['admin', 'superadmin', 'operator'], true);
                     $defaultAuthorPhoto = $isAdminAuthor ? school_logo() : person_avatar(null, null, 'gtk');
                     $authorPhoto = $defaultAuthorPhoto;
-                    if (!empty($author->photo)) {
-                        $resolvedPhoto = person_avatar($author->photo, null, 'users');
+
+                    $rawAuthorPic = data_get($author, 'resolved_photo') ?: data_get($author, 'photo');
+                    if (!empty($rawAuthorPic)) {
+                        $resolvedPhoto = person_avatar($rawAuthorPic, null, $isAdminAuthor ? 'users' : 'gtk');
                         if (!str_contains($resolvedPhoto, 'assets/images/avatars/')) {
                             $authorPhoto = $resolvedPhoto;
+                        }
+                    } elseif ($author instanceof \App\Models\User) {
+                        $uAvatar = $author->avatar_url;
+                        if (!str_contains($uAvatar, 'assets/images/avatars/')) {
+                            $authorPhoto = $uAvatar;
                         }
                     }
 
@@ -174,8 +181,8 @@
 
                             <!-- Author Box -->
                             <div class="mt-10 p-5 sm:p-6 rounded-2xl bg-gray-50/80 border border-gray-200 flex flex-col sm:flex-row items-center sm:items-start gap-4 text-center sm:text-start">
-                                <div class="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden bg-white ring-4 ring-white shadow-sm shrink-0">
-                                    <img src="{{ $authorPhoto }}" alt="{{ $authorName }}" class="w-full h-full object-cover">
+                                <div class="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden {{ $authorPhoto === school_logo() ? 'bg-white p-1.5' : 'bg-gray-100' }} ring-4 ring-white shadow-sm shrink-0">
+                                    <img src="{{ $authorPhoto }}" alt="{{ $authorName }}" class="w-full h-full {{ $authorPhoto === school_logo() ? 'object-contain' : 'object-cover' }}" onerror="this.onerror=null; this.src='{{ $defaultAuthorPhoto }}'">
                                 </div>
                                 <div class="flex-1 min-w-0">
                                     <div class="text-[11px] font-bold uppercase tracking-wider text-brand-500 mb-0.5">Penulis Artikel</div>
