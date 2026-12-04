@@ -41,6 +41,14 @@ class EnforcePortalAccess
      * Admin endpoints shared specifically when GTK is operating in Tata Usaha role.
      */
     private const TU_ALLOWED_ADMIN_PATHS = [
+        'admin/master/mata_pelajaran',
+        'admin/master/mata_pelajaran/*',
+        'admin/master/jurusan',
+        'admin/master/jurusan/*',
+        'admin/master/tahun_ajaran',
+        'admin/master/tahun_ajaran/*',
+        'admin/master/kelas',
+        'admin/master/kelas/*',
         'admin/master/jadwal',
         'admin/master/jadwal/*',
         'admin/master/gtk',
@@ -49,6 +57,12 @@ class EnforcePortalAccess
         'admin/master/siswa/*',
         'admin/master/guru_wali',
         'admin/master/guru_wali/*',
+        'admin/alumni',
+        'admin/alumni/*',
+        'admin/akademik',
+        'admin/akademik/*',
+        'admin/materi',
+        'admin/materi/*',
         'admin/perubahan_data',
         'admin/perubahan_data/*',
         'admin/jurnal',

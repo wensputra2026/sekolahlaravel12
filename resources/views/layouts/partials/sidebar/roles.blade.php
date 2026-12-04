@@ -91,7 +91,10 @@
 @elseif($currentRole === 'tata-usaha')
 @php
     $isTuSuratOpen = request()->is('gtk/tata-usaha/surat*') || request()->is('gtk/tata-usaha/notulen*') || request()->is('gtk/tata-usaha/kartu-pelajar*') || request()->is('gtk/tata-usaha/masa-kerja*') || request()->is('gtk/tata-usaha/perubahan-data*');
-    $isTuDataOpen = request()->is('gtk/tata-usaha/gtk*') || request()->is('gtk/tata-usaha/siswa*') || request()->is('gtk/tata-usaha/jadwal*') || request()->is('gtk/tata-usaha/guru-wali*') || request()->is('gtk/tata-usaha/kelulusan*');
+    $isTuMasterOpen = (
+        request()->is('admin/master/*') && !request()->is('admin/master/ref*') && !request()->is('admin/master/agama*')
+    ) || request()->is('admin/alumni*') || request()->is('gtk/tata-usaha/gtk*') || request()->is('gtk/tata-usaha/siswa*') || request()->is('gtk/tata-usaha/jadwal*') || request()->is('gtk/tata-usaha/guru-wali*');
+    $isTuAkadOpen = request()->is('calendar*') || request()->is('admin/akademik*') || request()->is('admin/materi*') || request()->is('gtk/tata-usaha/kelulusan*') || request()->is('admin/kelulusan*');
     $isTuMonOpen = request()->is('gtk/tata-usaha/rekap-absen*') || request()->is('gtk/tata-usaha/jurnal*') || request()->is('gtk/tata-usaha/asesmen*') || request()->is('gtk/tata-usaha/remedial*') || request()->is('admin/absensi/*');
 @endphp
 <li class="pt-2 pb-1 list-none">
@@ -114,15 +117,32 @@
         </ul>
     </div>
 </li>
-<li class="relative" x-data="{ open: {{ $isTuDataOpen ? 'true' : 'false' }} }">
-    <button type="button" @click="open = !open" class="menu-item group w-full {{ $isTuDataOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.database class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Data &amp; Akademik</span></span>{!! $_chevron !!}</button>
-    <div @if(!$isTuDataOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
+<li class="relative" x-data="{ open: {{ $isTuMasterOpen ? 'true' : 'false' }} }">
+    <button type="button" @click="open = !open" class="menu-item group w-full {{ $isTuMasterOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.database class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Master Data</span></span>{!! $_chevron !!}</button>
+    <div @if(!$isTuMasterOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
-            <li><a href="{{ url('gtk/tata-usaha/gtk') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/gtk*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.user-circle class="size-4 opacity-80" /><span>Data GTK</span></a></li>
-            <li><a href="{{ url('gtk/tata-usaha/siswa') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/siswa*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.users class="size-4 opacity-80" /><span>Data Siswa</span></a></li>
-            <li><a href="{{ url('gtk/tata-usaha/jadwal') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/jadwal*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.calendar class="size-4 opacity-80" /><span>Jadwal Pelajaran</span></a></li>
-            <li><a href="{{ url('gtk/tata-usaha/guru-wali') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/guru-wali*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.user class="size-4 opacity-80" /><span>Manajemen Guru Wali</span></a></li>
-            <li><a href="{{ url('gtk/tata-usaha/kelulusan') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/kelulusan*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.graduation-cap class="size-4 opacity-80" /><span>Kelulusan Kelas XII</span></a></li>
+            <li><a href="{{ url('admin/master/mata_pelajaran') }}" class="menu-dropdown-item {{ request()->is('admin/master/mata_pelajaran*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.book class="size-4 shrink-0 opacity-80" /><span>Mata Pelajaran</span></a></li>
+            <li><a href="{{ url('admin/master/jurusan') }}" class="menu-dropdown-item {{ request()->is('admin/master/jurusan*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.building class="size-4 shrink-0 opacity-80" /><span>Jurusan</span></a></li>
+            <li><a href="{{ url('admin/master/tahun_ajaran') }}" class="menu-dropdown-item {{ request()->is('admin/master/tahun_ajaran*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.calendar class="size-4 shrink-0 opacity-80" /><span>Tahun Ajaran</span></a></li>
+            <li><a href="{{ url('admin/master/kelas') }}" class="menu-dropdown-item {{ request()->is('admin/master/kelas*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.box class="size-4 shrink-0 opacity-80" /><span>Kelas</span></a></li>
+            <li><a href="{{ url('admin/master/jadwal') }}" class="menu-dropdown-item {{ request()->is('admin/master/jadwal*') || request()->is('gtk/tata-usaha/jadwal*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.time class="size-4 shrink-0 opacity-80" /><span>Jadwal Pelajaran</span></a></li>
+            <li><a href="{{ url('admin/master/gtk') }}" class="menu-dropdown-item {{ request()->is('admin/master/gtk*') || request()->is('gtk/tata-usaha/gtk*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.user-circle class="size-4 shrink-0 opacity-80" /><span>Data GTK</span></a></li>
+            <li><a href="{{ url('admin/master/guru_wali') }}" class="menu-dropdown-item {{ request()->is('admin/master/guru_wali*') || request()->is('gtk/tata-usaha/guru-wali*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.user class="size-4 shrink-0 opacity-80" /><span>Guru Wali</span></a></li>
+            <li><a href="{{ url('admin/master/siswa') }}" class="menu-dropdown-item {{ request()->is('admin/master/siswa') || (request()->is('admin/master/siswa/*') && !request()->is('admin/master/siswa/leger_rapor*')) || request()->is('gtk/tata-usaha/siswa*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.users class="size-4 shrink-0 opacity-80" /><span>Data Siswa</span></a></li>
+            <li><a href="{{ url('admin/master/siswa/leger_rapor') }}" class="menu-dropdown-item {{ request()->is('admin/master/siswa/leger_rapor*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.table class="size-4 shrink-0 opacity-80" /><span>Leger Rapor Siswa</span></a></li>
+            <li><a href="{{ url('admin/alumni') }}" class="menu-dropdown-item {{ request()->is('admin/alumni*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.graduation-cap class="size-4 shrink-0 opacity-80" /><span>Data Alumni</span></a></li>
+        </ul>
+    </div>
+</li>
+<li class="relative" x-data="{ open: {{ $isTuAkadOpen ? 'true' : 'false' }} }">
+    <button type="button" @click="open = !open" class="menu-item group w-full {{ $isTuAkadOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.calendar class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Proses Akademik</span></span>{!! $_chevron !!}</button>
+    <div @if(!$isTuAkadOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
+        <ul class="mt-2 space-y-1 ms-9">
+            <li><a href="{{ url('calendar') }}" class="menu-dropdown-item {{ request()->is('calendar*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.calendar class="size-4 shrink-0 opacity-80" /><span>Kalender Akademik</span></a></li>
+            <li><a href="{{ url('admin/akademik/pindah_kelas') }}" class="menu-dropdown-item {{ request()->is('admin/akademik/pindah_kelas*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.arrow-right class="size-4 shrink-0 opacity-80" /><span>Pindah Kelas</span></a></li>
+            <li><a href="{{ url('admin/akademik/kenaikan_kelas') }}" class="menu-dropdown-item {{ request()->is('admin/akademik/kenaikan_kelas*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.arrow-up class="size-4 shrink-0 opacity-80" /><span>Kenaikan Kelas</span></a></li>
+            <li><a href="{{ url('admin/materi') }}" class="menu-dropdown-item {{ request()->is('admin/materi*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.book class="size-4 shrink-0 opacity-80" /><span>Materi Belajar (LMS)</span></a></li>
+            <li><a href="{{ url('gtk/tata-usaha/kelulusan') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/kelulusan*') || request()->is('admin/kelulusan*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.graduation-cap class="size-4 shrink-0 opacity-80" /><span>Kelulusan Kelas XII</span></a></li>
         </ul>
     </div>
 </li>
