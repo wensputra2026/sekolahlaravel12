@@ -242,10 +242,13 @@ trait HandlesGtkProfileDashboard
 
         $totalSiswaTarget = array_sum(array_map(fn ($k) => $k['siswa_count'], $allKelasOptions));
 
-        // 2. Filtered Materi listing (scoped to active school year's classes + keyword/mapel/kelas filters)
+        // 2. Filtered Materi listing (scoped to active school year's classes + keyword/mapel/kelas/semester filters)
         $filterKeyword = trim((string) $request->get('keyword', ''));
         $filterMapel = $request->filled('mata_pelajaran_id') ? (int) $request->get('mata_pelajaran_id') : null;
         $filterKelas = $request->filled('kelas_id') ? (int) $request->get('kelas_id') : null;
+        $filterSemester = $this->normalizeMateriSemesterInput($request->get('semester'));
+        $hasSemesterCol = Schema::hasColumn('materi_belajar', 'semester');
+        $hasTaCol = Schema::hasColumn('materi_belajar', 'tahun_ajaran_id');
 
         $materiQuery = DB::table('materi_belajar')
             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'materi_belajar.mata_pelajaran_id')
@@ -257,6 +260,12 @@ trait HandlesGtkProfileDashboard
                         ->orWhere('kelas.tahun_ajaran_id', $yearId);
                 });
             })
+            ->when($yearId && $hasTaCol, function ($q) use ($yearId) {
+                $q->where(function ($sub) use ($yearId) {
+                    $sub->whereNull('materi_belajar.tahun_ajaran_id')
+                        ->orWhere('materi_belajar.tahun_ajaran_id', $yearId);
+                });
+            })
             ->when($filterKeyword !== '', function ($q) use ($filterKeyword) {
                 $q->where(function ($sub) use ($filterKeyword) {
                     $sub->where('materi_belajar.judul', 'like', "%{$filterKeyword}%")
@@ -266,7 +275,8 @@ trait HandlesGtkProfileDashboard
                 });
             })
             ->when($filterMapel, fn ($q) => $q->where('materi_belajar.mata_pelajaran_id', $filterMapel))
-            ->when($filterKelas, fn ($q) => $q->where('materi_belajar.kelas_id', $filterKelas));
+            ->when($filterKelas, fn ($q) => $q->where('materi_belajar.kelas_id', $filterKelas))
+            ->when($filterSemester && $hasSemesterCol, fn ($q) => $q->where('materi_belajar.semester', $filterSemester));
 
         $materi = $materiQuery
             ->select('materi_belajar.*', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas')
@@ -300,6 +310,7 @@ trait HandlesGtkProfileDashboard
             'totalSiswaTarget' => $totalSiswaTarget,
             'accessCounts' => $accessCounts,
             'hasGuruAssignments' => $assignments->isNotEmpty() && !$isAdmin,
+            'defaultSemester' => $this->resolveDefaultMateriSemester($activeYear),
         ]);
     }
 
@@ -310,10 +321,12 @@ trait HandlesGtkProfileDashboard
         }
 
         $gtk = $this->resolveGtk($request);
+        $activeYear = $this->activeYear();
         $v = $request->validate([
             'judul' => 'required|string|max:255',
             'mata_pelajaran_id' => 'required|integer',
             'kelas_id' => 'nullable|integer',
+            'semester' => 'required|in:Ganjil,Genap',
             'tipe' => 'nullable|string|max:30',
             'deskripsi' => 'nullable|string',
             'link_url' => 'nullable|string|max:500',
@@ -331,12 +344,12 @@ trait HandlesGtkProfileDashboard
             $filePath = 'uploads/materi_belajar/' . $name;
         }
 
-        $tipe = $v['tipe'] ?? ($filePath ? 'File' : (!empty($v['link_url']) ? 'Link' : 'File'));
+        $tipe = strtolower((string) ($v['tipe'] ?? ($filePath ? 'file' : (!empty($v['link_url']) ? 'link' : 'teks'))));
 
-        DB::table('materi_belajar')->insert([
+        $payload = [
             'gtk_id' => $gtk->id ?? null,
             'mata_pelajaran_id' => $v['mata_pelajaran_id'],
-            'kelas_id' => !empty($v['kelas_id']) ? $v['kelas_id'] : null,
+            'kelas_id' => !empty($v['kelas_id']) ? (int) $v['kelas_id'] : null,
             'judul' => $v['judul'],
             'deskripsi' => $v['deskripsi'] ?? null,
             'tipe' => $tipe,
@@ -345,9 +358,18 @@ trait HandlesGtkProfileDashboard
             'is_active' => 1,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ];
 
-        $this->logGtkActivity('upload_materi', 'Mengunggah materi LMS: ' . $v['judul']);
+        if (Schema::hasColumn('materi_belajar', 'semester')) {
+            $payload['semester'] = $v['semester'];
+        }
+        if ($activeYear && Schema::hasColumn('materi_belajar', 'tahun_ajaran_id')) {
+            $payload['tahun_ajaran_id'] = (int) $activeYear->id;
+        }
+
+        DB::table('materi_belajar')->insert($payload);
+
+        $this->logGtkActivity('upload_materi', 'Mengunggah materi LMS: ' . $v['judul'] . ' (Semester ' . $v['semester'] . ')');
 
         return redirect()->back()->with('success', 'Materi belajar berhasil ditambahkan.');
     }
@@ -365,6 +387,7 @@ trait HandlesGtkProfileDashboard
             'judul' => 'required|string|max:255',
             'mata_pelajaran_id' => 'required|integer',
             'kelas_id' => 'nullable|integer',
+            'semester' => 'required|in:Ganjil,Genap',
             'tipe' => 'nullable|string|max:30',
             'deskripsi' => 'nullable|string',
             'link_url' => 'nullable|string|max:500',
@@ -373,13 +396,17 @@ trait HandlesGtkProfileDashboard
 
         $update = [
             'mata_pelajaran_id' => $v['mata_pelajaran_id'],
-            'kelas_id' => !empty($v['kelas_id']) ? $v['kelas_id'] : null,
+            'kelas_id' => !empty($v['kelas_id']) ? (int) $v['kelas_id'] : null,
             'judul' => $v['judul'],
             'deskripsi' => $v['deskripsi'] ?? null,
-            'tipe' => $v['tipe'] ?? $materi->tipe,
+            'tipe' => strtolower((string) ($v['tipe'] ?? $materi->tipe ?? 'file')),
             'link_url' => $v['link_url'] ?? null,
             'updated_at' => now(),
         ];
+
+        if (Schema::hasColumn('materi_belajar', 'semester')) {
+            $update['semester'] = $v['semester'];
+        }
 
         if ($request->hasFile('file_materi') && $request->file('file_materi')->isValid()) {
             $dir = public_path('uploads/materi_belajar');
@@ -392,9 +419,43 @@ trait HandlesGtkProfileDashboard
         }
 
         DB::table('materi_belajar')->where('id', $id)->update($update);
-        $this->logGtkActivity('update_materi', 'Memperbarui materi LMS: ' . $v['judul']);
+        $this->logGtkActivity('update_materi', 'Memperbarui materi LMS: ' . $v['judul'] . ' (Semester ' . $v['semester'] . ')');
 
         return redirect()->back()->with('success', 'Materi belajar berhasil diperbarui.');
+    }
+
+    public function uploadMateriImage(Request $request)
+    {
+        $request->validate(['image' => 'required|image|max:5120']);
+        $file = $request->file('image');
+        $dir = public_path('uploads/materi_belajar/images');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+        $name = time() . '_' . Str::random(8) . '.' . ($file->getClientOriginalExtension() ?: 'png');
+        $file->move($dir, $name);
+
+        return response(asset('uploads/materi_belajar/images/' . $name), 200, ['Content-Type' => 'text/plain']);
+    }
+
+    private function normalizeMateriSemesterInput(?string $raw): ?string
+    {
+        $val = strtolower(trim((string) $raw));
+        if ($val === '') {
+            return null;
+        }
+        if (str_contains($val, 'genap') || $val === '2') {
+            return 'Genap';
+        }
+        if (str_contains($val, 'ganjil') || $val === '1') {
+            return 'Ganjil';
+        }
+        return null;
+    }
+
+    private function resolveDefaultMateriSemester(?object $activeYear): string
+    {
+        return $this->normalizeMateriSemesterInput($activeYear->semester ?? null) ?? 'Ganjil';
     }
 
     public function deleteMateri(Request $request, $id)

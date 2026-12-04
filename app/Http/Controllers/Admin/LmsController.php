@@ -36,6 +36,11 @@ class LmsController extends Controller
             $query->where('materi_belajar.kelas_id', $request->kelas_id);
         }
 
+        $hasSemesterCol = Schema::hasColumn('materi_belajar', 'semester');
+        if ($hasSemesterCol && $request->filled('semester')) {
+            $query->where('materi_belajar.semester', $request->semester);
+        }
+
         // Summary KPI counts
         $totalCount = DB::table('materi_belajar')->count();
         $aktifCount = Schema::hasColumn('materi_belajar', 'is_active')
@@ -89,6 +94,9 @@ class LmsController extends Controller
             ->orderBy('nama', 'asc')
             ->get(['id', 'nama']);
 
+        $activeYear = function_exists('active_school_year') ? active_school_year() : null;
+        $defaultSemester = str_contains(strtolower((string) ($activeYear->semester ?? '')), 'genap') ? 'Genap' : 'Ganjil';
+
         return view('pages.admin.lms.index', [
             'title' => 'Materi Belajar (LMS)',
             'materi' => $materi,
@@ -97,6 +105,8 @@ class LmsController extends Controller
             'mapelList' => $mapelList,
             'keyword' => $request->keyword,
             'kelas_id' => $request->kelas_id,
+            'semester' => $request->semester,
+            'defaultSemester' => $defaultSemester,
             'summary' => [
                 'total' => $totalCount,
                 'aktif' => $aktifCount,
@@ -147,6 +157,7 @@ class LmsController extends Controller
             'gtk_id' => 'nullable|integer',
             'mata_pelajaran_id' => 'nullable|integer',
             'kelas_id' => 'nullable|integer',
+            'semester' => 'required|in:Ganjil,Genap',
             'tipe' => 'nullable|string|max:50',
             'link_url' => 'nullable|string|max:500',
             'is_active' => 'nullable|boolean',
@@ -165,7 +176,7 @@ class LmsController extends Controller
             $filePath = 'uploads/materi_belajar/' . $name;
         }
 
-        DB::table('materi_belajar')->insert([
+        $payload = [
             'gtk_id' => $validated['gtk_id'] ?? null,
             'mata_pelajaran_id' => $validated['mata_pelajaran_id'] ?? null,
             'kelas_id' => $validated['kelas_id'] ?? null,
@@ -177,7 +188,17 @@ class LmsController extends Controller
             'is_active' => $request->has('is_active') ? ($request->boolean('is_active') ? 1 : 0) : 1,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ];
+
+        if (Schema::hasColumn('materi_belajar', 'semester')) {
+            $payload['semester'] = $validated['semester'];
+        }
+        $activeYear = function_exists('active_school_year') ? active_school_year() : null;
+        if ($activeYear && Schema::hasColumn('materi_belajar', 'tahun_ajaran_id')) {
+            $payload['tahun_ajaran_id'] = (int) $activeYear->id;
+        }
+
+        DB::table('materi_belajar')->insert($payload);
 
         return redirect()->route('admin.materi.index')->with('success', 'Materi belajar berhasil ditambahkan.');
     }
@@ -195,6 +216,7 @@ class LmsController extends Controller
             'gtk_id' => 'nullable|integer',
             'mata_pelajaran_id' => 'nullable|integer',
             'kelas_id' => 'nullable|integer',
+            'semester' => 'required|in:Ganjil,Genap',
             'tipe' => 'nullable|string|max:50',
             'link_url' => 'nullable|string|max:500',
             'is_active' => 'nullable|boolean',
@@ -213,7 +235,7 @@ class LmsController extends Controller
             $filePath = 'uploads/materi_belajar/' . $name;
         }
 
-        DB::table('materi_belajar')->where('id', $id)->update([
+        $update = [
             'gtk_id' => $validated['gtk_id'] ?? null,
             'mata_pelajaran_id' => $validated['mata_pelajaran_id'] ?? null,
             'kelas_id' => $validated['kelas_id'] ?? null,
@@ -224,7 +246,13 @@ class LmsController extends Controller
             'link_url' => $validated['link_url'] ?? null,
             'is_active' => $request->boolean('is_active') ? 1 : 0,
             'updated_at' => now(),
-        ]);
+        ];
+
+        if (Schema::hasColumn('materi_belajar', 'semester')) {
+            $update['semester'] = $validated['semester'];
+        }
+
+        DB::table('materi_belajar')->where('id', $id)->update($update);
 
         return redirect()->route('admin.materi.index')->with('success', 'Materi belajar berhasil diperbarui.');
     }

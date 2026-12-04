@@ -4,7 +4,16 @@
 <div class="space-y-6" x-data="{
     addModal: false,
     editModal: false,
-    editData: { id: '', judul: '', deskripsi: '', gtk_id: '', mata_pelajaran_id: '', kelas_id: '', tipe: 'file', link_url: '', is_active: true },
+    editData: { id: '', judul: '', deskripsi: '', gtk_id: '', mata_pelajaran_id: '', kelas_id: '', semester: @js($defaultSemester ?? 'Ganjil'), tipe: 'file', link_url: '', is_active: true },
+    openAdd() {
+        this.addModal = true;
+        this.$nextTick(() => {
+            const $ = window.jQuery;
+            if ($ && $.fn && $.fn.summernote && $('#admin-materi-add-editor').next('.note-editor').length) {
+                $('#admin-materi-add-editor').summernote('code', '');
+            }
+        });
+    },
     openEdit(item) {
         this.editData = {
             id: item.id,
@@ -13,11 +22,24 @@
             gtk_id: item.gtk_id || '',
             mata_pelajaran_id: item.mata_pelajaran_id || '',
             kelas_id: item.kelas_id || '',
+            semester: item.semester || @js($defaultSemester ?? 'Ganjil'),
             tipe: item.tipe || 'file',
             link_url: item.link_url || '',
             is_active: Number(item.is_active ?? 1) === 1
         };
         this.editModal = true;
+        this.$nextTick(() => {
+            const $ = window.jQuery;
+            if ($ && $.fn && $.fn.summernote && $('#admin-materi-edit-editor').next('.note-editor').length) {
+                $('#admin-materi-edit-editor').summernote('code', item.deskripsi || '');
+            }
+        });
+    },
+    syncEditor(selector) {
+        const $ = window.jQuery;
+        if ($ && $.fn && $.fn.summernote && $(selector).next('.note-editor').length) {
+            $(selector).val($(selector).summernote('code'));
+        }
     }
 }">
 
@@ -105,14 +127,23 @@
                     </select>
                 </div>
 
-                @if($keyword || $kelas_id)
+                <div class="w-full sm:w-40">
+                    <select name="semester" onchange="this.form.submit()"
+                        class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50/50 px-3 text-xs sm:text-sm text-gray-800 transition focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                        <option value="">Semua Semester</option>
+                        <option value="Ganjil" {{ ($semester ?? '') === 'Ganjil' ? 'selected' : '' }}>Semester Ganjil</option>
+                        <option value="Genap" {{ ($semester ?? '') === 'Genap' ? 'selected' : '' }}>Semester Genap</option>
+                    </select>
+                </div>
+
+                @if($keyword || $kelas_id || !empty($semester))
                     <a href="{{ url('admin/materi') }}" class="px-3 py-2 text-xs font-semibold text-gray-500 hover:text-gray-700 dark:text-gray-400">
                         Reset
                     </a>
                 @endif
             </form>
 
-            <button type="button" @click="addModal = true"
+            <button type="button" @click="openAdd()"
                 class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-xs sm:text-sm font-medium text-white shadow-theme-xs hover:bg-brand-600 transition cursor-pointer shrink-0">
                 <x-svg.plus class="size-4" />
                 <span>Tambah Materi</span>
@@ -156,6 +187,11 @@
                             <td class="py-3 px-4">
                                 <span class="font-semibold text-gray-800 dark:text-white block">{{ $m->nama_guru ?: '-' }}</span>
                                 <span class="text-xs text-gray-500 dark:text-gray-400">{{ $m->nama_mapel ?: '-' }}</span>
+                                @if(!empty($m->semester))
+                                    <span class="ms-1 inline-flex items-center rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                                        Sem. {{ $m->semester }}
+                                    </span>
+                                @endif
                             </td>
                             <td class="py-3 px-4 text-center">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400">
@@ -242,18 +278,18 @@
     <!-- Modal Tambah Materi -->
     <div x-cloak x-show="addModal" @keydown.escape.window="addModal = false" class="fixed inset-0 z-99999 flex items-center justify-center p-4" role="dialog" aria-modal="true">
         <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-xs" @click="addModal = false"></div>
-        <div class="relative w-full max-w-lg rounded-2xl bg-white shadow-2xl dark:bg-gray-900 overflow-hidden z-10">
+        <div class="relative w-full max-w-3xl rounded-2xl bg-white shadow-2xl dark:bg-gray-900 max-h-[90vh] overflow-y-auto z-10">
             <div class="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
                 <h3 class="text-base font-bold text-gray-800 dark:text-white">Tambah Materi Belajar</h3>
                 <button type="button" @click="addModal = false" class="text-gray-400 hover:text-gray-600 cursor-pointer"><x-svg.x class="size-5" /></button>
             </div>
-            <form action="{{ route('admin.materi.store') }}" method="POST" enctype="multipart/form-data" class="p-5 space-y-4">
+            <form action="{{ route('admin.materi.store') }}" method="POST" enctype="multipart/form-data" @submit="syncEditor('#admin-materi-add-editor')" class="p-5 space-y-4">
                 @csrf
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Judul Materi *</label>
                     <input type="text" name="judul" required class="w-full h-10 rounded-xl border border-gray-300 bg-transparent px-3 text-xs text-gray-800 dark:border-gray-700 dark:text-white">
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Mata Pelajaran</label>
                         <select name="mata_pelajaran_id" class="w-full h-10 rounded-xl border border-gray-300 bg-white px-3 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-white">
@@ -270,6 +306,13 @@
                             @foreach($kelasList as $k)
                                 <option value="{{ $k->id }}">{{ $k->nama }}</option>
                             @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Semester *</label>
+                        <select name="semester" required class="w-full h-10 rounded-xl border border-gray-300 bg-white px-3 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                            <option value="Ganjil" {{ ($defaultSemester ?? 'Ganjil') === 'Ganjil' ? 'selected' : '' }}>Semester Ganjil (1)</option>
+                            <option value="Genap" {{ ($defaultSemester ?? 'Ganjil') === 'Genap' ? 'selected' : '' }}>Semester Genap (2)</option>
                         </select>
                     </div>
                 </div>
@@ -293,17 +336,21 @@
                         </select>
                     </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Tautan Video / Modul (Opsional)</label>
-                    <input type="url" name="link_url" placeholder="https://..." class="w-full h-10 rounded-xl border border-gray-300 bg-transparent px-3 text-xs text-gray-800 dark:border-gray-700 dark:text-white">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Tautan Video / Modul (Opsional)</label>
+                        <input type="url" name="link_url" placeholder="https://..." class="w-full h-10 rounded-xl border border-gray-300 bg-transparent px-3 text-xs text-gray-800 dark:border-gray-700 dark:text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Unggah Berkas (PDF/DOC/PPT/ZIP, maks 10MB)</label>
+                        <input type="file" name="file_materi" class="w-full h-10 text-xs text-gray-500 border border-gray-200 dark:border-gray-700 rounded-xl p-1.5">
+                    </div>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Unggah Berkas (PDF/DOC/PPT/ZIP, maks 10MB)</label>
-                    <input type="file" name="file_materi" class="w-full text-xs text-gray-500 border border-gray-200 dark:border-gray-700 rounded-xl p-2">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Deskripsi</label>
-                    <textarea name="deskripsi" rows="3" class="w-full rounded-xl border border-gray-300 bg-transparent p-3 text-xs text-gray-800 dark:border-gray-700 dark:text-white"></textarea>
+                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Isi / Deskripsi Materi (Rich Text Editor)</label>
+                    <div class="rounded-xl border border-gray-300 dark:border-gray-700 overflow-hidden">
+                        <textarea id="admin-materi-add-editor" name="deskripsi" rows="6" class="w-full p-3 text-xs text-gray-800 dark:text-white"></textarea>
+                    </div>
                 </div>
                 <label class="inline-flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-300 cursor-pointer">
                     <input type="checkbox" name="is_active" value="1" checked class="rounded border-gray-300 text-brand-500">
@@ -320,18 +367,18 @@
     <!-- Modal Edit Materi -->
     <div x-cloak x-show="editModal" @keydown.escape.window="editModal = false" class="fixed inset-0 z-99999 flex items-center justify-center p-4" role="dialog" aria-modal="true">
         <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-xs" @click="editModal = false"></div>
-        <div class="relative w-full max-w-lg rounded-2xl bg-white shadow-2xl dark:bg-gray-900 overflow-hidden z-10">
+        <div class="relative w-full max-w-3xl rounded-2xl bg-white shadow-2xl dark:bg-gray-900 max-h-[90vh] overflow-y-auto z-10">
             <div class="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
                 <h3 class="text-base font-bold text-gray-800 dark:text-white">Edit Materi Belajar</h3>
                 <button type="button" @click="editModal = false" class="text-gray-400 hover:text-gray-600 cursor-pointer"><x-svg.x class="size-5" /></button>
             </div>
-            <form :action="'{{ url('admin/materi/update') }}/' + editData.id" method="POST" enctype="multipart/form-data" class="p-5 space-y-4">
+            <form :action="'{{ url('admin/materi/update') }}/' + editData.id" method="POST" enctype="multipart/form-data" @submit="syncEditor('#admin-materi-edit-editor')" class="p-5 space-y-4">
                 @csrf
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Judul Materi *</label>
                     <input type="text" name="judul" x-model="editData.judul" required class="w-full h-10 rounded-xl border border-gray-300 bg-transparent px-3 text-xs text-gray-800 dark:border-gray-700 dark:text-white">
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Mata Pelajaran</label>
                         <select name="mata_pelajaran_id" x-model="editData.mata_pelajaran_id" class="w-full h-10 rounded-xl border border-gray-300 bg-white px-3 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-white">
@@ -348,6 +395,13 @@
                             @foreach($kelasList as $k)
                                 <option value="{{ $k->id }}">{{ $k->nama }}</option>
                             @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Semester *</label>
+                        <select name="semester" x-model="editData.semester" required class="w-full h-10 rounded-xl border border-gray-300 bg-white px-3 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                            <option value="Ganjil">Semester Ganjil (1)</option>
+                            <option value="Genap">Semester Genap (2)</option>
                         </select>
                     </div>
                 </div>
@@ -371,17 +425,21 @@
                         </select>
                     </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Tautan Video / Modul (Opsional)</label>
-                    <input type="url" name="link_url" x-model="editData.link_url" placeholder="https://..." class="w-full h-10 rounded-xl border border-gray-300 bg-transparent px-3 text-xs text-gray-800 dark:border-gray-700 dark:text-white">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Tautan Video / Modul (Opsional)</label>
+                        <input type="url" name="link_url" x-model="editData.link_url" placeholder="https://..." class="w-full h-10 rounded-xl border border-gray-300 bg-transparent px-3 text-xs text-gray-800 dark:border-gray-700 dark:text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Ganti Berkas (Kosongkan jika tidak diubah)</label>
+                        <input type="file" name="file_materi" class="w-full h-10 text-xs text-gray-500 border border-gray-200 dark:border-gray-700 rounded-xl p-1.5">
+                    </div>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Ganti Berkas (Kosongkan jika tidak diubah)</label>
-                    <input type="file" name="file_materi" class="w-full text-xs text-gray-500 border border-gray-200 dark:border-gray-700 rounded-xl p-2">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Deskripsi</label>
-                    <textarea name="deskripsi" x-model="editData.deskripsi" rows="3" class="w-full rounded-xl border border-gray-300 bg-transparent p-3 text-xs text-gray-800 dark:border-gray-700 dark:text-white"></textarea>
+                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Isi / Deskripsi Materi (Rich Text Editor)</label>
+                    <div class="rounded-xl border border-gray-300 dark:border-gray-700 overflow-hidden">
+                        <textarea id="admin-materi-edit-editor" name="deskripsi" rows="6" class="w-full p-3 text-xs text-gray-800 dark:text-white"></textarea>
+                    </div>
                 </div>
                 <label class="inline-flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-300 cursor-pointer">
                     <input type="checkbox" name="is_active" value="1" x-model="editData.is_active" class="rounded border-gray-300 text-brand-500">
@@ -396,4 +454,15 @@
     </div>
 
 </div>
+
+<x-common.summernote-init
+    selector="#admin-materi-add-editor"
+    :height="220"
+    placeholder="Tuliskan isi atau deskripsi materi pembelajaran di sini..."
+/>
+<x-common.summernote-init
+    selector="#admin-materi-edit-editor"
+    :height="220"
+    placeholder="Perbarui isi atau deskripsi materi pembelajaran di sini..."
+/>
 @endsection

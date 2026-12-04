@@ -20,6 +20,9 @@
     .note-editor .note-editable b, .note-editor .note-editable strong { font-weight: 700; }
     .note-editor .note-editable ul { list-style-type: disc; padding-inline-start: 1.25rem; margin: 0.4rem 0; }
     .note-editor .note-editable ol { list-style-type: decimal; padding-inline-start: 1.25rem; margin: 0.4rem 0; }
+    .note-modal { z-index: 100002 !important; }
+    .note-modal-backdrop { z-index: 100001 !important; }
+    .note-popover { z-index: 100000 !important; }
 </style>
 
 <script>

@@ -55,6 +55,7 @@ Route::prefix('gtk')->group(function () {
     Route::post('/materi/store', [GtkCoreController::class, 'storeMateri'])->name('gtk.materi.store');
     Route::post('/materi/update/{id}', [GtkCoreController::class, 'updateMateri'])->name('gtk.materi.update');
     Route::post('/materi/delete/{id}', [GtkCoreController::class, 'deleteMateri'])->name('gtk.materi.delete');
+    Route::post('/materi/upload-image', [GtkCoreController::class, 'uploadMateriImage'])->name('gtk.materi.upload_image');
 
     Route::get('/absensi', [GtkCoreController::class, 'absensi'])->name('gtk.absensi');
     Route::get('/wajah-mandiri', [FaceEnrollmentController::class, 'gtkSelfEnroll'])->name('gtk.wajah_mandiri');

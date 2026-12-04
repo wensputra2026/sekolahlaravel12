@@ -332,6 +332,10 @@ class SiswaPortalController extends Controller
             $query->where('materi_belajar.mata_pelajaran_id', (int) $request->mata_pelajaran_id);
         }
 
+        if ($request->filled('semester') && Schema::hasColumn('materi_belajar', 'semester')) {
+            $query->where('materi_belajar.semester', (string) $request->semester);
+        }
+
         if ($request->filled('keyword')) {
             $kw = trim((string) $request->keyword);
             $query->where(fn ($q) => $q->where('materi_belajar.judul', 'like', "%{$kw}%")->orWhere('mata_pelajaran.nama', 'like', "%{$kw}%")->orWhere('gtk.nama', 'like', "%{$kw}%"));
@@ -347,7 +351,13 @@ class SiswaPortalController extends Controller
     public function aksesMateri(Request $request, $id)
     {
         $siswa = $this->resolveSiswa($request);
-        $m = DB::table('materi_belajar')->where('id', $id)->first();
+        $m = DB::table('materi_belajar')
+            ->leftJoin('gtk', 'gtk.id', '=', 'materi_belajar.gtk_id')
+            ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'materi_belajar.mata_pelajaran_id')
+            ->leftJoin('kelas', 'kelas.id', '=', 'materi_belajar.kelas_id')
+            ->where('materi_belajar.id', $id)
+            ->select('materi_belajar.*', 'gtk.nama as nama_guru', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas')
+            ->first();
         if (!$m) abort(404);
 
         if ($siswa) {
@@ -358,13 +368,25 @@ class SiswaPortalController extends Controller
             ]);
         }
 
+        if (!$request->boolean('raw') && trim(strip_tags((string) ($m->deskripsi ?? ''))) !== '') {
+            return view('pages.siswa.materi_detail', [
+                'title' => $m->judul,
+                'materi' => $m,
+                'siswa' => $siswa,
+            ]);
+        }
+
         if ($m->file_path) {
             return redirect(asset($m->file_path));
         }
         if ($m->link_url) {
             return redirect()->away($m->link_url);
         }
-        return redirect()->back()->with('success', 'Materi "' . $m->judul . '" ditandai sudah diakses.');
+        return view('pages.siswa.materi_detail', [
+            'title' => $m->judul,
+            'materi' => $m,
+            'siswa' => $siswa,
+        ]);
     }
 
     public function mataPelajaran(Request $request)
