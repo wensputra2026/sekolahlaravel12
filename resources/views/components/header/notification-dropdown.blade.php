@@ -9,7 +9,7 @@
 <div class="contents" x-data="{ notifying: {{ $unreadCount > 0 ? 'true' : 'false' }} }">
     <x-ui.dropdown-menu>
         <x-ui.dropdown-menu.trigger as-child>
-            <x-ui.button variant="outline" size="icon-lg" class="relative cursor-pointer" aria-label="Notifikasi" x-on:click.capture="notifying = false">
+            <x-ui.button variant="outline" size="icon" class="relative size-9 sm:size-10 cursor-pointer shrink-0" aria-label="Notifikasi" x-on:click.capture="notifying = false">
                 @if($unreadCount > 0)
                     <span x-bind:class="notifying ? 'flex' : 'hidden'" class="absolute end-0 -top-0.5 z-10 h-2.5 w-2.5 translate-x-1/2 rounded-full bg-orange-400 rtl:-translate-x-1/2">
                         <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-orange-400 opacity-75"></span>

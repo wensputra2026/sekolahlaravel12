@@ -72,7 +72,7 @@
 
                 init() {
                     const savedState = localStorage.getItem('sidebarExpanded');
-                    if (window.innerWidth >= 768) {
+                    if (window.innerWidth >= 1024) {
                         this.isExpanded = savedState === 'false' ? false : true;
                     } else {
                         this.isExpanded = false;
@@ -85,7 +85,7 @@
                 },
 
                 handleResize() {
-                    if (window.innerWidth < 768) {
+                    if (window.innerWidth < 1024) {
                         this.isMobileOpen = false;
                         this.isExpanded = false;
                     } else {
@@ -99,7 +99,7 @@
                     this.isExpanded = !this.isExpanded;
                     this.isMobileOpen = false;
                     
-                    if (window.innerWidth >= 768) {
+                    if (window.innerWidth >= 1024) {
                         localStorage.setItem('sidebarExpanded', this.isExpanded);
                     }
                 },
@@ -113,7 +113,7 @@
                 },
 
                 setHovered(val) {
-                    if (window.innerWidth >= 768 && !this.isExpanded) {
+                    if (window.innerWidth >= 1024 && !this.isExpanded) {
                         this.isHovered = val;
                     }
                 }

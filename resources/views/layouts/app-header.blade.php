@@ -143,18 +143,18 @@
     class="sticky top-0 z-40 flex w-full shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-gray-200 bg-white px-3 py-2.5 sm:px-5 sm:py-3 dark:border-gray-800 dark:bg-gray-900">
     
     <!-- Left side content: Sidebar toggle (Web) / Mobile App Home Icon (APK) & Quick-Menu Search -->
-    <div class="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5">
+    <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         @if(!is_native_mobile_app(request()))
-            <!-- Desktop sidebar toggle (md and up) -->
-            <x-ui.button variant="outline" size="icon" class="hidden text-gray-500 md:inline-flex lg:size-11 dark:text-gray-400 cursor-pointer"
+            <!-- Desktop sidebar toggle (lg and up) -->
+            <x-ui.button variant="outline" size="icon" class="hidden shrink-0 text-gray-500 lg:inline-flex size-10 dark:text-gray-400 cursor-pointer"
                 aria-label="{{ __('header.toggleSidebar') }}" @click.stop="$store.sidebar.toggleExpanded()">
                 <x-svg.menu-two class="size-auto! rtl:-scale-x-100" />
             </x-ui.button>
 
-            <!-- Mobile drawer toggle (below md) -->
-            <x-ui.button variant="outline" size="icon" class="text-gray-500 md:hidden lg:size-11 dark:text-gray-400 cursor-pointer"
+            <!-- Mobile & Portrait Tablet drawer toggle (below lg) -->
+            <x-ui.button variant="outline" size="icon" class="shrink-0 text-gray-500 lg:hidden size-9 sm:size-10 dark:text-gray-400 cursor-pointer"
                 aria-label="{{ __('header.toggleSidebar') }}" @click.stop="$store.sidebar.toggleMobileOpen()">
-                <x-svg.x x-show="$store.sidebar.isMobileOpen" class="size-6" />
+                <x-svg.x x-show="$store.sidebar.isMobileOpen" class="size-5" />
                 <x-svg.menu-two x-show="!$store.sidebar.isMobileOpen" class="size-auto! rtl:-scale-x-100" />
             </x-ui.button>
         @else
@@ -169,10 +169,11 @@
 
         <!-- Global Quick-Menu Search (Ctrl+K / ⌘K) -->
         <script id="header-quick-menus-json" type="application/json">@json($quickMenus)</script>
-        <div class="header-search {{ is_native_mobile_app(request()) ? 'hidden lg:block' : 'hidden sm:block' }} relative"
+        <div class="header-search relative min-w-0"
             x-data="{
                 q: '',
                 open: false,
+                modalOpen: false,
                 idx: 0,
                 items: JSON.parse(document.getElementById('header-quick-menus-json')?.textContent || '[]'),
                 get results() {
@@ -180,14 +181,35 @@
                     if (!kw) return this.items.slice(0, 8);
                     return this.items.filter(i => (i.name + ' ' + i.cat).toLowerCase().includes(kw)).slice(0, 10);
                 },
+                openSearch() {
+                    if (window.innerWidth >= 1280) {
+                        this.open = true;
+                        this.$nextTick(() => this.$refs.searchInput?.focus());
+                    } else {
+                        this.modalOpen = true;
+                        this.idx = 0;
+                        this.$nextTick(() => this.$refs.modalSearchInput?.focus());
+                    }
+                },
                 go(url) {
                     if (url) window.location.href = url;
                 }
             }"
-            @keydown.window="if (($event.metaKey || $event.ctrlKey) && $event.key.toLowerCase() === 'k') { $event.preventDefault(); open = true; $nextTick(() => $refs.searchInput?.focus()); }"
+            @keydown.window="if (($event.metaKey || $event.ctrlKey) && $event.key.toLowerCase() === 'k') { $event.preventDefault(); openSearch(); }"
+            @keydown.escape.window="open = false; modalOpen = false"
             @click.outside="open = false">
-            <form @submit.prevent="if (results[idx]) go(results[idx].url)">
-                <div class="relative w-48 md:w-60 lg:w-72 xl:w-88">
+
+            <!-- Compact Search Trigger Icon for Mobile & Tablet (< xl) -->
+            <button type="button" @click="openSearch()"
+                aria-label="Cari menu cepat"
+                title="Cari menu cepat (Ctrl+K)"
+                class="xl:hidden inline-flex size-9 sm:size-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 hover:border-brand-500 hover:text-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:text-brand-400 transition cursor-pointer shrink-0">
+                <x-svg.search class="size-4.5" />
+            </button>
+
+            <!-- Inline Search Bar for Wide Desktop (>= xl) -->
+            <form class="hidden xl:block" @submit.prevent="if (results[idx]) go(results[idx].url)">
+                <div class="relative w-72 2xl:w-88">
                     <span class="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400">
                         <x-svg.search class="size-4.5" />
                     </span>
@@ -199,8 +221,8 @@
                         @keydown.escape="open = false; $refs.searchInput?.blur()"
                         placeholder="Cari menu cepat... (Ctrl+K)"
                         autocomplete="off"
-                        class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50/50 ps-10 pe-4 xl:pe-14 text-xs text-gray-800 placeholder:text-gray-400 shadow-theme-xs focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-800 dark:bg-white/3 dark:text-white dark:placeholder:text-gray-500" />
-                    <span class="hidden xl:inline-flex absolute end-2.5 top-1/2 -translate-y-1/2">
+                        class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50/50 ps-10 pe-14 text-xs text-gray-800 placeholder:text-gray-400 shadow-theme-xs focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-800 dark:bg-white/3 dark:text-white dark:placeholder:text-gray-500" />
+                    <span class="inline-flex absolute end-2.5 top-1/2 -translate-y-1/2">
                         <x-ui.badge variant="light" color="gray" size="sm"
                             class="cursor-pointer gap-0.5 rounded-lg border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[10px] text-gray-500 shadow-none dark:border-gray-800 dark:bg-white/3 dark:text-gray-400"
                             @click="open = true; $refs.searchInput?.focus()">
@@ -210,12 +232,12 @@
                 </div>
             </form>
 
-            <!-- Instant Results Dropdown -->
+            <!-- Desktop Inline Results Dropdown -->
             <div x-show="open" x-cloak
                 x-transition:enter="transition ease-out duration-150"
                 x-transition:enter-start="opacity-0 translate-y-1"
                 x-transition:enter-end="opacity-100 translate-y-0"
-                class="absolute start-0 mt-2 w-full min-w-[300px] rounded-2xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-800 dark:bg-gray-900 z-99999">
+                class="hidden xl:block absolute start-0 mt-2 w-full min-w-[300px] rounded-2xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-800 dark:bg-gray-900 z-99999">
                 <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center justify-between">
                     <span x-text="q.trim() ? 'Hasil Pencarian Menu' : 'Pintasan Menu Cepat'"></span>
                     <span>Enter ↵</span>
@@ -235,21 +257,58 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Tablet & Mobile Search Palette Modal -->
+            <div x-show="modalOpen" x-cloak class="fixed inset-0 z-99999 flex items-start justify-center bg-gray-900/55 p-4 pt-16 backdrop-blur-xs xl:hidden">
+                <div @click.outside="modalOpen = false" class="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
+                    <form @submit.prevent="if (results[idx]) go(results[idx].url)" class="flex items-center gap-2">
+                        <div class="relative flex-1">
+                            <span class="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400">
+                                <x-svg.search class="size-4" />
+                            </span>
+                            <input x-ref="modalSearchInput" type="text" x-model="q"
+                                @input="idx = 0"
+                                @keydown.arrow-down.prevent="idx = Math.min(idx + 1, Math.max(results.length - 1, 0))"
+                                @keydown.arrow-up.prevent="idx = Math.max(idx - 1, 0)"
+                                placeholder="Cari menu cepat..."
+                                autocomplete="off"
+                                class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 ps-9 pe-3 text-xs text-gray-800 focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white" />
+                        </div>
+                        <button type="button" @click="modalOpen = false" class="size-9 inline-flex items-center justify-center rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer shrink-0">
+                            <x-svg.x class="size-4" />
+                        </button>
+                    </form>
+                    <div class="max-h-72 overflow-y-auto custom-scrollbar mt-2.5 space-y-0.5">
+                        <template x-for="(item, i) in results" :key="'m-' + item.url">
+                            <a :href="item.url"
+                               @mouseenter="idx = i"
+                               class="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs transition no-underline"
+                               :class="idx === i ? 'bg-brand-50 text-brand-700 font-semibold dark:bg-brand-500/15 dark:text-brand-400' : 'text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5'">
+                                <span class="truncate" x-text="item.name"></span>
+                                <span class="shrink-0 rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400" x-text="item.cat"></span>
+                            </a>
+                        </template>
+                        <div x-show="results.length === 0" class="px-3 py-4 text-center text-xs text-gray-400">
+                            Menu tidak ditemukan untuk "<span x-text="q"></span>".
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
-    <!-- Right side content: Tahun Ajaran, Lihat Situs, Role Switcher, Theme Toggle, Notification Bell, User Dropdown -->
+    <!-- Right side content: Tahun Ajaran, Lihat Situs, Role Switcher, Theme Toggle, Chat, Notification Bell, User Dropdown -->
     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <!-- Tahun Ajaran Aktif -->
         <x-header.tahun-ajaran-switcher />
 
         @if(!is_native_mobile_app(request()))
-            <!-- Lihat Situs Button (Disembunyikan di dalam APK agar APK tetap fokus pada dashboard backend) -->
+            <!-- Lihat Situs Button (Compact icon on tablet, full label on desktop xl+) -->
             <a href="{{ url('/') }}" target="_blank"
-                class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-theme-xs hover:border-brand-500 hover:text-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-brand-400 transition-all no-underline shrink-0"
+                class="hidden sm:inline-flex items-center justify-center gap-1.5 size-9 sm:size-10 xl:w-auto xl:px-3 rounded-xl border border-gray-200 bg-white text-xs font-semibold text-gray-700 shadow-theme-xs hover:border-brand-500 hover:text-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-brand-400 transition-all no-underline shrink-0"
                 title="Lihat Situs Website">
-                <x-svg.globe class="size-4 text-brand-500" />
-                <span class="hidden xl:inline">Lihat Situs</span>
+                <x-svg.globe class="size-4 text-brand-500 shrink-0" />
+                <span class="hidden xl:inline whitespace-nowrap">Lihat Situs</span>
             </a>
         @endif
 
@@ -257,7 +316,7 @@
         <x-header.role-switcher />
 
         <!-- Theme toggler -->
-        <x-ui.button variant="outline" size="icon-lg" class="relative cursor-pointer" aria-label="Toggle theme" @click="$store.theme.toggle()">
+        <x-ui.button variant="outline" size="icon" class="relative size-9 sm:size-10 cursor-pointer shrink-0" aria-label="Toggle theme" @click="$store.theme.toggle()">
             <x-svg.sun x-show="$store.theme.resolvedTheme === 'dark'" />
             <x-svg.moon x-show="$store.theme.resolvedTheme !== 'dark'" />
         </x-ui.button>
@@ -270,8 +329,8 @@
                 : 0;
         @endphp
         <a href="{{ route('chat.index') }}" title="Pesan &amp; Chat Sekolah"
-           class="relative inline-flex size-10 lg:size-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 hover:border-brand-500 hover:text-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-brand-400 transition-all no-underline shrink-0">
-            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+           class="relative inline-flex size-9 sm:size-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 hover:border-brand-500 hover:text-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-brand-400 transition-all no-underline shrink-0">
+            <svg class="size-4.5 sm:size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
             </svg>
             @if($hdrChatUnread > 0)

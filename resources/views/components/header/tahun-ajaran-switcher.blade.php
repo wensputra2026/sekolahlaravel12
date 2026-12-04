@@ -25,12 +25,12 @@
 
 @if($viewedYear)
     @if($canSwitchYear && $years->count() > 1)
-        <div class="relative hidden md:block" x-data="{ openTa: false }">
+        <div class="relative hidden sm:block" x-data="{ openTa: false }">
             <button type="button" @click="openTa = !openTa"
-                class="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold shadow-theme-xs transition-all cursor-pointer {{ $isArchiveMode ? 'border-warning-300 bg-warning-50 text-warning-800 hover:bg-warning-100 dark:border-warning-500/40 dark:bg-warning-500/15 dark:text-warning-300' : 'border-gray-200 bg-white text-gray-700 hover:border-brand-500 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/5' }}"
+                class="inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-xl border px-2 xl:px-2.5 text-xs font-semibold shadow-theme-xs transition-all cursor-pointer {{ $isArchiveMode ? 'border-warning-300 bg-warning-50 text-warning-800 hover:bg-warning-100 dark:border-warning-500/40 dark:bg-warning-500/15 dark:text-warning-300' : 'border-gray-200 bg-white text-gray-700 hover:border-brand-500 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/5' }}"
                 title="{{ $isArchiveMode ? 'Mode Arsip Tahun Ajaran — Klik untuk ganti' : 'Ganti Tampilan Tahun Ajaran (Per Sesi)' }}">
                 <x-svg.calendar class="size-3.5 shrink-0 {{ $isArchiveMode ? 'text-warning-600 dark:text-warning-400' : 'text-brand-500' }}" />
-                <span class="max-w-[130px] truncate">{{ $viewedLabel }}</span>
+                <span class="max-w-[100px] xl:max-w-[130px] truncate">{{ $viewedLabel }}</span>
                 @if($isArchiveMode)
                     <span class="rounded-md bg-warning-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-warning-800 dark:text-warning-200">Arsip</span>
                 @endif
@@ -85,9 +85,9 @@
             </div>
         </div>
     @else
-        <span class="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50/70 px-2.5 py-2 text-xs font-semibold text-gray-600 dark:border-gray-800 dark:bg-white/5 dark:text-gray-300" title="Tahun Ajaran Aktif">
+        <span class="hidden sm:inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50/70 px-2 xl:px-2.5 text-xs font-semibold text-gray-600 dark:border-gray-800 dark:bg-white/5 dark:text-gray-300" title="Tahun Ajaran Aktif">
             <x-svg.calendar class="size-3.5 text-brand-500 shrink-0" />
-            <span>{{ $viewedLabel }}</span>
+            <span class="max-w-[100px] xl:max-w-[130px] truncate">{{ $viewedLabel }}</span>
         </span>
     @endif
 @endif
