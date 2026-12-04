@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -386,24 +387,70 @@ class ChatService
     }
 
     /**
-     * Resolve set of currently online user IDs based on active Laravel sessions within last 5 minutes.
+     * Record foreground user activity in cache so online indicators work regardless of SESSION_DRIVER.
+     */
+    public function touchPresence(?User $user, bool $force = false): void
+    {
+        if (!$user || !$user->id) {
+            return;
+        }
+
+        try {
+            $key = 'chat:presence:' . (int) $user->id;
+            $now = time();
+            if (!$force && ($now - (int) Cache::get($key, 0)) < 20) {
+                return;
+            }
+            Cache::put($key, $now, now()->addMinutes(5));
+        } catch (\Throwable) {
+        }
+    }
+
+    /**
+     * Check whether a user was active in the foreground or sent a message within the last 5 minutes.
+     */
+    public function isUserOnline(int $userId, array $onlineSet = []): bool
+    {
+        if (isset($onlineSet[$userId])) {
+            return true;
+        }
+
+        try {
+            return (int) Cache::get('chat:presence:' . $userId, 0) >= (time() - 300);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Resolve set of currently online user IDs from active DB sessions and recent chat activity (last 5 minutes).
      */
     public function onlineUserIds(): array
     {
+        $ids = [];
         try {
-            if (!Schema::hasTable('sessions')) {
-                return [];
+            if (Schema::hasTable('sessions')) {
+                $ids = DB::table('sessions')
+                    ->whereNotNull('user_id')
+                    ->where('last_activity', '>=', time() - 300)
+                    ->distinct()
+                    ->pluck('user_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
             }
-            return DB::table('sessions')
-                ->whereNotNull('user_id')
-                ->where('last_activity', '>=', time() - 300)
-                ->distinct()
-                ->pluck('user_id')
-                ->map(fn ($id) => (int) $id)
-                ->all();
+            if (Schema::hasTable('chat_messages')) {
+                $recentSenders = DB::table('chat_messages')
+                    ->where('created_at', '>=', now()->subMinutes(5))
+                    ->distinct()
+                    ->pluck('sender_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+                $ids = array_values(array_unique(array_merge($ids, $recentSenders)));
+            }
         } catch (\Throwable) {
-            return [];
         }
+
+        return $ids;
     }
 
     /**
@@ -854,6 +901,8 @@ class ChatService
             ->where('user_id', $me->id)
             ->update(['last_read_at' => $now, 'updated_at' => $now]);
 
+        $this->touchPresence($me, true);
+
         $messages = $this->fetchMessages($me, $conversationId, $msgId - 1);
         return $messages[0] ?? null;
     }
@@ -968,7 +1017,7 @@ class ChatService
                 'role' => $roleLower,
                 'subtitle' => $sub,
                 'avatar' => $avatarMap[(int) $u->id] ?? person_avatar(null, null, 'gtk'),
-                'is_online' => isset($onlineSet[(int) $u->id]),
+                'is_online' => $this->isUserOnline((int) $u->id, $onlineSet),
             ];
         })->values()->all();
     }

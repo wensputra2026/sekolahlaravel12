@@ -140,6 +140,9 @@ class EnforcePortalAccess
             return redirect()->route('signin')->with('error', 'Akun Anda sedang dinonaktifkan. Hubungi administrator sekolah.');
         }
 
+        // Track active foreground presence for Chat online indicators regardless of SESSION_DRIVER
+        app(\App\Services\ChatService::class)->touchPresence($user);
+
         // Auto-hydrate role session keys when user is seamlessly restored via persistent Remember-Me cookie (APK / PWA)
         if (!session()->has('current_role') || !session()->has('available_roles') || !session('isLoggedIn')) {
             $availableRoles = $user->getAvailableRoles();
