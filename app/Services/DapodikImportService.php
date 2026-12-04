@@ -960,21 +960,43 @@ class DapodikImportService
 
     private function ensureSiswaUser(Siswa $siswa): void
     {
-        $username = $siswa->nisn ?: ($siswa->nipd ?: Str::slug($siswa->nama, '.'));
-        if (!$username) return;
-        $exists = ($siswa->user_id ? User::find($siswa->user_id) : null) ?: User::where('username', $username)->first();
+        $nisn = trim((string) ($siswa->nisn ?: ($siswa->nipd ?: '')));
+        if ($nisn === '') {
+            return;
+        }
+
+        $emailPrimary = $nisn . '@smanben.sch.id';
+        $exists = ($siswa->user_id ? User::find($siswa->user_id) : null)
+            ?: User::where('id_siswa', $siswa->id)->first()
+            ?: User::where('email', $emailPrimary)->orWhere('email', $nisn . '@siswa.smanben.sch.id')->first();
+
         if (!$exists) {
-            $user = User::create([
-                'name'     => $siswa->nama,
-                'username' => $username,
-                'email'    => $siswa->email ?: ($username . '@siswa.smanben.sch.id'),
-                'password' => Hash::make($username),
-                'role'     => 'siswa',
-                'status'   => 'Active',
-            ]);
-            $siswa->update(['user_id' => $user->id]);
-        } elseif ((int) $siswa->user_id !== (int) $exists->id) {
-            $siswa->update(['user_id' => $exists->id]);
+            $payload = [
+                'id_siswa' => $siswa->id,
+                'name' => $siswa->nama,
+                'email' => $emailPrimary,
+                'password' => Hash::make($nisn),
+                'role' => 'Siswa',
+                'status' => 'active',
+            ];
+            if (Schema::hasColumn('users', 'password_plain')) {
+                $payload['password_plain'] = $nisn;
+            }
+            if (Schema::hasColumn('users', 'must_change_password')) {
+                $payload['must_change_password'] = 1;
+            }
+            $user = User::create($payload);
+            if (Schema::hasColumn('siswa', 'user_id')) {
+                $siswa->update(['user_id' => $user->id]);
+            }
+        } else {
+            if (empty($exists->id_siswa)) {
+                $exists->id_siswa = $siswa->id;
+                $exists->save();
+            }
+            if (Schema::hasColumn('siswa', 'user_id') && (int) $siswa->user_id !== (int) $exists->id) {
+                $siswa->update(['user_id' => $exists->id]);
+            }
         }
     }
 

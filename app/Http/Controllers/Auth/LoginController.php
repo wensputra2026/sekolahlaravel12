@@ -134,12 +134,31 @@ class LoginController extends Controller
 
         $availableRoles = $user->getAvailableRoles();
 
-        session()->forget('active_tahun_ajaran_id');
+        session()->forget(['active_tahun_ajaran_id', 'must_change_password']);
         session([
             'current_role' => $normalizedRole,
             'available_roles' => $availableRoles,
             'isLoggedIn' => true,
         ]);
+
+        // Siswa wajib ganti password pada login pertama / jika masih menggunakan NISN default (GTK & Admin bebas)
+        $forceSiswaPasswordChange = false;
+        if ($normalizedRole === 'siswa') {
+            $siswaNisn = $user->resolveSiswaNisn();
+            $isStillNisnPass = $siswaNisn !== '' && $password === $siswaNisn;
+            $hasFlag = Schema::hasColumn('users', 'must_change_password') && (bool) $user->must_change_password;
+
+            if ($hasFlag || $isStillNisnPass) {
+                $forceSiswaPasswordChange = true;
+                if (!$hasFlag && Schema::hasColumn('users', 'must_change_password')) {
+                    try {
+                        DB::table('users')->where('id', $user->id)->update(['must_change_password' => 1]);
+                    } catch (\Throwable) {
+                    }
+                }
+                session(['must_change_password' => true]);
+            }
+        }
 
         // Log login activity
         if (Schema::hasTable('activity_logs')) {
@@ -154,6 +173,10 @@ class LoginController extends Controller
                 ]);
             } catch (\Throwable $e) {
             }
+        }
+
+        if ($forceSiswaPasswordChange) {
+            return redirect()->route('siswa.force_password');
         }
 
         if ($isMobileApp) {

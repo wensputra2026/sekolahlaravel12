@@ -143,6 +143,19 @@ class EnforcePortalAccess
         // Track active foreground presence for Chat online indicators regardless of SESSION_DRIVER
         app(\App\Services\ChatService::class)->touchPresence($user);
 
+        // Enforce mandatory first-login password change for Siswa ONLY (GTK & Admin are exempt)
+        $isSiswaRole = strtolower((string) ($user->role ?? '')) === 'siswa';
+        $mustChangeSiswaPass = $isSiswaRole && ((bool) ($user->must_change_password ?? false) || (bool) session('must_change_password'));
+        if ($mustChangeSiswaPass && !$request->is('siswa/ganti-password', 'logout', 'auth/logout')) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'message' => 'Anda wajib mengganti kata sandi default (NISN) sebelum melanjutkan.',
+                    'redirect' => route('siswa.force_password'),
+                ], 403);
+            }
+            return redirect()->route('siswa.force_password');
+        }
+
         // Auto-hydrate role session keys when user is seamlessly restored via persistent Remember-Me cookie (APK / PWA)
         if (!session()->has('current_role') || !session()->has('available_roles') || !session('isLoggedIn')) {
             $availableRoles = $user->getAvailableRoles();

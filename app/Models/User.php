@@ -37,6 +37,7 @@ class User extends Authenticatable
         'id_gtk',
         'id_siswa',
         'password_plain',
+        'must_change_password',
         'remember_token',
     ];
 
@@ -61,9 +62,45 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password'          => 'hashed',
-            'social_links'      => 'array',
-            'two_factor_enabled'=> 'boolean',
+            'social_links'         => 'array',
+            'two_factor_enabled'   => 'boolean',
+            'must_change_password' => 'boolean',
         ];
+    }
+
+    /**
+     * Resolve associated NISN (or fallback NIPD) when this user is a Siswa account.
+     */
+    public function resolveSiswaNisn(): string
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('siswa')) {
+            return '';
+        }
+
+        $q = \Illuminate\Support\Facades\DB::table('siswa');
+        if (!empty($this->id_siswa)) {
+            $s = (clone $q)->where('id', $this->id_siswa)->first(['nisn', 'nipd']);
+            if ($s) {
+                return trim((string) ($s->nisn ?: $s->nipd ?: ''));
+            }
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('siswa', 'user_id')) {
+            $s = (clone $q)->where('user_id', $this->id)->first(['nisn', 'nipd']);
+            if ($s) {
+                return trim((string) ($s->nisn ?: $s->nipd ?: ''));
+            }
+        }
+
+        $emailPrefix = trim((string) strstr((string) ($this->email ?? ''), '@', true) ?: (string) ($this->email ?? ''));
+        if ($emailPrefix !== '') {
+            $s = (clone $q)->where('nisn', $emailPrefix)->orWhere('nipd', $emailPrefix)->first(['nisn', 'nipd']);
+            if ($s) {
+                return trim((string) ($s->nisn ?: $s->nipd ?: ''));
+            }
+        }
+
+        return '';
     }
 
     public function getFirstNameAttribute($value)

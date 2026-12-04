@@ -212,7 +212,7 @@ window.__adminUsersPage = function () {
                                     </button>
 
                                     <!-- Reset Password -->
-                                    <form action="{{ route('admin.users.reset_password', $u->id) }}" method="POST" onsubmit="return confirm('Reset kata sandi akun {{ addslashes($u->name) }} ke 123456?')">
+                                    <form action="{{ route('admin.users.reset_password', $u->id) }}" method="POST" onsubmit="return confirm('Reset kata sandi akun {{ addslashes($u->name) }} ke {{ $group === 'siswa' ? 'NISN default (wajib ganti sandi saat login)' : '123456' }}?')">
                                         @csrf
                                         <button type="submit" title="Reset Password"
                                             class="inline-flex size-9 items-center justify-center rounded-lg border border-brand-200 bg-brand-50 text-brand-600 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
@@ -391,7 +391,7 @@ window.__adminUsersPage = function () {
                         @endforeach
                     </select>
                 </div>
-                <p class="text-xs text-gray-500 dark:text-gray-400">Email login akan dibuat otomatis dari NISN/NIPD (<code>nisn@smanben.sch.id</code>) dengan password awal sama dengan NISN/NIPD.</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Username &amp; password awal Siswa menggunakan <strong>NISN</strong> (atau <code>nisn@smanben.sch.id</code>). Saat login pertama kali, Siswa wajib mengganti kata sandi.</p>
                 <div class="flex justify-end gap-2 pt-2">
                     <button type="button" @click="genModal = false" class="min-h-11 px-4 rounded-xl text-xs font-semibold border border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-300 cursor-pointer">Batal</button>
                     <button type="submit" class="min-h-11 px-4 rounded-xl text-xs font-semibold bg-success-500 text-white hover:bg-success-600 cursor-pointer">Generate Akun</button>

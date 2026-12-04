@@ -46,6 +46,8 @@ use Illuminate\Support\Facades\Route;
 // PORTAL SISWA
 // =========================================================================
 Route::prefix('siswa')->group(function () {
+    Route::get('/ganti-password', [SiswaPortalController::class, 'showForcePassword'])->name('siswa.force_password');
+    Route::post('/ganti-password', [SiswaPortalController::class, 'updateForcePassword'])->name('siswa.force_password.update');
     Route::get('/dashboard', [SiswaPortalController::class, 'dashboard'])->name('siswa.dashboard');
     Route::get('/profil', [SiswaPortalController::class, 'profil'])->name('siswa.profil');
     Route::get('/profile', [SiswaPortalController::class, 'profil']);

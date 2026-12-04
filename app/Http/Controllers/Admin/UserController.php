@@ -155,6 +155,9 @@ class UserController extends Controller
         if (Schema::hasColumn('users', 'password_plain')) {
             $payload['password_plain'] = $v['password'];
         }
+        if (Schema::hasColumn('users', 'must_change_password') && strtolower((string) $v['role']) === 'siswa') {
+            $payload['must_change_password'] = 1;
+        }
         if (!empty($v['id_gtk']) && Schema::hasColumn('users', 'id_gtk')) {
             $payload['id_gtk'] = (int) $v['id_gtk'];
         }
@@ -231,7 +234,25 @@ class UserController extends Controller
             return redirect()->back()->with('error', 'Pengguna tidak ditemukan.');
         }
 
+        $isSiswa = strtolower((string) ($user->role ?? '')) === 'siswa';
         $defaultPass = '123456';
+        if ($isSiswa && Schema::hasTable('siswa')) {
+            $siswa = DB::table('siswa')
+                ->where(function ($q) use ($user) {
+                    if (!empty($user->id_siswa)) {
+                        $q->where('id', $user->id_siswa);
+                    }
+                    if (Schema::hasColumn('siswa', 'user_id')) {
+                        $q->orWhere('user_id', $user->id);
+                    }
+                })
+                ->first(['nisn', 'nipd']);
+            $nisn = trim((string) ($siswa->nisn ?? $siswa->nipd ?? ''));
+            if ($nisn !== '') {
+                $defaultPass = $nisn;
+            }
+        }
+
         $hashed = Hash::make($defaultPass);
         $payload = [
             'password' => $hashed,
@@ -240,13 +261,20 @@ class UserController extends Controller
         if (Schema::hasColumn('users', 'password_plain')) {
             $payload['password_plain'] = $defaultPass;
         }
+        if (Schema::hasColumn('users', 'must_change_password')) {
+            $payload['must_change_password'] = $isSiswa ? 1 : 0;
+        }
         DB::table('users')->where('id', $id)->update($payload);
 
         if (!empty($user->id_gtk) && Schema::hasColumn('gtk', 'password')) {
             DB::table('gtk')->where('id', $user->id_gtk)->update(['password' => $hashed]);
         }
 
-        return redirect()->back()->with('success', "Kata sandi {$user->name} berhasil direset ke: {$defaultPass}");
+        $msg = $isSiswa
+            ? "Kata sandi {$user->name} berhasil direset ke NISN ({$defaultPass}). Siswa wajib ganti sandi saat login berikutnya."
+            : "Kata sandi {$user->name} berhasil direset ke: {$defaultPass}";
+
+        return redirect()->back()->with('success', $msg);
     }
 
     public function toggleStatus($id)
@@ -297,6 +325,9 @@ class UserController extends Controller
             ];
             if (Schema::hasColumn('users', 'password_plain')) {
                 $payload['password_plain'] = $identifier;
+            }
+            if (Schema::hasColumn('users', 'must_change_password')) {
+                $payload['must_change_password'] = 1;
             }
             DB::table('users')->insert($payload);
             $created++;

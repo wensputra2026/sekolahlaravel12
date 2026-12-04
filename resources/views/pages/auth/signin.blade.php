@@ -93,6 +93,9 @@
                                         </label>
                                         <input type="text" id="email" name="email" value="{{ old('email') }}" placeholder="Email, Username, atau NISN" autocomplete="username" required autofocus
                                             class="dark:bg-dark-900 shadow-theme-xs focus:border-brand-300 focus:ring-brand-500/10 dark:focus:border-brand-800 h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 placeholder:text-gray-400 focus:ring-3 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30" />
+                                        <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                                            Khusus <strong>Siswa</strong>: login pertama menggunakan <strong>NISN</strong> sebagai Username &amp; Kata Sandi, lalu wajib ganti sandi.
+                                        </p>
                                     </div>
                                     <!-- Password -->
                                     <div>

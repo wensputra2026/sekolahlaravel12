@@ -162,8 +162,12 @@ class ProfileController extends Controller
         }
 
         $user->password = Hash::make($request->new_password);
-        $user->password_plain = $request->new_password;
+        $user->password_plain = null;
+        if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'must_change_password')) {
+            $user->must_change_password = false;
+        }
         $user->save();
+        session()->forget('must_change_password');
 
         return redirect()->route('profile')->with('success', 'Password berhasil diubah!');
     }

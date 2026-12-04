@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ResolvesPortalContext;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -791,5 +792,93 @@ class SiswaPortalController extends Controller
                 ['key' => 'keterangan', 'label' => 'Keterangan'],
             ],
         ]);
+    }
+
+    public function showForcePassword(Request $request)
+    {
+        $user = $request->user();
+        if (!$user || strtolower((string) $user->role) !== 'siswa') {
+            return redirect()->to('/');
+        }
+
+        if (!(bool) ($user->must_change_password ?? false) && !(bool) session('must_change_password')) {
+            return is_native_mobile_app($request)
+                ? redirect()->route('mobile.home')
+                : redirect()->route('siswa.dashboard');
+        }
+
+        $siswa = $this->resolveSiswa($request);
+        $nisn = $user->resolveSiswaNisn();
+
+        return view('pages.siswa.force_password', [
+            'title' => 'Wajib Ganti Kata Sandi',
+            'user' => $user,
+            'siswa' => $siswa,
+            'nisn' => $nisn,
+        ]);
+    }
+
+    public function updateForcePassword(Request $request)
+    {
+        $user = $request->user();
+        if (!$user || strtolower((string) $user->role) !== 'siswa') {
+            return redirect()->to('/');
+        }
+
+        $v = $request->validate([
+            'password' => 'required|string|min:6|confirmed',
+        ], [
+            'password.required' => 'Kata sandi baru wajib diisi.',
+            'password.min' => 'Kata sandi baru minimal 6 karakter.',
+            'password.confirmed' => 'Konfirmasi kata sandi baru tidak cocok.',
+        ]);
+
+        $newPassword = (string) $v['password'];
+        $nisn = $user->resolveSiswaNisn();
+
+        if (($nisn !== '' && $newPassword === $nisn) || $newPassword === '123456') {
+            return back()->withErrors([
+                'password' => 'Kata sandi baru tidak boleh sama dengan NISN atau kata sandi bawaan.',
+            ]);
+        }
+
+        $update = [
+            'password' => Hash::make($newPassword),
+            'updated_at' => now(),
+        ];
+        if (Schema::hasColumn('users', 'password_plain')) {
+            $update['password_plain'] = null;
+        }
+        if (Schema::hasColumn('users', 'must_change_password')) {
+            $update['must_change_password'] = 0;
+        }
+
+        DB::table('users')->where('id', $user->id)->update($update);
+        session()->forget('must_change_password');
+
+        if (Schema::hasTable('activity_logs')) {
+            try {
+                DB::table('activity_logs')->insert([
+                    'user_id' => $user->id,
+                    'role' => $user->role,
+                    'action' => 'ganti_password_pertama',
+                    'description' => 'Siswa mengganti kata sandi default NISN saat login pertama',
+                    'ip_address' => $request->ip(),
+                    'created_at' => now(),
+                ]);
+            } catch (\Throwable) {
+            }
+        }
+
+        if (is_native_mobile_app($request)) {
+            return redirect()->route('mobile.home')->with('success', 'Kata sandi baru berhasil disimpan! Selamat datang di Portal Siswa.');
+        }
+
+        $ua = (string) $request->userAgent();
+        if ((bool) preg_match('/android|iphone|ipad|ipod|mobile|tablet|silk|playbook|harmonyos|miui|samsungbrowser/i', $ua)) {
+            return redirect()->route('public.launch_mobile', ['next' => 'app']);
+        }
+
+        return redirect()->route('siswa.dashboard')->with('success', 'Kata sandi baru berhasil disimpan! Selamat datang di Portal Siswa.');
     }
 }
