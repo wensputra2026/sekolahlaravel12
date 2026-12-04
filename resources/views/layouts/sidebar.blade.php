@@ -1,7 +1,7 @@
 <aside id="sidebar"
     class="sidebar flex h-screen flex-col border-r border-gray-200 bg-white transition-all duration-300 shrink-0 dark:border-gray-800 dark:bg-gray-900 rtl:border-r-0 rtl:border-l max-md:fixed max-md:top-0 max-md:start-0 max-md:z-99999 md:relative md:top-auto md:start-auto md:z-30 md:translate-x-0!"
     :class="{
-        'w-[290px] px-5': $store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen,
+        'w-[290px] md:w-[220px] xl:w-[290px] px-5 md:px-3 xl:px-5': $store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen,
         'md:w-[90px] w-[290px] md:px-3 px-5 sidebar-collapsed': !$store.sidebar.isExpanded && !$store.sidebar.isHovered && !$store.sidebar.isMobileOpen,
         'max-md:translate-x-0': $store.sidebar.isMobileOpen,
         'max-md:-translate-x-full max-md:rtl:translate-x-full': !$store.sidebar.isMobileOpen
@@ -11,14 +11,14 @@
     aria-label="sidebar navigation">
     
     <!-- Logo Section -->
-    <div class="py-5 flex items-center border-b border-gray-100 dark:border-gray-800 shrink-0"
-         :class="(!$store.sidebar.isExpanded && !$store.sidebar.isHovered && !$store.sidebar.isMobileOpen) ? 'justify-center px-0' : 'justify-between px-3'">
-        <a href="{{ url('admin/dashboard') }}" class="flex items-center gap-3 no-underline overflow-hidden">
-            <div class="flex h-10 w-10 shrink-0 items-center justify-center">
-                <img src="{{ function_exists('school_logo') ? school_logo() : '/assets/images/logo/logo-icon.svg' }}" alt="Logo" class="h-10 w-10 object-contain" onerror="this.onerror=null; this.src='/assets/images/logo/logo-icon.svg'">
+    <div class="py-4 xl:py-5 flex items-center border-b border-gray-100 dark:border-gray-800 shrink-0"
+         :class="(!$store.sidebar.isExpanded && !$store.sidebar.isHovered && !$store.sidebar.isMobileOpen) ? 'justify-center px-0' : 'justify-between px-3 md:px-1.5 xl:px-3'">
+        <a href="{{ url('admin/dashboard') }}" class="flex items-center gap-2.5 xl:gap-3 no-underline overflow-hidden">
+            <div class="flex h-9 w-9 xl:h-10 xl:w-10 shrink-0 items-center justify-center">
+                <img src="{{ function_exists('school_logo') ? school_logo() : '/assets/images/logo/logo-icon.svg' }}" alt="Logo" class="h-9 w-9 xl:h-10 xl:w-10 object-contain" onerror="this.onerror=null; this.src='/assets/images/logo/logo-icon.svg'">
             </div>
             <div x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen" class="flex items-center overflow-hidden text-start">
-                <span class="font-bold text-sm text-gray-900 dark:text-white truncate tracking-tight">{{ function_exists('school_name') ? school_name('SMA Negeri Benlutu') : 'SMA Negeri Benlutu' }}</span>
+                <span class="font-bold text-[13px] xl:text-sm text-gray-900 dark:text-white truncate tracking-tight">{{ function_exists('school_name') ? school_name('SMA Negeri Benlutu') : 'SMA Negeri Benlutu' }}</span>
             </div>
         </a>
         <button type="button" @click="$store.sidebar.toggleMobileOpen()" class="md:hidden p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer" aria-label="Toggle Mobile Sidebar">
@@ -64,7 +64,7 @@
                      });
                  }
                  if ($event.target.closest('a')) { sessionStorage.setItem('sidebarScrollTop', String($el.scrollTop)); if (window.innerWidth < 768) { $store.sidebar.setMobileOpen(false); } }"
-         :class="(!$store.sidebar.isExpanded && !$store.sidebar.isHovered && !$store.sidebar.isMobileOpen) ? 'px-0 no-scrollbar' : 'px-2 custom-scrollbar'"
+         :class="(!$store.sidebar.isExpanded && !$store.sidebar.isHovered && !$store.sidebar.isMobileOpen) ? 'px-0 no-scrollbar' : 'px-2 md:px-1 xl:px-2 custom-scrollbar'"
          class="flex-1 overflow-y-auto overscroll-contain scroll-smooth duration-300 ease-linear py-4 pb-24">
         <nav>
             <ul class="flex flex-col gap-1">

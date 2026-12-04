@@ -6,14 +6,69 @@
 @endphp
 
 @section('content')
-    <!-- 1. HERO SLIDER CAROUSEL (Responsive aspect/height — zero black gap on mobile) -->
-    <section class="public-hero-carousel relative overflow-hidden bg-slate-950 w-full h-[230px] sm:h-[420px] md:h-[520px] lg:h-[640px] xl:h-[calc(100vh-148px)] max-h-[820px]" x-data="{ heroSwiper: null }" x-init="
+    <!-- 1. HERO SLIDER CAROUSEL (Responsive aspect/height — supports Image, YouTube, and Uploaded Video) -->
+    <section class="public-hero-carousel relative overflow-hidden bg-slate-950 w-full h-[230px] sm:h-[420px] md:h-[520px] lg:h-[640px] xl:h-[calc(100vh-148px)] max-h-[820px]"
+        x-data="{
+            heroSwiper: null,
+            videoModalOpen: false,
+            videoModalType: '',
+            videoModalSrc: '',
+            videoModalTitle: '',
+            syncSlideVideos() {
+                if (!this.$refs.heroContainer) return;
+                const slides = this.$refs.heroContainer.querySelectorAll('.swiper-slide');
+                slides.forEach((slide) => {
+                    const vid = slide.querySelector('video.hero-slide-video');
+                    if (!vid) return;
+                    if (slide.classList.contains('swiper-slide-active') && !this.videoModalOpen) {
+                        const playPromise = vid.play();
+                        if (playPromise && typeof playPromise.catch === 'function') {
+                            playPromise.catch(() => {});
+                        }
+                    } else {
+                        vid.pause();
+                    }
+                });
+            },
+            toggleSlideMute(ev) {
+                const slide = ev.currentTarget.closest('.swiper-slide');
+                if (!slide) return;
+                const vid = slide.querySelector('video.hero-slide-video');
+                if (!vid) return;
+                vid.muted = !vid.muted;
+                ev.currentTarget.setAttribute('data-muted', vid.muted ? '1' : '0');
+                const label = ev.currentTarget.querySelector('[data-mute-label]');
+                if (label) label.textContent = vid.muted ? 'Suara Mati' : 'Suara Aktif';
+            },
+            openVideoModal(type, src, title) {
+                if (!src) return;
+                this.videoModalType = type;
+                this.videoModalSrc = src;
+                this.videoModalTitle = title || @js($schoolName);
+                this.videoModalOpen = true;
+                if (this.heroSwiper && this.heroSwiper.autoplay) {
+                    this.heroSwiper.autoplay.stop();
+                }
+                this.syncSlideVideos();
+            },
+            closeVideoModal() {
+                this.videoModalOpen = false;
+                this.videoModalType = '';
+                this.videoModalSrc = '';
+                this.videoModalTitle = '';
+                if (this.heroSwiper && this.heroSwiper.autoplay) {
+                    this.heroSwiper.autoplay.start();
+                }
+                this.$nextTick(() => this.syncSlideVideos());
+            }
+        }"
+        x-init="
         $nextTick(() => {
             heroSwiper = new Swiper($refs.heroContainer, {
-                loop: true,
+                loop: {{ count($sliders) > 1 ? 'true' : 'false' }},
                 speed: 800,
                 autoplay: {
-                    delay: 5000,
+                    delay: 6000,
                     disableOnInteraction: false,
                 },
                 pagination: {
@@ -24,7 +79,12 @@
                     nextEl: $refs.heroNext,
                     prevEl: $refs.heroPrev,
                 },
+                on: {
+                    init: () => syncSlideVideos(),
+                    slideChangeTransitionEnd: () => syncSlideVideos(),
+                },
             });
+            setTimeout(() => syncSlideVideos(), 150);
         })
     ">
         <div class="swiper h-full w-full" x-ref="heroContainer">
@@ -34,10 +94,49 @@
                         $hasTitle = !empty(trim((string)$slider->title));
                         $hasDesc = !empty(trim((string)$slider->description));
                         $hasCaption = $hasTitle || $hasDesc;
+
+                        $slideType = strtolower(trim((string) ($slider->media_type ?? '')));
+                        if (! in_array($slideType, ['image', 'youtube', 'video'], true)) {
+                            if (! empty($slider->video_file)) {
+                                $slideType = 'video';
+                            } elseif (! empty($slider->video_url)) {
+                                $slideType = 'youtube';
+                            } else {
+                                $slideType = 'image';
+                            }
+                        }
+
+                        $posterSrc = ! empty($slider->image) ? $imageFor($slider->image) : null;
+                        $videoSrc = ($slideType === 'video' && ! empty($slider->video_file)) ? $imageFor($slider->video_file) : null;
+                        $ytId = ($slideType === 'youtube' && ! empty($slider->video_url)) ? getYouTubeId($slider->video_url) : '';
+                        $ytThumb = $ytId !== '' ? "https://i.ytimg.com/vi/{$ytId}/hqdefault.jpg" : null;
+                        $ytBgEmbed = $ytId !== ''
+                            ? "https://www.youtube-nocookie.com/embed/{$ytId}?autoplay=1&mute=1&loop=1&playlist={$ytId}&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&disablekb=1"
+                            : null;
+                        $ytModalEmbed = $ytId !== ''
+                            ? "https://www.youtube-nocookie.com/embed/{$ytId}?autoplay=1&rel=0&modestbranding=1"
+                            : null;
                     @endphp
                     <div class="swiper-slide relative h-full w-full flex items-end sm:items-center text-white bg-slate-900 overflow-hidden">
-                        @if($slider->image && $imageFor($slider->image))
-                            <img src="{{ $imageFor($slider->image) }}" alt="{{ $slider->title ?? $schoolName }}" class="absolute inset-0 w-full h-full object-cover object-center">
+                        @if($slideType === 'video' && $videoSrc)
+                            <video src="{{ $videoSrc }}"
+                                @if($posterSrc) poster="{{ $posterSrc }}" @endif
+                                autoplay muted loop playsinline preload="metadata"
+                                class="hero-slide-video absolute inset-0 w-full h-full object-cover object-center"></video>
+                        @elseif($slideType === 'youtube' && $ytBgEmbed)
+                            @if($posterSrc || $ytThumb)
+                                <img src="{{ $posterSrc ?: $ytThumb }}" alt="{{ $slider->title ?? $schoolName }}" class="absolute inset-0 w-full h-full object-cover object-center">
+                            @endif
+                            <div class="absolute inset-0 overflow-hidden pointer-events-none">
+                                <iframe src="{{ $ytBgEmbed }}"
+                                    title="{{ $slider->title ?: $schoolName }}"
+                                    class="absolute top-1/2 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 w-[177.78vh] min-w-full h-[56.25vw] min-h-full border-0"
+                                    allow="autoplay; encrypted-media; picture-in-picture"
+                                    referrerpolicy="strict-origin-when-cross-origin"
+                                    loading="eager"></iframe>
+                            </div>
+                        @elseif($posterSrc)
+                            <img src="{{ $posterSrc }}" alt="{{ $slider->title ?? $schoolName }}" class="absolute inset-0 w-full h-full object-cover object-center">
                         @endif
 
                         @if($hasCaption)
@@ -77,6 +176,29 @@
                         @elseif(!empty($slider->link))
                             <a href="{{ str_starts_with($slider->link, 'http') ? $slider->link : url(ltrim($slider->link, '/')) }}" class="absolute inset-0 z-10" aria-label="Lihat Informasi"></a>
                         @endif
+
+                        @if($slideType === 'video' && $videoSrc)
+                            <div class="absolute bottom-9 sm:bottom-6 end-3 sm:end-8 z-20 flex items-center gap-2">
+                                <button type="button" @click.stop="toggleSlideMute($event)" data-muted="1"
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-white backdrop-blur-md transition cursor-pointer">
+                                    <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zm8.07 2.93a10 10 0 010 14.14M15.54 8.46a5 5 0 010 7.07"/></svg>
+                                    <span data-mute-label>Suara Mati</span>
+                                </button>
+                                <button type="button" @click.stop="openVideoModal('video', @js($videoSrc), @js($slider->title ?: $schoolName))"
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-warning-400 hover:bg-warning-300 px-3 py-1.5 text-[11px] sm:text-xs font-extrabold text-slate-950 shadow-md transition cursor-pointer">
+                                    <svg class="size-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                    <span>Putar Video</span>
+                                </button>
+                            </div>
+                        @elseif($slideType === 'youtube' && $ytModalEmbed)
+                            <div class="absolute bottom-9 sm:bottom-6 end-3 sm:end-8 z-20">
+                                <button type="button" @click.stop="openVideoModal('youtube', @js($ytModalEmbed), @js($slider->title ?: $schoolName))"
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-black/65 hover:bg-error-600 border border-white/25 px-3.5 py-1.5 text-[11px] sm:text-xs font-bold text-white backdrop-blur-md shadow-md transition cursor-pointer">
+                                    <svg class="size-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                    <span>Tonton Video</span>
+                                </button>
+                            </div>
+                        @endif
                     </div>
                 @empty
                     <div class="swiper-slide relative h-full w-full flex items-center text-white bg-slate-900">
@@ -94,6 +216,27 @@
             <!-- Pagination Bullets (cleanly docked at bottom of slide) -->
             <div x-ref="heroPagination" class="swiper-pagination !bottom-2.5 sm:!bottom-5"></div>
         </div>
+
+        <!-- Full Video Player Modal (YouTube & Uploaded Video with Sound & Controls) -->
+        <template x-teleport="body">
+            <div x-cloak x-show="videoModalOpen" @keydown.escape.window="closeVideoModal()" @click.self="closeVideoModal()"
+                 class="fixed inset-0 z-99999 flex items-center justify-center p-4 bg-black/90 backdrop-blur-xs">
+                <div class="relative w-full max-w-4xl rounded-2xl overflow-hidden bg-slate-950 shadow-2xl border border-white/15" @click.stop>
+                    <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/10">
+                        <span class="text-xs sm:text-sm font-bold text-white truncate" x-text="videoModalTitle"></span>
+                        <button type="button" @click="closeVideoModal()" class="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer" aria-label="Tutup Video">
+                            <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                    <template x-if="videoModalOpen && videoModalType === 'video' && videoModalSrc !== ''">
+                        <video :src="videoModalSrc" controls autoplay playsinline class="w-full max-h-[80vh] bg-black"></video>
+                    </template>
+                    <template x-if="videoModalOpen && videoModalType === 'youtube' && videoModalSrc !== ''">
+                        <iframe :src="videoModalSrc" :title="videoModalTitle" class="w-full aspect-video max-h-[80vh] bg-black border-0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+                    </template>
+                </div>
+            </div>
+        </template>
     </section>
 
     @if(isset($quotes) && $quotes->isNotEmpty())

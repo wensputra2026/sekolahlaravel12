@@ -542,10 +542,15 @@ if (! function_exists('getInitials')) {
 if (! function_exists('getYouTubeId')) {
     function getYouTubeId($url)
     {
+        $url = trim((string) ($url ?? ''));
+        if ($url === '') {
+            return '';
+        }
+
         $video_id = '';
         if (preg_match('%(?:youtube(?:-nocookie)?\.com/(?:[^/]+/.+/|(?:v|e(?:mbed)?)/|.*[?&]v=)|youtu\.be/)([^"&?/ ]{11})%i', $url, $match)) {
             $video_id = $match[1];
-        } elseif (preg_match('/\/shorts\/([a-zA-Z0-9_-]{11})/', $url, $match)) {
+        } elseif (preg_match('/\/(?:shorts|live)\/([a-zA-Z0-9_-]{11})/', $url, $match)) {
             $video_id = $match[1];
         }
 

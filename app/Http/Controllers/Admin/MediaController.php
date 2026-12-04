@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class MediaController extends Controller
@@ -209,22 +211,56 @@ class MediaController extends Controller
 
     public function store_slider(Request $request)
     {
-        $v = $request->validate([
+        $mediaType = strtolower(trim((string) $request->input('media_type', 'image')));
+        if (! in_array($mediaType, ['image', 'youtube', 'video'], true)) {
+            $mediaType = 'image';
+        }
+
+        $rules = [
+            'media_type' => 'nullable|in:image,youtube,video',
             'title' => 'nullable|string|max:200',
             'description' => 'nullable|string',
             'link' => 'nullable|string|max:500',
             'order_index' => 'nullable|integer',
-            'image' => 'required|image|max:5120',
-        ], [
+            'image' => ($mediaType === 'image' ? 'required' : 'nullable') . '|image|max:5120',
+            'video_url' => ($mediaType === 'youtube' ? 'required' : 'nullable') . '|string|max:500',
+            'video_file' => ($mediaType === 'video' ? 'required' : 'nullable') . '|file|mimes:mp4,webm,ogg,mov|max:51200',
+        ];
+
+        $v = $request->validate($rules, [
             'image.required' => 'Gambar banner slider wajib diunggah.',
+            'image.image' => 'File gambar banner harus berupa gambar (JPG, PNG, WebP).',
+            'image.max' => 'Ukuran gambar banner maksimal 5 MB.',
+            'video_url.required' => 'Tautan video YouTube wajib diisi.',
+            'video_file.required' => 'File video (MP4/WebM/OGG/MOV) wajib diunggah.',
+            'video_file.mimes' => 'Format video harus MP4, WebM, OGG, atau MOV.',
+            'video_file.max' => 'Ukuran video maksimal 50 MB.',
         ]);
+
+        $videoUrl = trim((string) ($v['video_url'] ?? ''));
+        if ($mediaType === 'youtube' && getYouTubeId($videoUrl) === '') {
+            return redirect()->back()->withInput()->withErrors([
+                'video_url' => 'Tautan YouTube tidak valid. Gunakan link youtube.com/watch?v=..., youtu.be/..., atau youtube.com/shorts/...',
+            ]);
+        }
+
+        $dir = public_path('uploads/sliders');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
 
         $img = '';
         if ($request->hasFile('image')) {
-            $dir = public_path('uploads/sliders');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $img = 'uploads/sliders/' . time() . '_' . Str::random(8) . '.' . $request->file('image')->getClientOriginalExtension();
+            $ext = strtolower($request->file('image')->getClientOriginalExtension() ?: 'jpg');
+            $img = 'uploads/sliders/' . time() . '_' . Str::random(8) . '.' . $ext;
             $request->file('image')->move($dir, basename($img));
+        }
+
+        $videoFile = null;
+        if ($mediaType === 'video' && $request->hasFile('video_file')) {
+            $ext = strtolower($request->file('video_file')->getClientOriginalExtension() ?: 'mp4');
+            $videoFile = 'uploads/sliders/video_' . time() . '_' . Str::random(8) . '.' . $ext;
+            $request->file('video_file')->move($dir, basename($videoFile));
         }
 
         $payload = [
@@ -232,14 +268,18 @@ class MediaController extends Controller
             'description' => $v['description'] ?? null,
             'link' => $v['link'] ?? null,
             'image' => $img,
+            'media_type' => $mediaType,
+            'video_url' => $mediaType === 'youtube' ? $videoUrl : null,
+            'video_file' => $mediaType === 'video' ? $videoFile : null,
             'order_index' => (int) ($v['order_index'] ?? 0),
             'status' => 'Active',
             'created_at' => now(),
             'updated_at' => now(),
         ];
 
-        $columns = \Illuminate\Support\Facades\Schema::getColumnListing('sliders');
+        $columns = Schema::getColumnListing('sliders');
         DB::table('sliders')->insert(array_intersect_key($payload, array_flip($columns)));
+        $this->flushPublicSliderCache();
 
         return redirect()->back()->with('success', 'Slider baru berhasil ditambahkan.');
     }
@@ -247,45 +287,121 @@ class MediaController extends Controller
     public function update_slider(Request $request, $id)
     {
         $existing = DB::table('sliders')->where('id', $id)->first();
-        if (!$existing) {
+        if (! $existing) {
             return redirect()->back()->with('error', 'Data slider tidak ditemukan.');
         }
 
+        $existingType = strtolower(trim((string) ($existing->media_type ?? 'image')));
+        $mediaType = strtolower(trim((string) $request->input('media_type', $existingType ?: 'image')));
+        if (! in_array($mediaType, ['image', 'youtube', 'video'], true)) {
+            $mediaType = 'image';
+        }
+
+        $needsImage = $mediaType === 'image' && empty($existing->image);
+        $needsVideoFile = $mediaType === 'video' && empty($existing->video_file);
+
         $v = $request->validate([
+            'media_type' => 'nullable|in:image,youtube,video',
             'title' => 'nullable|string|max:200',
             'description' => 'nullable|string',
             'link' => 'nullable|string|max:500',
             'order_index' => 'nullable|integer',
             'status' => 'nullable|in:Active,Inactive',
-            'image' => 'nullable|image|max:5120',
+            'image' => ($needsImage ? 'required' : 'nullable') . '|image|max:5120',
+            'video_url' => ($mediaType === 'youtube' ? 'required' : 'nullable') . '|string|max:500',
+            'video_file' => ($needsVideoFile ? 'required' : 'nullable') . '|file|mimes:mp4,webm,ogg,mov|max:51200',
+        ], [
+            'image.required' => 'Gambar banner wajib diunggah untuk slider bertipe gambar.',
+            'video_url.required' => 'Tautan video YouTube wajib diisi.',
+            'video_file.required' => 'File video (MP4/WebM/OGG/MOV) wajib diunggah untuk slider bertipe video.',
+            'video_file.mimes' => 'Format video harus MP4, WebM, OGG, atau MOV.',
+            'video_file.max' => 'Ukuran video maksimal 50 MB.',
         ]);
+
+        $videoUrl = trim((string) ($v['video_url'] ?? ($existing->video_url ?? '')));
+        if ($mediaType === 'youtube' && getYouTubeId($videoUrl) === '') {
+            return redirect()->back()->withInput()->withErrors([
+                'video_url' => 'Tautan YouTube tidak valid. Gunakan link youtube.com/watch?v=..., youtu.be/..., atau youtube.com/shorts/...',
+            ]);
+        }
+
+        $dir = public_path('uploads/sliders');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
 
         $payload = [
             'title' => (string) ($v['title'] ?? ''),
             'description' => $v['description'] ?? null,
             'link' => $v['link'] ?? null,
+            'media_type' => $mediaType,
+            'video_url' => $mediaType === 'youtube' ? $videoUrl : null,
             'order_index' => (int) ($v['order_index'] ?? ($existing->order_index ?? 0)),
             'status' => $v['status'] ?? ($existing->status ?? 'Active'),
             'updated_at' => now(),
         ];
 
         if ($request->hasFile('image')) {
-            $dir = public_path('uploads/sliders');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $img = 'uploads/sliders/' . time() . '_' . Str::random(8) . '.' . $request->file('image')->getClientOriginalExtension();
+            $ext = strtolower($request->file('image')->getClientOriginalExtension() ?: 'jpg');
+            $img = 'uploads/sliders/' . time() . '_' . Str::random(8) . '.' . $ext;
             $request->file('image')->move($dir, basename($img));
+            $this->deleteLocalSliderFile($existing->image ?? null);
             $payload['image'] = $img;
         }
 
-        $columns = \Illuminate\Support\Facades\Schema::getColumnListing('sliders');
+        if ($mediaType === 'video') {
+            if ($request->hasFile('video_file')) {
+                $ext = strtolower($request->file('video_file')->getClientOriginalExtension() ?: 'mp4');
+                $videoFile = 'uploads/sliders/video_' . time() . '_' . Str::random(8) . '.' . $ext;
+                $request->file('video_file')->move($dir, basename($videoFile));
+                $this->deleteLocalSliderFile($existing->video_file ?? null);
+                $payload['video_file'] = $videoFile;
+            }
+        } else {
+            if (! empty($existing->video_file)) {
+                $this->deleteLocalSliderFile($existing->video_file);
+            }
+            $payload['video_file'] = null;
+        }
+
+        $columns = Schema::getColumnListing('sliders');
         DB::table('sliders')->where('id', $id)->update(array_intersect_key($payload, array_flip($columns)));
+        $this->flushPublicSliderCache();
+
         return redirect()->back()->with('success', 'Slider berhasil diperbarui.');
     }
 
     public function delete_slider($id)
     {
+        $existing = DB::table('sliders')->where('id', $id)->first();
+        if ($existing) {
+            $this->deleteLocalSliderFile($existing->image ?? null);
+            $this->deleteLocalSliderFile($existing->video_file ?? null);
+        }
         DB::table('sliders')->where('id', $id)->delete();
+        $this->flushPublicSliderCache();
+
         return redirect()->back()->with('success', 'Slider berhasil dihapus.');
+    }
+
+    private function flushPublicSliderCache(): void
+    {
+        try {
+            Cache::forget('global_school_data');
+        } catch (\Throwable) {
+        }
+    }
+
+    private function deleteLocalSliderFile(?string $relativePath): void
+    {
+        $clean = ltrim(trim((string) $relativePath), '/');
+        if ($clean === '' || ! str_starts_with($clean, 'uploads/sliders/')) {
+            return;
+        }
+        $fullPath = public_path($clean);
+        if (is_file($fullPath)) {
+            @unlink($fullPath);
+        }
     }
 
     public function download(Request $request)
