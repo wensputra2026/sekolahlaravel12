@@ -7,86 +7,392 @@
 
 @section('content')
     <!-- 1. HERO SLIDER CAROUSEL (Responsive aspect/height — supports Image, YouTube, and Uploaded Video) -->
-    <section class="public-hero-carousel relative overflow-hidden bg-slate-950 w-full h-[230px] sm:h-[420px] md:h-[520px] lg:h-[640px] xl:h-[calc(100vh-148px)] max-h-[820px]"
-        x-data="{
-            heroSwiper: null,
-            videoModalOpen: false,
-            videoModalType: '',
-            videoModalSrc: '',
-            videoModalTitle: '',
-            syncSlideVideos() {
-                if (!this.$refs.heroContainer) return;
-                const slides = this.$refs.heroContainer.querySelectorAll('.swiper-slide');
-                slides.forEach((slide) => {
+    @php
+        $sliderCount = count($sliders);
+        $hasMultipleSlides = $sliderCount > 1;
+        $hasYoutubeSlide = false;
+        $hasVideoSlide = false;
+        foreach ($sliders as $_sl) {
+            $_t = strtolower(trim((string) ($_sl->media_type ?? '')));
+            if (! in_array($_t, ['image', 'youtube', 'video'], true)) {
+                $_t = ! empty($_sl->video_file) ? 'video' : (! empty($_sl->video_url) ? 'youtube' : 'image');
+            }
+            if ($_t === 'youtube' && ! empty($_sl->video_url) && getYouTubeId($_sl->video_url) !== '') {
+                $hasYoutubeSlide = true;
+            } elseif ($_t === 'video' && ! empty($_sl->video_file)) {
+                $hasVideoSlide = true;
+            }
+        }
+        $hasMediaVideo = $hasYoutubeSlide || $hasVideoSlide;
+    @endphp
+    <script>
+        window.heroSliderComponent = function (config) {
+            return {
+                heroSwiper: null,
+                hasMultipleSlides: Boolean(config.hasMultipleSlides),
+                hasYoutubeSlide: Boolean(config.hasYoutubeSlide),
+                hasMediaVideo: Boolean(config.hasMediaVideo),
+                schoolName: config.schoolName || '',
+                videoModalOpen: false,
+                videoModalType: '',
+                videoModalSrc: '',
+                videoModalTitle: '',
+                ytEntries: [],
+                mediaFallbackTimer: null,
+
+                initHero() {
+                    this.$nextTick(() => {
+                        const self = this;
+                        /* Use rewind instead of loop when video/YouTube slides exist so Swiper never detaches/reloads iframe DOM nodes */
+                        const useLoop = this.hasMultipleSlides && !this.hasMediaVideo;
+                        const useRewind = this.hasMultipleSlides && this.hasMediaVideo;
+
+                        this.heroSwiper = new Swiper(this.$refs.heroContainer, {
+                            loop: useLoop,
+                            rewind: useRewind,
+                            speed: 800,
+                            autoplay: this.hasMultipleSlides ? {
+                                delay: 6000,
+                                disableOnInteraction: false,
+                            } : false,
+                            pagination: {
+                                el: this.$refs.heroPagination,
+                                clickable: true,
+                            },
+                            navigation: {
+                                nextEl: this.$refs.heroNext,
+                                prevEl: this.$refs.heroPrev,
+                            },
+                            on: {
+                                init(swiper) {
+                                    self.heroSwiper = swiper;
+                                    self.syncSlideMedia(true);
+                                },
+                                slideChange(swiper) {
+                                    self.heroSwiper = swiper;
+                                    const active = self.getActiveSlide();
+                                    const type = active ? (active.dataset.slideType || 'image') : 'image';
+                                    if ((type === 'youtube' || type === 'video') && swiper.autoplay) {
+                                        swiper.autoplay.stop();
+                                    }
+                                },
+                                slideChangeTransitionEnd(swiper) {
+                                    self.heroSwiper = swiper;
+                                    self.syncSlideMedia(true);
+                                },
+                            },
+                        });
+
+                        this.bindHtmlVideos();
+                        if (this.hasYoutubeSlide) {
+                            this.loadYouTubeApiAndMount();
+                        }
+                        setTimeout(() => this.syncSlideMedia(true), 120);
+                    });
+                },
+
+                getActiveSlide() {
+                    if (!this.$refs.heroContainer) return null;
+                    return this.$refs.heroContainer.querySelector('.swiper-slide-active');
+                },
+
+                clearFallbackTimer() {
+                    if (this.mediaFallbackTimer) {
+                        clearTimeout(this.mediaFallbackTimer);
+                        this.mediaFallbackTimer = null;
+                    }
+                },
+
+                advanceSlide() {
+                    if (!this.heroSwiper || !this.hasMultipleSlides || this.videoModalOpen) return;
+                    this.clearFallbackTimer();
+                    if (this.heroSwiper.isEnd && !this.heroSwiper.params.loop) {
+                        this.heroSwiper.slideTo(0);
+                    } else {
+                        this.heroSwiper.slideNext();
+                    }
+                },
+
+                bindHtmlVideos() {
+                    if (!this.$refs.heroContainer) return;
+                    const slides = this.$refs.heroContainer.querySelectorAll('.swiper-slide[data-slide-type="video"]');
+                    slides.forEach((slide) => {
+                        const vid = slide.querySelector('video.hero-slide-video');
+                        if (!vid || vid.dataset.boundEnded === '1') return;
+                        vid.dataset.boundEnded = '1';
+                        vid.loop = !this.hasMultipleSlides;
+                        vid.addEventListener('playing', () => {
+                            if (slide.classList.contains('swiper-slide-active')) {
+                                this.clearFallbackTimer();
+                            }
+                        });
+                        vid.addEventListener('ended', () => {
+                            if (this.hasMultipleSlides && slide.classList.contains('swiper-slide-active') && !this.videoModalOpen) {
+                                this.advanceSlide();
+                            }
+                        });
+                        vid.addEventListener('error', () => {
+                            if (this.hasMultipleSlides && slide.classList.contains('swiper-slide-active') && !this.videoModalOpen) {
+                                this.clearFallbackTimer();
+                                this.mediaFallbackTimer = setTimeout(() => this.advanceSlide(), 5000);
+                            }
+                        });
+                    });
+                },
+
+                loadYouTubeApiAndMount() {
+                    const mountAll = () => this.mountYouTubePlayers();
+                    if (window.YT && typeof window.YT.Player === 'function') {
+                        mountAll();
+                        return;
+                    }
+                    window.__heroYtCallbacks = window.__heroYtCallbacks || [];
+                    window.__heroYtCallbacks.push(mountAll);
+
+                    if (!window.__heroYtHooked) {
+                        window.__heroYtHooked = true;
+                        const prevReady = window.onYouTubeIframeAPIReady;
+                        window.onYouTubeIframeAPIReady = function () {
+                            if (typeof prevReady === 'function') {
+                                try { prevReady(); } catch (_) {}
+                            }
+                            const q = window.__heroYtCallbacks || [];
+                            window.__heroYtCallbacks = [];
+                            q.forEach((fn) => {
+                                try { fn(); } catch (_) {}
+                            });
+                        };
+                    }
+
+                    if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
+                        const tag = document.createElement('script');
+                        tag.src = 'https://www.youtube.com/iframe_api';
+                        tag.async = true;
+                        document.head.appendChild(tag);
+                    }
+                },
+
+                mountYouTubePlayers() {
+                    if (!this.$refs.heroContainer || !window.YT || typeof window.YT.Player !== 'function') return;
+                    const targets = this.$refs.heroContainer.querySelectorAll('.swiper-slide[data-slide-type="youtube"] .hero-yt-target');
+                    targets.forEach((target) => {
+                        if (target.dataset.ytMounted === '1') return;
+                        target.dataset.ytMounted = '1';
+                        const slide = target.closest('.swiper-slide');
+                        const videoId = target.dataset.ytId || '';
+                        if (!slide || !videoId) return;
+
+                        const entry = { slide, player: null, ready: false };
+                        this.ytEntries.push(entry);
+
+                        const playerVars = {
+                            autoplay: 0,
+                            mute: 1,
+                            controls: 0,
+                            rel: 0,
+                            modestbranding: 1,
+                            playsinline: 1,
+                            iv_load_policy: 3,
+                            disablekb: 1,
+                            fs: 0,
+                            enablejsapi: 1,
+                            origin: window.location.origin,
+                        };
+                        if (!this.hasMultipleSlides) {
+                            playerVars.loop = 1;
+                            playerVars.playlist = videoId;
+                        }
+
+                        entry.player = new window.YT.Player(target, {
+                            videoId: videoId,
+                            width: '100%',
+                            height: '100%',
+                            playerVars: playerVars,
+                            events: {
+                                onReady: (ev) => {
+                                    entry.ready = true;
+                                    try {
+                                        const iframe = ev.target.getIframe();
+                                        if (iframe) {
+                                            iframe.className = 'w-full h-full border-0 pointer-events-none';
+                                            iframe.setAttribute('title', target.dataset.ytTitle || this.schoolName);
+                                        }
+                                        ev.target.mute();
+                                    } catch (_) {}
+
+                                    if (slide.classList.contains('swiper-slide-active') && !this.videoModalOpen) {
+                                        this.playYouTubeEntry(entry, true);
+                                    } else {
+                                        try { ev.target.pauseVideo(); } catch (_) {}
+                                    }
+                                },
+                                onStateChange: (ev) => {
+                                    if (!slide.classList.contains('swiper-slide-active') || this.videoModalOpen) {
+                                        return;
+                                    }
+                                    const st = window.YT ? window.YT.PlayerState : { ENDED: 0, PLAYING: 1, BUFFERING: 3 };
+                                    if (ev.data === st.PLAYING || ev.data === st.BUFFERING) {
+                                        /* Video is actively playing/loading: cancel startup watchdog so it finishes completely */
+                                        this.clearFallbackTimer();
+                                        if (this.hasMultipleSlides && this.heroSwiper && this.heroSwiper.autoplay) {
+                                            this.heroSwiper.autoplay.stop();
+                                        }
+                                    } else if (ev.data === st.ENDED) {
+                                        if (this.hasMultipleSlides) {
+                                            this.advanceSlide();
+                                        }
+                                    }
+                                },
+                                onError: () => {
+                                    if (this.hasMultipleSlides && slide.classList.contains('swiper-slide-active') && !this.videoModalOpen) {
+                                        this.clearFallbackTimer();
+                                        this.mediaFallbackTimer = setTimeout(() => this.advanceSlide(), 5000);
+                                    }
+                                },
+                            },
+                        });
+                    });
+                },
+
+                playYouTubeEntry(entry, fromStart) {
+                    if (!entry || !entry.ready || !entry.player) return;
+                    try {
+                        entry.player.mute();
+                        if (fromStart && typeof entry.player.seekTo === 'function') {
+                            entry.player.seekTo(0, true);
+                        }
+                        entry.player.playVideo();
+                    } catch (_) {}
+                },
+
+                syncSlideMedia(restartMedia) {
+                    if (!this.$refs.heroContainer) return;
+                    this.clearFallbackTimer();
+
+                    const activeSlide = this.getActiveSlide();
+                    const slides = this.$refs.heroContainer.querySelectorAll('.swiper-slide');
+
+                    /* Pause all inactive HTML5 videos */
+                    slides.forEach((slide) => {
+                        const vid = slide.querySelector('video.hero-slide-video');
+                        if (!vid) return;
+                        if (slide !== activeSlide || this.videoModalOpen) {
+                            vid.pause();
+                        }
+                    });
+
+                    /* Pause all inactive YouTube players */
+                    this.ytEntries.forEach((entry) => {
+                        if (!entry.ready || !entry.player) return;
+                        if (entry.slide !== activeSlide || this.videoModalOpen) {
+                            try { entry.player.pauseVideo(); } catch (_) {}
+                        }
+                    });
+
+                    if (this.videoModalOpen) {
+                        if (this.heroSwiper && this.heroSwiper.autoplay) {
+                            this.heroSwiper.autoplay.stop();
+                        }
+                        return;
+                    }
+
+                    const activeType = activeSlide ? (activeSlide.dataset.slideType || 'image') : 'image';
+
+                    if (activeType === 'youtube') {
+                        /* Hold slide until YouTube video finishes playing */
+                        if (this.hasMultipleSlides && this.heroSwiper && this.heroSwiper.autoplay) {
+                            this.heroSwiper.autoplay.stop();
+                        }
+                        const entry = this.ytEntries.find((e) => e.slide === activeSlide);
+                        if (entry && entry.ready) {
+                            this.playYouTubeEntry(entry, Boolean(restartMedia));
+                        }
+                        /* Safety startup watchdog: only fires if YouTube fails to start within 12s (blocked/offline) */
+                        if (this.hasMultipleSlides) {
+                            this.mediaFallbackTimer = setTimeout(() => {
+                                const current = this.getActiveSlide();
+                                if (current !== activeSlide || this.videoModalOpen) return;
+                                const activeEntry = this.ytEntries.find((e) => e.slide === activeSlide);
+                                let state = -1;
+                                try {
+                                    if (activeEntry && activeEntry.ready && activeEntry.player && typeof activeEntry.player.getPlayerState === 'function') {
+                                        state = activeEntry.player.getPlayerState();
+                                    }
+                                } catch (_) {}
+                                if (state !== 1 && state !== 3) {
+                                    this.advanceSlide();
+                                }
+                            }, 12000);
+                        }
+                        return;
+                    }
+
+                    if (activeType === 'video') {
+                        /* Hold slide until uploaded video finishes playing */
+                        if (this.hasMultipleSlides && this.heroSwiper && this.heroSwiper.autoplay) {
+                            this.heroSwiper.autoplay.stop();
+                        }
+                        const vid = activeSlide ? activeSlide.querySelector('video.hero-slide-video') : null;
+                        if (vid) {
+                            if (restartMedia) {
+                                try { vid.currentTime = 0; } catch (_) {}
+                            }
+                            const playPromise = vid.play();
+                            if (playPromise && typeof playPromise.catch === 'function') {
+                                playPromise.catch(() => {
+                                    if (this.hasMultipleSlides) {
+                                        this.mediaFallbackTimer = setTimeout(() => this.advanceSlide(), 6000);
+                                    }
+                                });
+                            }
+                        }
+                        return;
+                    }
+
+                    /* Image slide: use standard Swiper autoplay interval */
+                    if (this.hasMultipleSlides && this.heroSwiper && this.heroSwiper.autoplay) {
+                        this.heroSwiper.autoplay.start();
+                    }
+                },
+
+                toggleSlideMute(ev) {
+                    const slide = ev.currentTarget.closest('.swiper-slide');
+                    if (!slide) return;
                     const vid = slide.querySelector('video.hero-slide-video');
                     if (!vid) return;
-                    if (slide.classList.contains('swiper-slide-active') && !this.videoModalOpen) {
-                        const playPromise = vid.play();
-                        if (playPromise && typeof playPromise.catch === 'function') {
-                            playPromise.catch(() => {});
-                        }
-                    } else {
-                        vid.pause();
-                    }
-                });
-            },
-            toggleSlideMute(ev) {
-                const slide = ev.currentTarget.closest('.swiper-slide');
-                if (!slide) return;
-                const vid = slide.querySelector('video.hero-slide-video');
-                if (!vid) return;
-                vid.muted = !vid.muted;
-                ev.currentTarget.setAttribute('data-muted', vid.muted ? '1' : '0');
-                const label = ev.currentTarget.querySelector('[data-mute-label]');
-                if (label) label.textContent = vid.muted ? 'Suara Mati' : 'Suara Aktif';
-            },
-            openVideoModal(type, src, title) {
-                if (!src) return;
-                this.videoModalType = type;
-                this.videoModalSrc = src;
-                this.videoModalTitle = title || @js($schoolName);
-                this.videoModalOpen = true;
-                if (this.heroSwiper && this.heroSwiper.autoplay) {
-                    this.heroSwiper.autoplay.stop();
-                }
-                this.syncSlideVideos();
-            },
-            closeVideoModal() {
-                this.videoModalOpen = false;
-                this.videoModalType = '';
-                this.videoModalSrc = '';
-                this.videoModalTitle = '';
-                if (this.heroSwiper && this.heroSwiper.autoplay) {
-                    this.heroSwiper.autoplay.start();
-                }
-                this.$nextTick(() => this.syncSlideVideos());
-            }
-        }"
-        x-init="
-        $nextTick(() => {
-            heroSwiper = new Swiper($refs.heroContainer, {
-                loop: {{ count($sliders) > 1 ? 'true' : 'false' }},
-                speed: 800,
-                autoplay: {
-                    delay: 6000,
-                    disableOnInteraction: false,
+                    vid.muted = !vid.muted;
+                    ev.currentTarget.setAttribute('data-muted', vid.muted ? '1' : '0');
+                    const label = ev.currentTarget.querySelector('[data-mute-label]');
+                    if (label) label.textContent = vid.muted ? 'Suara Mati' : 'Suara Aktif';
                 },
-                pagination: {
-                    el: $refs.heroPagination,
-                    clickable: true,
+
+                openVideoModal(type, src, title) {
+                    if (!src) return;
+                    this.videoModalType = type;
+                    this.videoModalSrc = src;
+                    this.videoModalTitle = title || this.schoolName;
+                    this.videoModalOpen = true;
+                    this.syncSlideMedia(false);
                 },
-                navigation: {
-                    nextEl: $refs.heroNext,
-                    prevEl: $refs.heroPrev,
+
+                closeVideoModal() {
+                    this.videoModalOpen = false;
+                    this.videoModalType = '';
+                    this.videoModalSrc = '';
+                    this.videoModalTitle = '';
+                    this.$nextTick(() => this.syncSlideMedia(false));
                 },
-                on: {
-                    init: () => syncSlideVideos(),
-                    slideChangeTransitionEnd: () => syncSlideVideos(),
-                },
-            });
-            setTimeout(() => syncSlideVideos(), 150);
-        })
-    ">
+            };
+        };
+    </script>
+    <section class="public-hero-carousel relative overflow-hidden bg-slate-950 w-full h-[230px] sm:h-[420px] md:h-[520px] lg:h-[640px] xl:h-[calc(100vh-148px)] max-h-[820px]"
+        x-data="heroSliderComponent({
+            hasMultipleSlides: {{ $hasMultipleSlides ? 'true' : 'false' }},
+            hasYoutubeSlide: {{ $hasYoutubeSlide ? 'true' : 'false' }},
+            hasMediaVideo: {{ $hasMediaVideo ? 'true' : 'false' }},
+            schoolName: @js($schoolName)
+        })"
+        x-init="initHero()">
         <div class="swiper h-full w-full" x-ref="heroContainer">
             <div class="swiper-wrapper h-full">
                 @forelse($sliders as $slider)
@@ -110,30 +416,29 @@
                         $videoSrc = ($slideType === 'video' && ! empty($slider->video_file)) ? $imageFor($slider->video_file) : null;
                         $ytId = ($slideType === 'youtube' && ! empty($slider->video_url)) ? getYouTubeId($slider->video_url) : '';
                         $ytThumb = $ytId !== '' ? "https://i.ytimg.com/vi/{$ytId}/hqdefault.jpg" : null;
-                        $ytBgEmbed = $ytId !== ''
-                            ? "https://www.youtube-nocookie.com/embed/{$ytId}?autoplay=1&mute=1&loop=1&playlist={$ytId}&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&disablekb=1"
-                            : null;
                         $ytModalEmbed = $ytId !== ''
-                            ? "https://www.youtube-nocookie.com/embed/{$ytId}?autoplay=1&rel=0&modestbranding=1"
+                            ? "https://www.youtube.com/embed/{$ytId}?autoplay=1&rel=0&modestbranding=1"
                             : null;
+                        $resolvedSlideType = ($slideType === 'video' && $videoSrc)
+                            ? 'video'
+                            : (($slideType === 'youtube' && $ytId !== '') ? 'youtube' : 'image');
                     @endphp
-                    <div class="swiper-slide relative h-full w-full flex items-end sm:items-center text-white bg-slate-900 overflow-hidden">
-                        @if($slideType === 'video' && $videoSrc)
+                    <div class="swiper-slide relative h-full w-full flex items-end sm:items-center text-white bg-slate-900 overflow-hidden"
+                         data-slide-type="{{ $resolvedSlideType }}"
+                         @if($resolvedSlideType === 'youtube') data-yt-id="{{ $ytId }}" @endif>
+                        @if($resolvedSlideType === 'video')
                             <video src="{{ $videoSrc }}"
                                 @if($posterSrc) poster="{{ $posterSrc }}" @endif
-                                autoplay muted loop playsinline preload="metadata"
+                                muted @if(!$hasMultipleSlides) autoplay loop @endif playsinline preload="metadata"
                                 class="hero-slide-video absolute inset-0 w-full h-full object-cover object-center"></video>
-                        @elseif($slideType === 'youtube' && $ytBgEmbed)
+                        @elseif($resolvedSlideType === 'youtube')
                             @if($posterSrc || $ytThumb)
                                 <img src="{{ $posterSrc ?: $ytThumb }}" alt="{{ $slider->title ?? $schoolName }}" class="absolute inset-0 w-full h-full object-cover object-center">
                             @endif
                             <div class="absolute inset-0 overflow-hidden pointer-events-none">
-                                <iframe src="{{ $ytBgEmbed }}"
-                                    title="{{ $slider->title ?: $schoolName }}"
-                                    class="absolute top-1/2 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 w-[177.78vh] min-w-full h-[56.25vw] min-h-full border-0"
-                                    allow="autoplay; encrypted-media; picture-in-picture"
-                                    referrerpolicy="strict-origin-when-cross-origin"
-                                    loading="eager"></iframe>
+                                <div class="hero-yt-box absolute top-1/2 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 w-[177.78vh] min-w-full h-[56.25vw] min-h-full">
+                                    <div class="hero-yt-target w-full h-full" data-yt-id="{{ $ytId }}" data-yt-title="{{ $slider->title ?: $schoolName }}"></div>
+                                </div>
                             </div>
                         @elseif($posterSrc)
                             <img src="{{ $posterSrc }}" alt="{{ $slider->title ?? $schoolName }}" class="absolute inset-0 w-full h-full object-cover object-center">
@@ -177,7 +482,7 @@
                             <a href="{{ str_starts_with($slider->link, 'http') ? $slider->link : url(ltrim($slider->link, '/')) }}" class="absolute inset-0 z-10" aria-label="Lihat Informasi"></a>
                         @endif
 
-                        @if($slideType === 'video' && $videoSrc)
+                        @if($resolvedSlideType === 'video')
                             <div class="absolute bottom-9 sm:bottom-6 end-3 sm:end-8 z-20 flex items-center gap-2">
                                 <button type="button" @click.stop="toggleSlideMute($event)" data-muted="1"
                                     class="inline-flex items-center gap-1.5 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-white backdrop-blur-md transition cursor-pointer">
@@ -190,7 +495,7 @@
                                     <span>Putar Video</span>
                                 </button>
                             </div>
-                        @elseif($slideType === 'youtube' && $ytModalEmbed)
+                        @elseif($resolvedSlideType === 'youtube' && $ytModalEmbed)
                             <div class="absolute bottom-9 sm:bottom-6 end-3 sm:end-8 z-20">
                                 <button type="button" @click.stop="openVideoModal('youtube', @js($ytModalEmbed), @js($slider->title ?: $schoolName))"
                                     class="inline-flex items-center gap-1.5 rounded-full bg-black/65 hover:bg-error-600 border border-white/25 px-3.5 py-1.5 text-[11px] sm:text-xs font-bold text-white backdrop-blur-md shadow-md transition cursor-pointer">
@@ -201,7 +506,7 @@
                         @endif
                     </div>
                 @empty
-                    <div class="swiper-slide relative h-full w-full flex items-center text-white bg-slate-900">
+                    <div class="swiper-slide relative h-full w-full flex items-center text-white bg-slate-900" data-slide-type="image">
                         <div class="public-container relative z-10 py-12 sm:py-24">
                             <h1 class="text-2xl sm:text-6xl font-extrabold text-white">{{ $schoolName }}</h1>
                             <p class="mt-2 sm:mt-4 text-sm sm:text-lg text-slate-200">{{ data_get($settings, 'site_description', '') }}</p>
