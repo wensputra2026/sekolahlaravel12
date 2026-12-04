@@ -26,21 +26,31 @@
     checkedAtLabel: @js($alreadyCheckedAt),
     locked: {{ !empty($isCountdownLocked) ? 'true' : 'false' }},
     targetIso: @js($openAtIso ?? null),
+    serverNowIso: @js($serverNowIso ?? null),
+    clockOffsetMs: 0,
     days: '00',
     hours: '00',
     minutes: '00',
     seconds: '00',
     timer: null,
     init() {
+        if (this.serverNowIso) {
+            this.clockOffsetMs = new Date(this.serverNowIso).getTime() - Date.now();
+        }
         if (this.locked && this.targetIso) {
             this.tick();
             this.timer = setInterval(() => this.tick(), 1000);
         }
     },
     tick() {
-        const diff = new Date(this.targetIso).getTime() - Date.now();
+        const nowServer = Date.now() + this.clockOffsetMs;
+        const diff = new Date(this.targetIso).getTime() - nowServer;
         if (diff <= 0) {
             this.locked = false;
+            this.days = '00';
+            this.hours = '00';
+            this.minutes = '00';
+            this.seconds = '00';
             if (this.timer) clearInterval(this.timer);
             return;
         }
@@ -115,6 +125,12 @@
         </div>
     </div>
 
+    @if(session('error'))
+        <div class="rounded-xl border border-warning-200 bg-warning-50/80 p-4 text-xs sm:text-sm font-medium text-warning-900 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-200 print:hidden">
+            {{ session('error') }}
+        </div>
+    @endif
+
     {{-- Tahap 0: Countdown jika sebelum jadwal buka --}}
     <div x-show="locked" x-cloak class="flex flex-col items-center justify-center rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] print:hidden">
         <span class="inline-flex items-center rounded-full bg-brand-50 px-3.5 py-1 text-[11px] font-bold uppercase tracking-widest text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
@@ -122,8 +138,8 @@
         </span>
         <h3 class="mt-3 text-2xl font-extrabold text-gray-900 dark:text-white">Pengumuman Kelulusan Belum Dibuka</h3>
         <p class="mt-1.5 max-w-md text-xs sm:text-sm text-gray-500 dark:text-gray-400">
-            Hasil kelulusan Kelas XII TP {{ $taLabel }} akan terbuka otomatis pada
-            <strong class="text-gray-800 dark:text-white">{{ $openAtFormatted ?? '-' }}</strong>.
+            Amplop kelulusan Kelas XII TP {{ $taLabel }} akan terbuka otomatis pada
+            <strong class="text-gray-800 dark:text-white">{{ $openAtFormatted ?? '-' }} WITA</strong>.
         </p>
 
         <div class="mt-7 grid grid-cols-4 gap-3 sm:gap-4 w-full max-w-md">

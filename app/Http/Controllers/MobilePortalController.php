@@ -50,6 +50,23 @@ class MobilePortalController extends Controller
             }
         }
 
+        $kelulusanOpenAtIso = null;
+        $kelulusanOpenAtFormatted = null;
+        $kelulusanCountdownLocked = false;
+        if (!empty($siswaSeniorFlags['kelulusan']) && Schema::hasTable('settings')) {
+            $openAtRaw = trim((string) (DB::table('settings')->where('setting_key', 'siswa_kelulusan_open_at')->value('value') ?? ''));
+            if ($openAtRaw !== '') {
+                try {
+                    $tz = (string) config('app.timezone', 'Asia/Makassar');
+                    $openAt = Carbon::parse($openAtRaw, $tz);
+                    $kelulusanOpenAtIso = $openAt->toIso8601String();
+                    $kelulusanOpenAtFormatted = function_exists('format_tanggal_indo') ? format_tanggal_indo($openAt, true) : $openAt->format('d M Y H:i');
+                    $kelulusanCountdownLocked = now($tz)->lt($openAt);
+                } catch (\Throwable) {
+                }
+            }
+        }
+
         return view('pages.mobile.home', $ctx + [
             'title' => 'Beranda',
             'activeTab' => 'home',
@@ -60,6 +77,10 @@ class MobilePortalController extends Controller
             'needFaceEnroll' => $this->needsGtkFaceEnroll($user),
             'siswaSeniorFlags' => $siswaSeniorFlags,
             'siswaHasSklPdf' => $siswaHasSklPdf,
+            'kelulusanOpenAtIso' => $kelulusanOpenAtIso,
+            'kelulusanOpenAtFormatted' => $kelulusanOpenAtFormatted,
+            'kelulusanCountdownLocked' => $kelulusanCountdownLocked,
+            'serverNowIso' => now(config('app.timezone', 'Asia/Makassar'))->toIso8601String(),
         ]);
     }
 
@@ -137,7 +158,10 @@ class MobilePortalController extends Controller
         if ($chatEnabled) {
             $chatService = app(\App\Services\ChatService::class);
             $chatConversations = $chatService->listConversationsFor($ctx['user']);
-            $onlineUsers = $chatService->onlineContactsFor($ctx['user'], 25);
+            $onlineUsers = array_values(array_filter(
+                $chatService->onlineContactsFor($ctx['user'], 25),
+                static fn ($u) => (int) ($u['id'] ?? 0) !== (int) $ctx['user']->id
+            ));
             $chatUnread = collect($chatConversations)->sum('unread_count');
         }
 

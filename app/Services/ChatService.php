@@ -491,8 +491,17 @@ class ChatService
         if (! empty($me->id_gtk) && ! empty($other->id_gtk) && (int) $me->id_gtk === (int) $other->id_gtk) {
             return true;
         }
-        if (! empty($me->id_siswa) && ! empty($other->id_siswa) && (int) $me->id_siswa === (int) $other->id_siswa) {
-            return true;
+        if (! empty($me->id_siswa) && ! empty($other->id_siswa)) {
+            if ((int) $me->id_siswa === (int) $other->id_siswa) {
+                return true;
+            }
+            if (Schema::hasTable('siswa')) {
+                $myNisn = trim((string) (DB::table('siswa')->where('id', $me->id_siswa)->value('nisn') ?? ''));
+                $otherNisn = trim((string) (DB::table('siswa')->where('id', $other->id_siswa)->value('nisn') ?? ''));
+                if ($myNisn !== '' && $otherNisn !== '' && $myNisn === $otherNisn) {
+                    return true;
+                }
+            }
         }
         $myEmail = strtolower(trim((string) ($me->email ?? '')));
         $otherEmail = strtolower(trim((string) ($other->email ?? '')));

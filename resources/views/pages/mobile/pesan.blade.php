@@ -63,6 +63,7 @@
                 @if(!empty($onlineUsers))
                     <div class="mt-2.5 flex items-start gap-3 overflow-x-auto no-scrollbar pb-0.5">
                         @foreach($onlineUsers as $ou)
+                            @if((int) ($ou['id'] ?? 0) === (int) auth()->id()) @continue @endif
                             <a href="{{ route('chat.index', ['u' => $ou['id']]) }}" data-no-spa
                                class="flex w-14 shrink-0 flex-col items-center text-center no-underline active:scale-95 transition">
                                 <div class="relative">

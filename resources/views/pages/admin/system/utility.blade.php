@@ -729,7 +729,13 @@
                         </div>
                     </label>
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Jadwal Buka Amplop / Countdown (WITA)</label>
+                        <input type="datetime-local" name="siswa_kelulusan_open_at" value="{{ $settings['siswa_kelulusan_open_at'] ?? '' }}"
+                            class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white" />
+                        <p class="mt-1 text-[11px] text-gray-400">Amplop &amp; SKL terkunci dengan hitung mundur sampai waktu ini tiba. Kosongkan jika langsung dibuka.</p>
+                    </div>
                     <div>
                         <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Nomor SK Kelulusan (Opsional)</label>
                         <input type="text" name="siswa_kelulusan_sk" value="{{ $settings['siswa_kelulusan_sk'] ?? '' }}" placeholder="Contoh: 421.3/120/SMAN.BNL/2026"
@@ -753,7 +759,7 @@
                 @csrf
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     @forelse($settings as $k => $v)
-                        @if(in_array($k, ['chat_enabled', 'siswa_skl_enabled', 'siswa_e_ijazah_enabled', 'siswa_kelulusan_enabled', 'siswa_kelulusan_sk', 'siswa_kelulusan_pesan'], true)) @continue @endif
+                        @if(in_array($k, ['chat_enabled', 'siswa_skl_enabled', 'siswa_e_ijazah_enabled', 'siswa_kelulusan_enabled', 'siswa_kelulusan_open_at', 'siswa_kelulusan_sk', 'siswa_kelulusan_pesan'], true)) @continue @endif
                         <div>
                             <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1 font-mono">{{ $k }}</label>
                             <input type="text" name="{{ $k }}" value="{{ $v }}" class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white" />

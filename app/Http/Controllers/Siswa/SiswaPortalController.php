@@ -221,11 +221,44 @@ class SiswaPortalController extends Controller
         return null;
     }
 
+    private function getKelulusanSchedule(): array
+    {
+        $tz = (string) config('app.timezone', 'Asia/Makassar');
+        $now = now($tz);
+        $openAtRaw = Schema::hasTable('settings')
+            ? trim((string) (DB::table('settings')->where('setting_key', 'siswa_kelulusan_open_at')->value('value') ?? ''))
+            : '';
+
+        $openAt = null;
+        if ($openAtRaw !== '') {
+            try {
+                $openAt = \Carbon\Carbon::parse($openAtRaw, $tz);
+            } catch (\Throwable) {
+                $openAt = null;
+            }
+        }
+
+        return [
+            'openAt' => $openAt,
+            'openAtIso' => $openAt ? $openAt->toIso8601String() : null,
+            'openAtFormatted' => $openAt ? format_tanggal_indo($openAt, true) : null,
+            'isLocked' => $openAt !== null && $now->lt($openAt),
+            'serverNowIso' => $now->toIso8601String(),
+        ];
+    }
+
     public function skl(Request $request)
     {
         $enabled = Schema::hasTable('settings') && DB::table('settings')->where('setting_key', 'siswa_skl_enabled')->value('value') === '1';
         if (!$enabled || !is_siswa_kelas_xii()) {
             return redirect()->route('siswa.dashboard')->with('error', 'Menu SKL hanya tersedia untuk siswa Kelas XII saat diaktifkan oleh Admin.');
+        }
+
+        $kelulusanEnabled = Schema::hasTable('settings')
+            && DB::table('settings')->where('setting_key', 'siswa_kelulusan_enabled')->value('value') === '1';
+        $schedule = $this->getKelulusanSchedule();
+        if ($kelulusanEnabled && $schedule['isLocked']) {
+            return redirect()->route('siswa.kelulusan')->with('error', 'Dokumen SKL baru dapat diakses setelah jadwal pengumuman kelulusan dibuka pada ' . ($schedule['openAtFormatted'] ?? '-') . ' WITA.');
         }
 
         $siswa = $this->resolveSiswa($request);
@@ -257,6 +290,12 @@ class SiswaPortalController extends Controller
         $enabled = Schema::hasTable('settings') && DB::table('settings')->where('setting_key', 'siswa_skl_enabled')->value('value') === '1';
         if (!$enabled || !is_siswa_kelas_xii()) {
             abort(403, 'Akses dokumen SKL belum diaktifkan.');
+        }
+
+        $kelulusanEnabled = Schema::hasTable('settings')
+            && DB::table('settings')->where('setting_key', 'siswa_kelulusan_enabled')->value('value') === '1';
+        if ($kelulusanEnabled && $this->getKelulusanSchedule()['isLocked']) {
+            abort(403, 'Dokumen SKL belum dapat diakses sebelum jadwal pengumuman kelulusan dibuka.');
         }
 
         $siswa = $this->resolveSiswa($request);
@@ -330,16 +369,7 @@ class SiswaPortalController extends Controller
         $hasSklPdf = $kelulusanRecord && ! empty($kelulusanRecord->skl_file ?? null)
             && $this->resolveSklPdfFullPath($kelulusanRecord->skl_file) !== null;
 
-        $openAtRaw = trim((string) ($settings['siswa_kelulusan_open_at'] ?? ''));
-        $openAt = null;
-        if ($openAtRaw !== '') {
-            try {
-                $openAt = \Carbon\Carbon::parse($openAtRaw);
-            } catch (\Throwable $e) {
-                $openAt = null;
-            }
-        }
-        $isCountdownLocked = $openAt !== null && now()->lt($openAt);
+        $schedule = $this->getKelulusanSchedule();
 
         return view('pages.siswa.kelulusan', [
             'title' => 'Pengumuman Kelulusan Kelas XII',
@@ -349,9 +379,10 @@ class SiswaPortalController extends Controller
             'kelulusanRecord' => $kelulusanRecord,
             'hasSklPdf' => $hasSklPdf,
             'sklDownloadUrl' => $hasSklPdf ? route('siswa.skl.file', ['download' => 1]) : null,
-            'openAtIso' => $openAt ? $openAt->toIso8601String() : null,
-            'openAtFormatted' => $openAt ? format_tanggal_indo($openAt, true) : null,
-            'isCountdownLocked' => $isCountdownLocked,
+            'openAtIso' => $schedule['openAtIso'],
+            'openAtFormatted' => $schedule['openAtFormatted'],
+            'isCountdownLocked' => $schedule['isLocked'],
+            'serverNowIso' => $schedule['serverNowIso'],
             'nomorSk' => $settings['siswa_kelulusan_sk'] ?? null,
             'pesanKelulusan' => $settings['siswa_kelulusan_pesan'] ?? 'Selamat atas kelulusan Anda! Semoga sukses meraih cita-cita di jenjang berikutnya.',
             'sklEnabled' => ($settings['siswa_skl_enabled'] ?? '0') === '1',
@@ -367,14 +398,8 @@ class SiswaPortalController extends Controller
             return response()->json(['ok' => false, 'message' => 'Akses ditolak.'], 403);
         }
 
-        $openAtRaw = trim((string) (DB::table('settings')->where('setting_key', 'siswa_kelulusan_open_at')->value('value') ?? ''));
-        if ($openAtRaw !== '') {
-            try {
-                if (now()->lt(\Carbon\Carbon::parse($openAtRaw))) {
-                    return response()->json(['ok' => false, 'message' => 'Pengumuman belum dibuka.'], 403);
-                }
-            } catch (\Throwable $e) {
-            }
+        if ($this->getKelulusanSchedule()['isLocked']) {
+            return response()->json(['ok' => false, 'message' => 'Pengumuman belum dibuka.'], 403);
         }
 
         $siswa = $this->resolveSiswa($request);

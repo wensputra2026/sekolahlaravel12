@@ -99,15 +99,52 @@
             </a>
         @endif
 
-        {{-- Automatic Kelas XII Graduation & SKL PDF Highlight Banner (appears automatically in APK when enabled by Admin) --}}
+        {{-- Automatic Kelas XII Graduation & SKL PDF Highlight Banner (with live server-synced countdown in APK) --}}
         @if($user->isSiswa() && (!empty($siswaSeniorFlags['kelulusan']) || !empty($siswaSeniorFlags['skl']) || !empty($siswaSeniorFlags['e_ijazah'])))
-            <section class="mobile-promo-banner relative overflow-hidden rounded-2xl p-4 text-white shadow-theme-md mobile-fade-up">
+            <section class="mobile-promo-banner relative overflow-hidden rounded-2xl p-4 text-white shadow-theme-md mobile-fade-up"
+                x-data="{
+                    locked: {{ !empty($kelulusanCountdownLocked) ? 'true' : 'false' }},
+                    targetIso: @js($kelulusanOpenAtIso ?? null),
+                    serverNowIso: @js($serverNowIso ?? null),
+                    clockOffsetMs: 0,
+                    days: '00',
+                    hours: '00',
+                    minutes: '00',
+                    seconds: '00',
+                    timer: null,
+                    init() {
+                        if (this.serverNowIso) {
+                            this.clockOffsetMs = new Date(this.serverNowIso).getTime() - Date.now();
+                        }
+                        if (this.locked && this.targetIso) {
+                            this.tick();
+                            this.timer = setInterval(() => this.tick(), 1000);
+                        }
+                    },
+                    tick() {
+                        const diff = new Date(this.targetIso).getTime() - (Date.now() + this.clockOffsetMs);
+                        if (diff <= 0) {
+                            this.locked = false;
+                            this.days = '00';
+                            this.hours = '00';
+                            this.minutes = '00';
+                            this.seconds = '00';
+                            if (this.timer) clearInterval(this.timer);
+                            return;
+                        }
+                        const pad = (n) => String(Math.floor(n)).padStart(2, '0');
+                        this.days = pad(diff / 86400000);
+                        this.hours = pad((diff % 86400000) / 3600000);
+                        this.minutes = pad((diff % 3600000) / 60000);
+                        this.seconds = pad((diff % 60000) / 1000);
+                    }
+                }">
                 <div class="relative z-10 space-y-3">
                     <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
                             <span class="inline-flex items-center gap-1.5 rounded-full bg-warning-400/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-warning-300 ring-1 ring-warning-400/35">
                                 <span class="size-1.5 rounded-full bg-warning-300 animate-pulse"></span>
-                                Khusus Kelas XII
+                                <span x-text="locked ? 'Menuju Pembukaan Amplop' : 'Khusus Kelas XII'"></span>
                             </span>
                             <h2 class="mt-1.5 text-sm sm:text-base font-extrabold leading-snug">
                                 @if(!empty($siswaSeniorFlags['kelulusan']) && !empty($siswaSeniorFlags['skl']))
@@ -120,22 +157,54 @@
                                     Dokumen Kelulusan Kelas XII
                                 @endif
                             </h2>
-                            <p class="mt-0.5 text-[11px] text-white/85 leading-relaxed">
+                            <p x-show="locked" x-cloak class="mt-0.5 text-[11px] text-white/85 leading-relaxed">
+                                Amplop kelulusan masih terkunci dan otomatis dapat dibuka pada
+                                <strong class="text-warning-300">{{ $kelulusanOpenAtFormatted ?? '-' }} WITA</strong>.
+                            </p>
+                            <p x-show="!locked" class="mt-0.5 text-[11px] text-white/85 leading-relaxed">
                                 @if(!empty($siswaSeniorFlags['skl']) && !empty($siswaHasSklPdf))
                                     File SKL PDF resmi dari e-Rapor sudah tersedia untuk Anda lihat dan unduh.
                                 @elseif(!empty($siswaSeniorFlags['kelulusan']))
-                                    Pengumuman resmi kelulusan sudah dibuka oleh sekolah. Ketuk tombol di bawah untuk mengecek.
+                                    Pengumuman resmi kelulusan sudah dibuka oleh sekolah. Ketuk tombol di bawah untuk membuka amplop.
                                 @else
                                     Akses dokumen resmi kelulusan Anda langsung dari aplikasi.
                                 @endif
                             </p>
                         </div>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2">
+
+                    {{-- Live Countdown Timer (Hari : Jam : Menit : Detik) while locked --}}
+                    <div x-show="locked" x-cloak class="grid grid-cols-4 gap-2 pt-0.5">
+                        <div class="rounded-xl bg-white/12 px-2 py-2 text-center ring-1 ring-white/20 backdrop-blur-xs">
+                            <div class="text-lg sm:text-xl font-black font-mono leading-none text-warning-300" x-text="days">00</div>
+                            <div class="mt-1 text-[9px] font-bold uppercase tracking-wider text-white/80">Hari</div>
+                        </div>
+                        <div class="rounded-xl bg-white/12 px-2 py-2 text-center ring-1 ring-white/20 backdrop-blur-xs">
+                            <div class="text-lg sm:text-xl font-black font-mono leading-none text-warning-300" x-text="hours">00</div>
+                            <div class="mt-1 text-[9px] font-bold uppercase tracking-wider text-white/80">Jam</div>
+                        </div>
+                        <div class="rounded-xl bg-white/12 px-2 py-2 text-center ring-1 ring-white/20 backdrop-blur-xs">
+                            <div class="text-lg sm:text-xl font-black font-mono leading-none text-warning-300" x-text="minutes">00</div>
+                            <div class="mt-1 text-[9px] font-bold uppercase tracking-wider text-white/80">Menit</div>
+                        </div>
+                        <div class="rounded-xl bg-white/12 px-2 py-2 text-center ring-1 ring-white/20 backdrop-blur-xs">
+                            <div class="text-lg sm:text-xl font-black font-mono leading-none text-warning-300" x-text="seconds">00</div>
+                            <div class="mt-1 text-[9px] font-bold uppercase tracking-wider text-white/80">Detik</div>
+                        </div>
+                    </div>
+
+                    <div x-show="locked" x-cloak class="flex flex-wrap items-center gap-2">
+                        <a href="{{ route('siswa.kelulusan') }}" data-no-spa
+                           class="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white ring-1 ring-white/25 backdrop-blur-xs transition no-underline">
+                            <span>Amplop Terkunci &bull; Lihat Hitung Mundur</span>
+                        </a>
+                    </div>
+
+                    <div x-show="!locked" class="flex flex-wrap items-center gap-2">
                         @if(!empty($siswaSeniorFlags['kelulusan']))
                             <a href="{{ route('siswa.kelulusan') }}" data-no-spa
                                class="inline-flex items-center gap-1.5 rounded-xl bg-warning-400 px-3.5 py-2 text-xs font-extrabold text-gray-950 shadow-theme-xs active:scale-95 transition no-underline">
-                                <span>Buka Info Kelulusan</span>
+                                <span>Buka Amplop Kelulusan</span>
                             </a>
                         @endif
                         @if(!empty($siswaSeniorFlags['skl']))
