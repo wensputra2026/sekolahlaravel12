@@ -1,10 +1,10 @@
 <aside id="sidebar"
-    class="sidebar flex h-screen flex-col border-r border-gray-200 bg-white transition-all duration-300 shrink-0 dark:border-gray-800 dark:bg-gray-900 rtl:border-r-0 rtl:border-l max-lg:fixed max-lg:top-0 max-lg:start-0 max-lg:z-99999 lg:relative lg:top-auto lg:start-auto lg:z-30 lg:translate-x-0!"
+    class="sidebar flex h-screen flex-col border-r border-gray-200 bg-white transition-all duration-300 shrink-0 dark:border-gray-800 dark:bg-gray-900 rtl:border-r-0 rtl:border-l max-md:fixed max-md:top-0 max-md:start-0 max-md:z-99999 md:relative md:top-auto md:start-auto md:z-30 md:translate-x-0!"
     :class="{
         'w-[290px] px-5': $store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen,
-        'lg:w-[90px] w-[290px] lg:px-3 px-5 sidebar-collapsed': !$store.sidebar.isExpanded && !$store.sidebar.isHovered && !$store.sidebar.isMobileOpen,
-        'max-lg:translate-x-0': $store.sidebar.isMobileOpen,
-        'max-lg:-translate-x-full max-lg:rtl:translate-x-full': !$store.sidebar.isMobileOpen
+        'md:w-[90px] w-[290px] md:px-3 px-5 sidebar-collapsed': !$store.sidebar.isExpanded && !$store.sidebar.isHovered && !$store.sidebar.isMobileOpen,
+        'max-md:translate-x-0': $store.sidebar.isMobileOpen,
+        'max-md:-translate-x-full max-md:rtl:translate-x-full': !$store.sidebar.isMobileOpen
     }"
     @mouseenter="if (!$store.sidebar.isExpanded) $store.sidebar.setHovered(true)"
     @mouseleave="$store.sidebar.setHovered(false)"
@@ -21,7 +21,7 @@
                 <span class="font-bold text-sm text-gray-900 dark:text-white truncate tracking-tight">{{ function_exists('school_name') ? school_name('SMA Negeri Benlutu') : 'SMA Negeri Benlutu' }}</span>
             </div>
         </a>
-        <button type="button" @click="$store.sidebar.toggleMobileOpen()" class="lg:hidden p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer" aria-label="Toggle Mobile Sidebar">
+        <button type="button" @click="$store.sidebar.toggleMobileOpen()" class="md:hidden p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer" aria-label="Toggle Mobile Sidebar">
             <x-svg.x class="size-5" />
         </button>
     </div>

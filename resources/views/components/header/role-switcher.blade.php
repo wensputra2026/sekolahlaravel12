@@ -137,14 +137,14 @@ $roleGroups = $isRealAdmin ? [
     <button type="button" @click="openRoleMenu = !openRoleMenu"
         class="inline-flex h-9 sm:h-10 items-center gap-1.5 xl:gap-2 rounded-xl border border-gray-200 bg-white px-2 xl:px-3 text-xs font-medium text-gray-700 shadow-theme-xs hover:border-brand-500 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/5 transition-all cursor-pointer">
         <!-- Icon -->
-        <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400 shrink-0">
+        <span class="hidden lg:flex h-6 w-6 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400 shrink-0">
             <x-svg.users class="size-3.5" />
         </span>
 
         <!-- Role Info -->
         <div class="flex items-center gap-1.5 text-start">
             <span class="hidden xl:inline text-[11px] text-gray-400 dark:text-gray-500">Peran:</span>
-            <span class="font-bold text-gray-800 dark:text-white max-w-[76px] sm:max-w-[100px] xl:max-w-[125px] truncate">{{ $currentRoleLabel }}</span>
+            <span class="font-bold text-gray-800 dark:text-white max-w-[78px] lg:max-w-[105px] xl:max-w-[125px] truncate">{{ $currentRoleLabel }}</span>
         </div>
 
         <!-- Chevron Down -->

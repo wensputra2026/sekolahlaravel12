@@ -86,6 +86,13 @@ if ($user instanceof \App\Models\User) {
             </x-ui.dropdown-menu.item>
         @endif
 
+        @if(!is_native_mobile_app(request()))
+            <x-ui.dropdown-menu.item to="/" class="lg:hidden">
+                <x-svg.globe class="size-5" />
+                <span>Lihat Situs Website</span>
+            </x-ui.dropdown-menu.item>
+        @endif
+
         @if($isActiveAdmin)
             <x-ui.dropdown-menu.item to="/admin/utility">
                 <x-svg.gear class="size-5" />

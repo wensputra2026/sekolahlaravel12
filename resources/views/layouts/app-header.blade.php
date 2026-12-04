@@ -145,14 +145,14 @@
     <!-- Left side content: Sidebar toggle (Web) / Mobile App Home Icon (APK) & Quick-Menu Search -->
     <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         @if(!is_native_mobile_app(request()))
-            <!-- Desktop sidebar toggle (lg and up) -->
-            <x-ui.button variant="outline" size="icon" class="hidden shrink-0 text-gray-500 lg:inline-flex size-10 dark:text-gray-400 cursor-pointer"
+            <!-- Desktop & Tablet sidebar toggle (md and up) -->
+            <x-ui.button variant="outline" size="icon" class="hidden shrink-0 text-gray-500 md:inline-flex size-9 sm:size-10 dark:text-gray-400 cursor-pointer"
                 aria-label="{{ __('header.toggleSidebar') }}" @click.stop="$store.sidebar.toggleExpanded()">
                 <x-svg.menu-two class="size-auto! rtl:-scale-x-100" />
             </x-ui.button>
 
-            <!-- Mobile & Portrait Tablet drawer toggle (below lg) -->
-            <x-ui.button variant="outline" size="icon" class="shrink-0 text-gray-500 lg:hidden size-9 sm:size-10 dark:text-gray-400 cursor-pointer"
+            <!-- Mobile drawer toggle (below md) -->
+            <x-ui.button variant="outline" size="icon" class="shrink-0 text-gray-500 md:hidden size-9 sm:size-10 dark:text-gray-400 cursor-pointer"
                 aria-label="{{ __('header.toggleSidebar') }}" @click.stop="$store.sidebar.toggleMobileOpen()">
                 <x-svg.x x-show="$store.sidebar.isMobileOpen" class="size-5" />
                 <x-svg.menu-two x-show="!$store.sidebar.isMobileOpen" class="size-auto! rtl:-scale-x-100" />
@@ -303,9 +303,9 @@
         <x-header.tahun-ajaran-switcher />
 
         @if(!is_native_mobile_app(request()))
-            <!-- Lihat Situs Button (Compact icon on tablet, full label on desktop xl+) -->
+            <!-- Lihat Situs Button (Shown on lg+, compact icon on lg, full label on xl+) -->
             <a href="{{ url('/') }}" target="_blank"
-                class="hidden sm:inline-flex items-center justify-center gap-1.5 size-9 sm:size-10 xl:w-auto xl:px-3 rounded-xl border border-gray-200 bg-white text-xs font-semibold text-gray-700 shadow-theme-xs hover:border-brand-500 hover:text-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-brand-400 transition-all no-underline shrink-0"
+                class="hidden lg:inline-flex items-center justify-center gap-1.5 size-10 xl:w-auto xl:px-3 rounded-xl border border-gray-200 bg-white text-xs font-semibold text-gray-700 shadow-theme-xs hover:border-brand-500 hover:text-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-brand-400 transition-all no-underline shrink-0"
                 title="Lihat Situs Website">
                 <x-svg.globe class="size-4 text-brand-500 shrink-0" />
                 <span class="hidden xl:inline whitespace-nowrap">Lihat Situs</span>
