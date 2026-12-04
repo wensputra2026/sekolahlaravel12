@@ -37,18 +37,43 @@
         </div>
     </div>
 
-    <!-- Quick Reference Switcher (Navigation Pills) -->
-    <div class="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
+    <!-- Quick Reference Switcher (Navigation Pills — preserves scroll & keeps active tab in view) -->
+    <div id="ref-tabs-strip"
+        onscroll="sessionStorage.setItem('refTabsScrollLeft', String(this.scrollLeft))"
+        class="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
         @foreach($allTables as $tblKey => $tblTitle)
             @php
                 $targetUrl = ($tblKey === 'agama') ? url('admin/master/agama') : url('admin/master/ref/' . $tblKey);
                 $isActive = ($table === $tblKey);
             @endphp
-            <a href="{{ $targetUrl }}" class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition {{ $isActive ? 'bg-brand-500 text-white shadow-theme-xs' : 'bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 border border-gray-200 dark:bg-gray-800/80 dark:text-gray-300 dark:border-gray-700/60 dark:hover:bg-gray-700' }}">
+            <a href="{{ $targetUrl }}"
+               @if($isActive) data-ref-tab-active="1" aria-current="page" @endif
+               onclick="var p = document.getElementById('ref-tabs-strip'); if (p) sessionStorage.setItem('refTabsScrollLeft', String(p.scrollLeft));"
+               class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition {{ $isActive ? 'bg-brand-500 text-white shadow-theme-xs' : 'bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 border border-gray-200 dark:bg-gray-800/80 dark:text-gray-300 dark:border-gray-700/60 dark:hover:bg-gray-700' }}">
                 {{ $tblTitle }}
             </a>
         @endforeach
     </div>
+    <script>
+        (function () {
+            var strip = document.getElementById('ref-tabs-strip');
+            if (!strip) return;
+            var saved = sessionStorage.getItem('refTabsScrollLeft');
+            if (saved !== null) {
+                strip.scrollLeft = parseInt(saved, 10) || 0;
+            }
+            var activeTab = strip.querySelector('[data-ref-tab-active="1"]');
+            if (activeTab) {
+                var sRect = strip.getBoundingClientRect();
+                var aRect = activeTab.getBoundingClientRect();
+                if (aRect.left < sRect.left + 8 || aRect.right > sRect.right - 8) {
+                    var targetLeft = strip.scrollLeft + (aRect.left - sRect.left) - (strip.clientWidth / 2) + (aRect.width / 2);
+                    strip.scrollLeft = Math.max(0, targetLeft);
+                    sessionStorage.setItem('refTabsScrollLeft', String(strip.scrollLeft));
+                }
+            }
+        })();
+    </script>
 
     <!-- Alert Notifications -->
     @if(session('success'))
