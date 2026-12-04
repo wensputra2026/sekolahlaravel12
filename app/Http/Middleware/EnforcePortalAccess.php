@@ -143,6 +143,26 @@ class EnforcePortalAccess
         // Track active foreground presence for Chat online indicators regardless of SESSION_DRIVER
         app(\App\Services\ChatService::class)->touchPresence($user);
 
+        // Block direct web browser portal access for Siswa accounts — Siswa must use native APK (Admin & GTK exempt)
+        $isRealSiswa = !$user->isAdmin() && strtolower((string) ($user->role ?? '')) === 'siswa';
+        if ($isRealSiswa && !is_strict_native_apk($request) && !$request->is('logout', 'auth/logout')) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'message' => 'Akses akun Siswa hanya diizinkan melalui aplikasi Android resmi (APK) SMAN Benlutu.',
+                ], 403);
+            }
+            auth()->logout();
+            if ($request->hasSession()) {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+            return redirect()->route('signin')
+                ->with('siswa_apk_only_error', true)
+                ->withErrors([
+                    'email' => 'Akses akun Siswa hanya dapat dibuka melalui aplikasi Android resmi (APK) SMAN Benlutu, tidak melalui browser web.',
+                ]);
+        }
+
         // Enforce mandatory first-login password change for Siswa ONLY (GTK & Admin are exempt)
         $isSiswaRole = strtolower((string) ($user->role ?? '')) === 'siswa';
         $mustChangeSiswaPass = $isSiswaRole && ((bool) ($user->must_change_password ?? false) || (bool) session('must_change_password'));

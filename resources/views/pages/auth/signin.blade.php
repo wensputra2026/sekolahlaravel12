@@ -77,8 +77,14 @@
                                 </div>
                             @endif
                             @if ($errors->any())
-                                <div class="mt-4 rounded-lg border border-error-300 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300" role="alert">
-                                    {{ $errors->first() }}
+                                <div class="mt-4 rounded-xl border border-error-300 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300 space-y-2.5" role="alert">
+                                    <p>{{ $errors->first() }}</p>
+                                    @if (session('siswa_apk_only_error'))
+                                        <a href="{{ route('public.download_apk') }}"
+                                           class="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-700 transition no-underline">
+                                            <span>Unduh Aplikasi APK Resmi</span>
+                                        </a>
+                                    @endif
                                 </div>
                             @endif
                         </div>
@@ -94,7 +100,7 @@
                                         <input type="text" id="email" name="email" value="{{ old('email') }}" placeholder="Email, Username, atau NISN" autocomplete="username" required autofocus
                                             class="dark:bg-dark-900 shadow-theme-xs focus:border-brand-300 focus:ring-brand-500/10 dark:focus:border-brand-800 h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 placeholder:text-gray-400 focus:ring-3 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30" />
                                         <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
-                                            Khusus <strong>Siswa</strong>: login pertama menggunakan <strong>NISN</strong> sebagai Username &amp; Kata Sandi, lalu wajib ganti sandi.
+                                            Khusus <strong>Siswa</strong>: wajib login melalui <strong>Aplikasi APK</strong> (login pertama menggunakan <strong>NISN</strong> sebagai Username &amp; Kata Sandi, lalu wajib ganti sandi).
                                         </p>
                                     </div>
                                     <!-- Password -->

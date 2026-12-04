@@ -122,15 +122,25 @@ class LoginController extends Controller
             ]);
         }
 
-        Auth::login($user, $remember);
-        $request->session()->regenerate();
-
         $role = strtolower((string) $user->role);
         $normalizedRole = match (true) {
             in_array($role, ['admin', 'superadmin', 'operator'], true) => 'admin',
             $role === 'siswa' => 'siswa',
             default => 'gtk',
         };
+
+        // Khusus Siswa wajib login melalui Aplikasi Android Resmi (APK); Admin & GTK tetap bisa via Web
+        if ($normalizedRole === 'siswa' && !is_strict_native_apk($request)) {
+            return redirect()->route('signin')
+                ->withInput($request->only('email'))
+                ->with('siswa_apk_only_error', true)
+                ->withErrors([
+                    'email' => 'Akun Siswa hanya dapat login melalui aplikasi Android resmi (APK) SMAN Benlutu, tidak melalui browser web. Silakan gunakan APK.',
+                ]);
+        }
+
+        Auth::login($user, $remember);
+        $request->session()->regenerate();
 
         $availableRoles = $user->getAvailableRoles();
 

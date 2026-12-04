@@ -326,6 +326,27 @@ if (!function_exists('is_native_mobile_app')) {
     }
 }
 
+if (!function_exists('is_strict_native_apk')) {
+    /**
+     * Strict native Android/iOS APK check (ignores cookie spoofing) for APK-only enforcement.
+     */
+    function is_strict_native_apk(?\Illuminate\Http\Request $request = null): bool {
+        $req = $request ?? request();
+        if (!$req) {
+            return false;
+        }
+        $ua = (string) $req->userAgent();
+        if (str_contains($ua, 'SMANBenlutuApp') || str_contains($ua, 'SMANBenlutuIOS')) {
+            return true;
+        }
+        $xrw = strtolower(trim((string) $req->header('X-Requested-With', '')));
+        if ($xrw !== '' && (str_starts_with($xrw, 'com.smanbenlutu') || str_contains($xrw, 'smanbenlutu'))) {
+            return true;
+        }
+        return false;
+    }
+}
+
 if (!function_exists('is_chat_enabled')) {
     /**
      * Checks whether the internal school Chat feature is enabled by Admin in settings (`chat_enabled`).
