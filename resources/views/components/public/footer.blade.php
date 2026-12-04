@@ -126,10 +126,7 @@
     <div class="public-footer-bottom">
         <div class="public-container flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-start">
             <div>
-                &copy; {{ date('Y') }} {{ $schoolName }}. {{ data_get($settings, 'site_title', 'Website Resmi Sekolah') }}. All Rights Reserved.
-            </div>
-            <div class="text-xs text-white/55">
-                Portal Informasi &amp; Manajemen Sekolah Terpadu
+                &copy; {{ date('Y') }} {{ $schoolName }}. All Rights Reserved.
             </div>
         </div>
     </div>
