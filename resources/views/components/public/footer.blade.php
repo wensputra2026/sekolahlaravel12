@@ -120,6 +120,17 @@
                         <span class="break-all">{{ $schoolEmail }}</span>
                     </a>
                 @endif
+                <div class="flex flex-wrap items-center gap-2 pt-2">
+                    <a href="{{ route('public.download_apk') }}"
+                       class="!inline-flex items-center gap-1.5 !mt-0 rounded-lg bg-white/12 hover:bg-white/20 px-3 py-1.5 text-xs font-bold !text-white ring-1 ring-white/15 transition">
+                        <svg class="size-3.5 text-warning-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                        <span>Portal Mobile</span>
+                    </a>
+                    <a href="{{ route('public.ppdb') }}"
+                       class="!inline-flex items-center gap-1.5 !mt-0 rounded-lg bg-warning-400 hover:bg-warning-300 px-3 py-1.5 text-xs font-extrabold !text-gray-950 shadow-xs transition">
+                        <span>PPDB Online</span>
+                    </a>
+                </div>
             </div>
         </div>
     </div>
