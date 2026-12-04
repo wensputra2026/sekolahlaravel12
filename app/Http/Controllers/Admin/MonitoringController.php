@@ -51,7 +51,7 @@ class MonitoringController extends Controller
         $kelasList = DB::table('kelas')->orderBy('nama', 'asc')->get();
 
         return view('pages.admin.monitoring.jurnal', [
-            'title' => 'Monitoring Jurnal Mengajar',
+            'title' => 'Monitoring Jurnal Mengajar / Harian',
             'jurnal' => $jurnal,
             'gtkList' => $gtkList,
             'kelasList' => $kelasList,
@@ -125,8 +125,8 @@ class MonitoringController extends Controller
             'monitoring_jurnal_mengajar_' . date('YmdHis') . '.xlsx',
             ['No', 'Tanggal', 'Guru Pengampu', 'Mata Pelajaran', 'Kelas', 'Materi / Topik', 'Metode', 'Kehadiran (H/S/I/A)', 'Catatan'],
             $data,
-            'Jurnal Mengajar',
-            'Laporan Monitoring Jurnal Mengajar'
+            'Jurnal Mengajar & Harian',
+            'Laporan Monitoring Jurnal Mengajar / Harian'
         );
     }
 
@@ -198,7 +198,7 @@ class MonitoringController extends Controller
         }
 
         return view('pages.admin.monitoring.jurnal_print', [
-            'title' => 'Laporan Monitoring Jurnal Mengajar',
+            'title' => 'Laporan Monitoring Jurnal Mengajar / Harian',
             'periode_label' => !empty($tanggal) ? format_tanggal_indo($tanggal) : 'Semua Periode',
             'jurnals' => $rows,
             'guru' => $guru,
@@ -251,7 +251,7 @@ class MonitoringController extends Controller
         }
 
         return view('pages.admin.monitoring.jurnal_detail', [
-            'title' => 'Detail Jurnal Mengajar',
+            'title' => 'Detail Jurnal Mengajar / Harian',
             'item' => $item,
             'kehadiran' => $kehadiran,
             'siswaList' => $siswaList,

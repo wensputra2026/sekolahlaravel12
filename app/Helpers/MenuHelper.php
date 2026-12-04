@@ -89,7 +89,7 @@ class MenuHelper
                 'items' => [
                     [
                         'icon' => 'book',
-                        'name' => 'Jurnal Mengajar',
+                        'name' => 'Jurnal Mengajar / Harian',
                         'path' => '/admin/jurnal',
                     ],
                     [

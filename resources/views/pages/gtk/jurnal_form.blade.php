@@ -4,22 +4,28 @@
 @php
     $isEdit = isset($editItem) && $editItem !== null;
     $standardKats = ['Di Dalam Kelas', 'Lab Komputer', 'Lab IPA', 'Perpustakaan'];
-    $initialTempat = old('tempat_kegiatan', $editItem->tempat_kegiatan ?? ($preselectedJadwal->ruangan ?? 'Di Dalam Kelas'));
-    $initialMode = ($isEdit && empty($editItem->guru_mapel_id) && !in_array($initialTempat, $standardKats, true)) ? 'umum' : 'kbm';
+    $currentRoleSlug = strtolower((string) session('current_role', ''));
+    $preferDailyMode = !$isEdit && ($guruMapel->isEmpty() || in_array($currentRoleSlug, ['tata-usaha', 'tata_usaha', 'tu'], true));
+    $defaultDailyKat = in_array($currentRoleSlug, ['tata-usaha', 'tata_usaha', 'tu'], true) ? 'Ruang Tata Usaha' : 'Di Luar Kelas';
+    $initialTempat = old('tempat_kegiatan', $editItem->tempat_kegiatan ?? ($preselectedJadwal->ruangan ?? ($preferDailyMode ? $defaultDailyKat : 'Di Dalam Kelas')));
+    $initialMode = old('mode', ($isEdit
+        ? (empty($editItem->guru_mapel_id) ? 'umum' : 'kbm')
+        : ($preferDailyMode ? 'umum' : 'kbm')));
     $initialGmid = (string) old('guru_mapel_id', $editItem->guru_mapel_id ?? ($preselectedJadwal->guru_mapel_id ?? ''));
     $initialKehadiran = old('kehadiran', $editItem && !empty($editItem->kehadiran_json) ? (json_decode($editItem->kehadiran_json, true) ?: []) : []);
     $gmOptions = $guruMapel->map(fn ($gm) => [
         'value' => (string) $gm->id,
         'label' => "{$gm->nama_kelas} — {$gm->nama_mapel}",
     ])->values()->all();
+    $umumKats = ['Ruang Tata Usaha', 'Di Luar Kelas', 'Perpustakaan / Lab (Non-KBM)', 'Lainnya'];
 @endphp
 
 <div class="w-full max-w-full min-w-0 space-y-6"
      x-data="{
         mode: @js($initialMode),
         katKbm: @js(in_array($initialTempat, $standardKats, true) ? $initialTempat : 'Di Dalam Kelas'),
-        katUmum: @js(!in_array($initialTempat, $standardKats, true) ? 'Di Luar Kelas' : 'Di Luar Kelas'),
-        spesifikUmum: @js(!in_array($initialTempat, $standardKats, true) ? $initialTempat : ''),
+        katUmum: @js(in_array($initialTempat, $umumKats, true) ? $initialTempat : $defaultDailyKat),
+        spesifikUmum: @js((!in_array($initialTempat, $standardKats, true) && !in_array($initialTempat, $umumKats, true)) ? $initialTempat : ''),
         selectedGmid: @js($initialGmid),
         tanggal: @js(old('tanggal', $editItem->tanggal ?? date('Y-m-d'))),
         jamMulai: @js(old('jam_mulai', $editItem?->jam_mulai ? substr($editItem->jam_mulai, 0, 5) : ($preselectedJadwal?->jam_mulai ? substr($preselectedJadwal->jam_mulai, 0, 5) : date('H:i')))),
@@ -66,7 +72,7 @@
         <div>
             <h1 class="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl dark:text-white">{{ $title }}</h1>
             <p class="mt-1 text-xs text-gray-500 sm:text-sm dark:text-gray-400">
-                Pilih jadwal KBM atau catat kegiatan umum/dinas beserta presensi kehadiran siswa.
+                Pilih jadwal KBM untuk Jurnal Mengajar Guru, atau gunakan tab Jurnal Harian untuk pekerjaan Tata Usaha / Tenaga Kependidikan / Dinas.
             </p>
         </div>
         <a href="{{ route('gtk.jurnal') }}" class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
@@ -90,6 +96,7 @@
           class="rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] overflow-visible">
         @csrf
 
+        <input type="hidden" name="mode" :value="mode">
         <input type="hidden" name="tempat_kegiatan" :value="finalTempat">
         <input type="hidden" name="materi" :value="mode === 'kbm' ? materiKbm : materiUmum">
         <input type="hidden" name="metode" :value="mode === 'kbm' ? metodeKbm : metodeUmum">
@@ -104,7 +111,7 @@
             <button type="button" @click="mode = 'umum'"
                     :class="mode === 'umum' ? 'bg-white text-brand-600 border-b-2 border-brand-500 dark:bg-gray-900 dark:text-brand-400' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400'"
                     class="py-3.5 px-4 text-xs sm:text-sm font-bold uppercase tracking-wide transition cursor-pointer">
-                Jurnal Kegiatan (Umum / Dinas)
+                Jurnal Harian (TU / Non-KBM / Dinas)
             </button>
         </div>
 
@@ -176,19 +183,21 @@
             <!-- TAB 2: UMUM / DINAS -->
             <div x-show="mode === 'umum'" x-cloak class="space-y-5">
                 <div class="rounded-xl border border-warning-200 bg-warning-50/80 p-3.5 text-xs text-warning-800 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-300">
-                    Gunakan tab ini untuk mencatat kegiatan dinas, rapat evaluasi, upacara, atau kegiatan di luar KBM rutin.
+                    Gunakan tab ini untuk mengisi <strong>Jurnal Harian Tata Usaha / Tenaga Kependidikan</strong> (administrasi, persuratan, layanan siswa, arsip, perpustakaan, laboratorium) maupun kegiatan dinas/rapat di luar KBM rutin.
                 </div>
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Kategori Kegiatan</label>
+                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Kategori / Unit Kegiatan</label>
                         <select x-model="katUmum" class="h-10.5 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                            <option value="Ruang Tata Usaha">Ruang Tata Usaha / Administrasi</option>
                             <option value="Di Luar Kelas">Di Luar Kelas (Non-KBM / Dinas)</option>
-                            <option value="Lainnya">Lainnya (Kegiatan Non-KBM)</option>
+                            <option value="Perpustakaan / Lab (Non-KBM)">Perpustakaan / Lab (Non-KBM)</option>
+                            <option value="Lainnya">Lainnya (Kegiatan Harian)</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Lokasi Spesifik / Nama Tempat</label>
-                        <input type="text" x-model="spesifikUmum" placeholder="Contoh: Lapangan, Aula, Ruang Guru..."
+                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Lokasi Spesifik / Nama Tempat (Opsional)</label>
+                        <input type="text" x-model="spesifikUmum" placeholder="Contoh: Ruang TU, Aula, Ruang Guru, Bank BNI..."
                                class="h-10.5 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                     </div>
                 </div>

@@ -4,12 +4,12 @@
 <div class="space-y-6">
     <div>
         <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">{{ $title }}</h2>
-        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Rekap jurnal mengajar seluruh guru sebagai bahan pemantauan proses KBM.</p>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Rekap jurnal mengajar guru &amp; jurnal harian Tenaga Kependidikan / Tata Usaha.</p>
     </div>
 
     <form method="GET" class="rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] flex flex-wrap items-center gap-3 overflow-visible">
         <div class="min-w-[220px]">
-            <x-ui.searchable-select name="gtk_id" :options="$gtkList ?? []" :value="request('gtk_id')" placeholder="Semua Guru" size="sm" :autoSubmit="true" />
+            <x-ui.searchable-select name="gtk_id" :options="$gtkList ?? []" :value="request('gtk_id')" placeholder="Semua Guru / GTK" size="sm" :autoSubmit="true" />
         </div>
         <input type="text" name="keyword" value="{{ request('keyword') }}" placeholder="Cari materi / mapel..." class="h-9 flex-1 min-w-[180px] rounded-lg border border-gray-300 bg-transparent px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
         <div class="flex items-center gap-1.5">
@@ -29,9 +29,9 @@
                 <thead>
                     <tr class="border-b border-gray-100 bg-gray-50/50 text-[11px] font-bold uppercase text-gray-500 dark:border-gray-800 dark:bg-gray-800/20">
                         <th class="py-3.5 px-4 text-start">Tanggal</th>
-                        <th class="py-3.5 px-4 text-start">Guru</th>
-                        <th class="py-3.5 px-4 text-start">Mapel &amp; Kelas</th>
-                        <th class="py-3.5 px-4 text-start">Materi</th>
+                        <th class="py-3.5 px-4 text-start">Guru / GTK</th>
+                        <th class="py-3.5 px-4 text-start">Mapel / Unit Kerja</th>
+                        <th class="py-3.5 px-4 text-start">Materi / Uraian Tugas</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
@@ -39,7 +39,7 @@
                         <tr class="hover:bg-gray-50/50 dark:hover:bg-white/[0.02]">
                             <td class="py-3 px-4 whitespace-nowrap text-gray-500">{{ format_tanggal_indo($j->tanggal) }}</td>
                             <td class="py-3 px-4 font-semibold text-gray-800 dark:text-white">{{ $j->nama_guru ?: '-' }}</td>
-                            <td class="py-3 px-4 text-gray-600 dark:text-gray-300">{{ $j->nama_mapel ?: 'Kegiatan Umum' }} @if($j->nama_kelas)<span class="text-xs text-brand-600 font-medium">({{ $j->nama_kelas }})</span>@endif</td>
+                            <td class="py-3 px-4 text-gray-600 dark:text-gray-300">{{ $j->nama_mapel ?: ($j->tempat_kegiatan ?: 'Jurnal Harian') }} @if($j->nama_kelas)<span class="text-xs text-brand-600 font-medium">({{ $j->nama_kelas }})</span>@endif</td>
                             <td class="py-3 px-4 text-gray-600 dark:text-gray-300">{{ $j->materi }}</td>
                         </tr>
                     @empty

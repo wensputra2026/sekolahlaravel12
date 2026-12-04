@@ -5,9 +5,9 @@
     <!-- Header & Filter Controls -->
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Jurnal Mengajar (WAJIB &amp; RUTIN)</h2>
+            <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Jurnal Mengajar / Harian (WAJIB &amp; RUTIN)</h2>
             <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                Dokumentasi materi, metode pembelajaran, kegiatan non-KBM, serta presensi kehadiran siswa per pertemuan.
+                Dokumentasi materi &amp; presensi KBM bagi Guru, serta catatan kegiatan &amp; pekerjaan harian bagi Tata Usaha / Tenaga Kependidikan.
             </p>
         </div>
 
@@ -57,7 +57,7 @@
     <!-- Info Banner -->
     <div class="flex items-center gap-3 rounded-xl border border-blue-light-200 bg-blue-light-50/80 px-4 py-3 text-xs text-blue-light-800 dark:border-blue-light-500/20 dark:bg-blue-light-500/10 dark:text-blue-light-300">
         <x-svg.info-circle class="size-4 shrink-0 text-blue-light-600 dark:text-blue-light-400" />
-        <span>Diisi setiap kali mengajar untuk mendokumentasikan materi, metode pembelajaran, dan kehadiran siswa.</span>
+        <span>Diisi oleh Guru setiap kali mengajar (KBM) atau oleh Tata Usaha / Tenaga Kependidikan untuk mendokumentasikan pekerjaan &amp; kegiatan harian.</span>
     </div>
 
     <!-- Table Card -->
@@ -67,9 +67,9 @@
                 <thead>
                     <tr class="border-b border-gray-100 bg-gray-50/75 text-[11px] font-bold uppercase text-gray-500 dark:border-gray-800 dark:bg-gray-900/50 dark:text-gray-400">
                         <th class="py-3.5 px-4 text-start">Tanggal</th>
-                        <th class="py-3.5 px-4 text-start">Kelas &amp; Mapel</th>
-                        <th class="py-3.5 px-4 text-start">Materi</th>
-                        <th class="py-3.5 px-4 text-start">Metode / Kegiatan</th>
+                        <th class="py-3.5 px-4 text-start">Kelas &amp; Mapel / Unit</th>
+                        <th class="py-3.5 px-4 text-start">Materi / Uraian Tugas</th>
+                        <th class="py-3.5 px-4 text-start">Metode / Hasil</th>
                         <th class="py-3.5 px-4 text-start">Waktu</th>
                         <th class="py-3.5 px-4 text-end w-28">Aksi</th>
                     </tr>
@@ -91,9 +91,9 @@
                                     <div class="mt-1 font-semibold text-gray-900 dark:text-white">{{ $j->nama_mapel }}</div>
                                 @else
                                     <span class="inline-flex items-center rounded-md border border-gray-200 bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                                        {{ $j->tempat_kegiatan ?: 'Non-KBM' }}
+                                        {{ $j->tempat_kegiatan ?: 'Jurnal Harian' }}
                                     </span>
-                                    <div class="mt-1 text-xs text-gray-500">Kegiatan Non-KBM / Luar Kelas</div>
+                                    <div class="mt-1 text-xs text-gray-500">Jurnal Harian / TU / Non-KBM</div>
                                 @endif
                             </td>
                             <td class="py-3.5 px-4 text-gray-700 dark:text-gray-300 max-w-md">

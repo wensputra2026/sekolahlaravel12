@@ -7,10 +7,10 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">
-                Monitoring Jurnal Mengajar
+                Monitoring Jurnal Mengajar / Harian
             </h2>
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                Pemantauan realisasi pembelajaran kelas harian, metode ajar, dan rekap kehadiran siswa oleh guru.
+                Pemantauan realisasi pembelajaran kelas harian oleh guru serta jurnal kerja harian Tata Usaha / Tenaga Kependidikan.
             </p>
         </div>
     </div>
@@ -27,7 +27,7 @@
                 </div>
 
                 <div class="w-full sm:w-56">
-                    <x-ui.searchable-select name="gtk_id" :options="collect($gtkList)->pluck('nama', 'id')->toArray()" :value="$gtk_id" placeholder="Semua Guru" :autoSubmit="true" />
+                    <x-ui.searchable-select name="gtk_id" :options="collect($gtkList)->pluck('nama', 'id')->toArray()" :value="$gtk_id" placeholder="Semua Guru / GTK" :autoSubmit="true" />
                 </div>
 
                 <div class="w-full sm:w-44">

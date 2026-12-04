@@ -143,7 +143,7 @@
     </button>
     <div @if(!$isMonOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
-            <li><a href="{{ url('admin/jurnal') }}" class="menu-dropdown-item {{ request()->is('admin/jurnal*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.book class="size-4 shrink-0 opacity-80" /><span>Jurnal Mengajar</span></a></li>
+            <li><a href="{{ url('admin/jurnal') }}" class="menu-dropdown-item {{ request()->is('admin/jurnal*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.book class="size-4 shrink-0 opacity-80" /><span>Jurnal Mengajar / Harian</span></a></li>
             <li><a href="{{ url('admin/asesmen') }}" class="menu-dropdown-item {{ request()->is('admin/asesmen*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.bar-chart class="size-4 shrink-0 opacity-80" /><span>Asesmen &amp; Nilai</span></a></li>
             <li><a href="{{ url('admin/remedial') }}" class="menu-dropdown-item {{ request()->is('admin/remedial*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.check-circle class="size-4 shrink-0 opacity-80" /><span>Remedial &amp; Pengayaan</span></a></li>
             <li><a href="{{ url('admin/monitoring') }}" class="menu-dropdown-item {{ request()->is('admin/monitoring*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.target class="size-4 shrink-0 opacity-80" /><span>8 Standar Pendidikan</span></a></li>

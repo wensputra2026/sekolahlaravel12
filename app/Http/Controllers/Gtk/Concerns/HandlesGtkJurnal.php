@@ -43,7 +43,7 @@ trait HandlesGtkJurnal
         $formCtx = $this->buildJurnalFormContext($request, $gtk, $activeYear);
 
         return view('pages.gtk.jurnal', array_merge($formCtx, [
-            'title' => 'Jurnal Mengajar Guru',
+            'title' => 'Jurnal Mengajar / Harian',
             'gtk' => $gtk,
             'activeYear' => $activeYear,
             'bulan' => $bulan,
@@ -59,7 +59,7 @@ trait HandlesGtkJurnal
         $formCtx = $this->buildJurnalFormContext($request, $gtk, $activeYear);
 
         return view('pages.gtk.jurnal_form', array_merge($formCtx, [
-            'title' => 'Isi Jurnal Mengajar Baru',
+            'title' => 'Isi Jurnal Mengajar / Harian',
             'gtk' => $gtk,
             'activeYear' => $activeYear,
             'editItem' => null,
@@ -79,7 +79,7 @@ trait HandlesGtkJurnal
         $formCtx = $this->buildJurnalFormContext($request, $gtk, $activeYear);
 
         return view('pages.gtk.jurnal_form', array_merge($formCtx, [
-            'title' => 'Edit Jurnal Mengajar',
+            'title' => 'Edit Jurnal Mengajar / Harian',
             'gtk' => $gtk,
             'activeYear' => $activeYear,
             'editItem' => $editItem,
@@ -162,9 +162,10 @@ trait HandlesGtkJurnal
         }
 
         $gtk = $this->resolveGtk($request);
-        $tempatKegiatan = trim((string) ($request->input('tempat_kegiatan') ?: 'Di Dalam Kelas'));
+        $modeInput = strtolower(trim((string) $request->input('mode', '')));
+        $tempatKegiatan = trim((string) ($request->input('tempat_kegiatan') ?: ($modeInput === 'umum' ? 'Ruang Tata Usaha' : 'Di Dalam Kelas')));
         $standardLocations = ['Di Dalam Kelas', 'Lab Komputer', 'Lab IPA', 'Perpustakaan'];
-        $isKbm = in_array($tempatKegiatan, $standardLocations, true);
+        $isKbm = $modeInput !== 'umum' && in_array($tempatKegiatan, $standardLocations, true);
 
         $v = $request->validate([
             'guru_mapel_id' => $isKbm ? 'required|integer' : 'nullable|integer',
@@ -189,11 +190,11 @@ trait HandlesGtkJurnal
             $request->file('foto_kegiatan')->move($dir, $namaFoto);
         }
 
-        $kehadiran = $request->input('kehadiran', []);
+        $kehadiran = $isKbm ? $request->input('kehadiran', []) : [];
 
         DB::table('jurnal_mengajar')->insert([
             'gtk_id' => $gtk->id ?? null,
-            'guru_mapel_id' => !empty($v['guru_mapel_id']) ? $v['guru_mapel_id'] : null,
+            'guru_mapel_id' => ($isKbm && !empty($v['guru_mapel_id'])) ? $v['guru_mapel_id'] : null,
             'tanggal' => $v['tanggal'],
             'jam_mulai' => $v['jam_mulai'] ?? null,
             'jam_selesai' => $v['jam_selesai'] ?? null,
@@ -207,9 +208,9 @@ trait HandlesGtkJurnal
             'updated_at' => now(),
         ]);
 
-        $this->logGtkActivity('tambah_jurnal', 'Menambah jurnal mengajar: ' . Str::limit($v['materi'], 60));
+        $this->logGtkActivity('tambah_jurnal', 'Menambah jurnal ' . ($isKbm ? 'mengajar' : 'harian') . ': ' . Str::limit($v['materi'], 60));
 
-        return redirect()->route('gtk.jurnal')->with('success', 'Jurnal mengajar & kehadiran siswa berhasil disimpan.');
+        return redirect()->route('gtk.jurnal')->with('success', $isKbm ? 'Jurnal mengajar & kehadiran siswa berhasil disimpan.' : 'Jurnal harian berhasil disimpan.');
     }
 
     public function updateJurnal(Request $request, $id)
@@ -221,9 +222,10 @@ trait HandlesGtkJurnal
             return redirect()->back()->with('error', 'Data jurnal tidak ditemukan atau akses ditolak.');
         }
 
-        $tempatKegiatan = trim((string) ($request->input('tempat_kegiatan') ?: 'Di Dalam Kelas'));
+        $modeInput = strtolower(trim((string) $request->input('mode', '')));
+        $tempatKegiatan = trim((string) ($request->input('tempat_kegiatan') ?: ($modeInput === 'umum' ? 'Ruang Tata Usaha' : 'Di Dalam Kelas')));
         $standardLocations = ['Di Dalam Kelas', 'Lab Komputer', 'Lab IPA', 'Perpustakaan'];
-        $isKbm = in_array($tempatKegiatan, $standardLocations, true);
+        $isKbm = $modeInput !== 'umum' && in_array($tempatKegiatan, $standardLocations, true);
 
         $v = $request->validate([
             'guru_mapel_id' => $isKbm ? 'required|integer' : 'nullable|integer',
@@ -239,7 +241,7 @@ trait HandlesGtkJurnal
         ]);
 
         $update = [
-            'guru_mapel_id' => !empty($v['guru_mapel_id']) ? $v['guru_mapel_id'] : null,
+            'guru_mapel_id' => ($isKbm && !empty($v['guru_mapel_id'])) ? $v['guru_mapel_id'] : null,
             'tanggal' => $v['tanggal'],
             'jam_mulai' => $v['jam_mulai'] ?? null,
             'jam_selesai' => $v['jam_selesai'] ?? null,
