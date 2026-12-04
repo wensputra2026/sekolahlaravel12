@@ -54,7 +54,7 @@ class ChatController extends Controller
         }
         return response()->json([
             'conversations' => $this->chatService->listConversationsFor($request->user()),
-        ]);
+        ], 200, ['Cache-Control' => 'no-store, no-cache, must-revalidate']);
     }
 
     public function contacts(Request $request): JsonResponse
@@ -66,7 +66,7 @@ class ChatController extends Controller
         $scope = trim((string) $request->query('scope', 'all'));
         return response()->json([
             'contacts' => $this->chatService->allowedContactsFor($request->user(), $q, 50, $scope),
-        ]);
+        ], 200, ['Cache-Control' => 'no-store, no-cache, must-revalidate']);
     }
 
     public function startDirect(Request $request): JsonResponse
@@ -102,7 +102,7 @@ class ChatController extends Controller
         $afterId = max(0, (int) $request->query('after_id', 0));
         return response()->json([
             'messages' => $this->chatService->fetchMessages($request->user(), $conversationId, $afterId),
-        ]);
+        ], 200, ['Cache-Control' => 'no-store, no-cache, must-revalidate']);
     }
 
     public function send(Request $request, int $conversationId): JsonResponse

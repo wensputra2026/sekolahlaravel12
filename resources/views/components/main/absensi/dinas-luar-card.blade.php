@@ -1,6 +1,13 @@
 @props(['dinasLuarList' => collect(), 'gtkList' => collect()])
 
-<div x-data="{ addDinasModal: false }" class="rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden">
+@php
+    $gtkDinasOptions = collect($gtkList)->map(fn ($teacher) => [
+        'value' => (string) $teacher->id,
+        'label' => $teacher->nama . ' (' . ($teacher->nip ?: '-') . ')',
+    ])->values()->all();
+@endphp
+
+<div x-data="{ addDinasModal: false, dinasError: '' }" x-effect="window.__absensiDinasModalOpen = addDinasModal" class="rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden">
     <div class="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-gray-100 dark:border-gray-800">
         <div>
             <h3 class="text-sm sm:text-base font-bold text-gray-800 dark:text-white flex items-center gap-2">
@@ -72,16 +79,27 @@
                     <x-svg.x class="size-5" />
                 </button>
             </div>
-            <form action="{{ route('admin.absensi.dinas_luar.store') }}" method="POST" class="space-y-4">
+            <form action="{{ route('admin.absensi.dinas_luar.store') }}" method="POST"
+                @submit="
+                    dinasError = '';
+                    const val = ($el.querySelector('[name=id_gtk]')?.value || '').trim();
+                    if (!val) {
+                        $event.preventDefault();
+                        dinasError = 'Silakan cari dan pilih nama GTK terlebih dahulu.';
+                    }
+                "
+                class="space-y-4">
                 @csrf
+                <div x-show="dinasError" x-cloak class="rounded-xl border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs font-medium text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300" x-text="dinasError"></div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Pilih GTK <span class="text-error-500">*</span></label>
-                    <select name="id_gtk" required class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                        <option value="">-- Pilih GTK --</option>
-                        @foreach($gtkList as $teacher)
-                            <option value="{{ $teacher->id }}">{{ $teacher->nama }} ({{ $teacher->nip ?: '-' }})</option>
-                        @endforeach
-                    </select>
+                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Cari &amp; Pilih GTK <span class="text-error-500">*</span></label>
+                    <x-ui.searchable-select
+                        name="id_gtk"
+                        :options="$gtkDinasOptions"
+                        placeholder="-- Cari / Pilih GTK --"
+                        searchPlaceholder="Ketik nama atau NIP GTK..."
+                        size="sm"
+                    />
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>

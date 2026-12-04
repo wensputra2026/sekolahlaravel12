@@ -109,7 +109,11 @@ window.globalChatSoundNotifier = window.globalChatSoundNotifier || function (cfg
 
         async poll() {
             try {
-                const r = await fetch(cfg.pollUrl, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
+                const isFg = document.visibilityState === 'visible';
+                const pollTarget = isFg
+                    ? cfg.pollUrl + (cfg.pollUrl.includes('?') ? '&' : '?') + 'fg=1'
+                    : cfg.pollUrl;
+                const r = await fetch(pollTarget, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
                 if (!r.ok) return;
                 const data = await r.json();
                 if (!data.authenticated || !Array.isArray(data.notifications)) return;

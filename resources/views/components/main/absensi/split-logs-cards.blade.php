@@ -54,7 +54,7 @@
         this.photoMeta = meta || '';
         this.photoModal = true;
     }
-}">
+}" x-effect="window.__absensiPhotoModalOpen = photoModal">
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         @foreach($panels as $panel)
             <div class="rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden">

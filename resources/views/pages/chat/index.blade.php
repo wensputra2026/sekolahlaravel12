@@ -376,7 +376,7 @@ function tailAdminChat(cfg) {
                 if (document.visibilityState === 'visible') {
                     this.refreshConversations();
                 }
-            }, 12000);
+            }, 8000);
         },
         scrollToBottom() {
             this.$nextTick(() => {
@@ -390,13 +390,14 @@ function tailAdminChat(cfg) {
             this.loadingMessages = true;
             this.sendError = '';
             try {
-                const r = await fetch(`${cfg.urls.messagesBase}/${id}/messages`, { headers: { 'Accept': 'application/json' } });
+                const r = await fetch(`${cfg.urls.messagesBase}/${id}/messages`, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
                 if (r.ok) {
                     const data = await r.json();
                     this.messages = data.messages || [];
                     const conv = this.conversations.find(c => Number(c.id) === Number(id));
                     if (conv) conv.unread_count = 0;
                     this.scrollToBottom();
+                    this.refreshConversations();
                 }
             } catch (_) {}
             this.loadingMessages = false;
@@ -404,7 +405,7 @@ function tailAdminChat(cfg) {
         async pollNewMessages() {
             const lastId = this.messages.length ? this.messages[this.messages.length - 1].id : 0;
             try {
-                const r = await fetch(`${cfg.urls.messagesBase}/${this.activeId}/messages?after_id=${lastId}`, { headers: { 'Accept': 'application/json' } });
+                const r = await fetch(`${cfg.urls.messagesBase}/${this.activeId}/messages?after_id=${lastId}`, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
                 if (!r.ok) return;
                 const data = await r.json();
                 const incoming = data.messages || [];
@@ -418,7 +419,7 @@ function tailAdminChat(cfg) {
         },
         async refreshConversations() {
             try {
-                const r = await fetch(cfg.urls.conversations, { headers: { 'Accept': 'application/json' } });
+                const r = await fetch(cfg.urls.conversations, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
                 if (r.ok) {
                     const data = await r.json();
                     this.conversations = data.conversations || [];
@@ -435,7 +436,7 @@ function tailAdminChat(cfg) {
         },
         async searchContacts() {
             try {
-                const r = await fetch(`${cfg.urls.contacts}?q=${encodeURIComponent(this.contactQuery)}&scope=${encodeURIComponent(this.contactScope)}`, { headers: { 'Accept': 'application/json' } });
+                const r = await fetch(`${cfg.urls.contacts}?q=${encodeURIComponent(this.contactQuery)}&scope=${encodeURIComponent(this.contactScope)}`, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
                 if (r.ok) {
                     const data = await r.json();
                     this.contacts = data.contacts || [];

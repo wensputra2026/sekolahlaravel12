@@ -387,7 +387,7 @@ class ChatService
     }
 
     /**
-     * Record foreground user activity in cache so online indicators work regardless of SESSION_DRIVER.
+     * Record foreground user activity in cache and database so online indicators work reliably across all drivers and APK WebViews.
      */
     public function touchPresence(?User $user, bool $force = false): void
     {
@@ -395,13 +395,25 @@ class ChatService
             return;
         }
 
+        $nowUnix = time();
         try {
             $key = 'chat:presence:' . (int) $user->id;
-            $now = time();
-            if (!$force && ($now - (int) Cache::get($key, 0)) < 20) {
-                return;
+            $cachedAt = (int) Cache::get($key, 0);
+            if ($force || ($nowUnix - $cachedAt) >= 20) {
+                Cache::put($key, $nowUnix, now()->addMinutes(5));
             }
-            Cache::put($key, $now, now()->addMinutes(5));
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (Schema::hasColumn('users', 'last_seen_at')) {
+                $lastDbAt = $user->last_seen_at ? Carbon::parse($user->last_seen_at)->timestamp : 0;
+                if ($force || ($nowUnix - $lastDbAt) >= 20) {
+                    $now = now();
+                    DB::table('users')->where('id', $user->id)->update(['last_seen_at' => $now]);
+                    $user->last_seen_at = $now;
+                }
+            }
         } catch (\Throwable) {
         }
     }
@@ -416,41 +428,55 @@ class ChatService
         }
 
         try {
-            return (int) Cache::get('chat:presence:' . $userId, 0) >= (time() - 300);
+            if ((int) Cache::get('chat:presence:' . $userId, 0) >= (time() - 300)) {
+                return true;
+            }
         } catch (\Throwable) {
-            return false;
         }
+
+        return false;
     }
 
     /**
-     * Resolve set of currently online user IDs from active DB sessions and recent chat activity (last 5 minutes).
+     * Resolve set of currently online user IDs from users.last_seen_at, active DB sessions, and recent chat activity (last 5 minutes).
      */
     public function onlineUserIds(): array
     {
         $ids = [];
+        $cutoff = now()->subMinutes(5);
         try {
+            if (Schema::hasTable('users') && Schema::hasColumn('users', 'last_seen_at')) {
+                $seenIds = DB::table('users')
+                    ->whereNotNull('last_seen_at')
+                    ->where('last_seen_at', '>=', $cutoff)
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+                $ids = array_merge($ids, $seenIds);
+            }
             if (Schema::hasTable('sessions')) {
-                $ids = DB::table('sessions')
+                $sessIds = DB::table('sessions')
                     ->whereNotNull('user_id')
                     ->where('last_activity', '>=', time() - 300)
                     ->distinct()
                     ->pluck('user_id')
                     ->map(fn ($id) => (int) $id)
                     ->all();
+                $ids = array_merge($ids, $sessIds);
             }
             if (Schema::hasTable('chat_messages')) {
                 $recentSenders = DB::table('chat_messages')
-                    ->where('created_at', '>=', now()->subMinutes(5))
+                    ->where('created_at', '>=', $cutoff)
                     ->distinct()
                     ->pluck('sender_id')
                     ->map(fn ($id) => (int) $id)
                     ->all();
-                $ids = array_values(array_unique(array_merge($ids, $recentSenders)));
+                $ids = array_merge($ids, $recentSenders);
             }
         } catch (\Throwable) {
         }
 
-        return $ids;
+        return array_values(array_unique($ids));
     }
 
     /**

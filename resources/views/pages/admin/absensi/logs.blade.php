@@ -9,9 +9,71 @@
     ];
     $selectedMonth = (int) ($month ?? date('n'));
     $selectedYear = (int) ($year ?? date('Y'));
+    $gtkSelectOptions = collect($gtkList)->map(fn ($g) => [
+        'value' => (string) $g->id,
+        'label' => $g->nama . ' (' . ($g->nip ?: '-') . ')',
+    ])->values()->all();
+    $siswaSelectOptions = collect($siswaList)->map(fn ($s) => [
+        'value' => (string) $s->id,
+        'label' => $s->nama . ' (' . ($s->nisn ?: '-') . ')',
+    ])->values()->all();
 @endphp
 
-<div class="space-y-6" x-data="{ manualModal: false, dinasModal: false, manualType: 'GTK' }">
+<div class="space-y-6" x-data="{
+    manualModal: false,
+    dinasModal: false,
+    manualType: 'GTK',
+    manualError: '',
+    autoRefresh: true,
+    refreshingLogs: false,
+    lastSyncTime: @js(now()->format('H:i:s')),
+    lastLogsHtml: '',
+    pollTimer: null,
+    init() {
+        const container = this.$refs.liveLogsContainer;
+        if (container) {
+            this.lastLogsHtml = container.innerHTML;
+        }
+        this.pollTimer = setInterval(() => {
+            this.fetchLatestLogs();
+        }, 10000);
+    },
+    destroy() {
+        if (this.pollTimer) clearInterval(this.pollTimer);
+    },
+    async fetchLatestLogs(force = false) {
+        if (!force) {
+            if (!this.autoRefresh || document.visibilityState !== 'visible') return;
+            if (this.manualModal || window.__absensiDinasModalOpen || window.__absensiPhotoModalOpen) return;
+        }
+        if (this.refreshingLogs) return;
+        this.refreshingLogs = true;
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('partial', '1');
+            const res = await fetch(url.toString(), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            const container = this.$refs.liveLogsContainer;
+            if (data && typeof data.html === 'string' && container && data.html !== this.lastLogsHtml) {
+                container.innerHTML = data.html;
+                this.lastLogsHtml = data.html;
+                if (typeof window.__bindConfirmForms === 'function') {
+                    window.__bindConfirmForms(container);
+                }
+            }
+            if (data && data.updated_at) {
+                this.lastSyncTime = data.updated_at;
+            }
+        } catch (_) {
+        } finally {
+            this.refreshingLogs = false;
+        }
+    }
+}">
     <!-- Page Header & Breadcrumb -->
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -21,6 +83,26 @@
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                 Rekapitulasi kehadiran, verifikasi izin/sakit, bukti selfie & surat, serta penugasan Dinas Luar GTK.
             </p>
+        </div>
+        <div class="flex items-center gap-2">
+            <button type="button" @click="autoRefresh = !autoRefresh"
+                class="inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
+                :class="autoRefresh
+                    ? 'border-success-200 bg-success-50 text-success-700 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-300'
+                    : 'border-gray-200 bg-gray-50 text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'"
+                title="Klik untuk jeda atau aktifkan pembaruan otomatis tiap 10 detik">
+                <span class="size-2 rounded-full" :class="autoRefresh ? 'bg-success-500 animate-pulse' : 'bg-gray-400'"></span>
+                <span x-text="autoRefresh ? 'Live Otomatis (10d)' : 'Live Dijeda'"></span>
+                <span class="font-mono text-[10px] opacity-80" x-text="'• ' + lastSyncTime"></span>
+            </button>
+            <button type="button" @click="fetchLatestLogs(true)" :disabled="refreshingLogs"
+                class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 cursor-pointer disabled:opacity-50"
+                title="Muat ulang data log sekarang">
+                <svg class="size-3.5" :class="refreshingLogs ? 'animate-spin' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>Segarkan</span>
+            </button>
         </div>
     </div>
 
@@ -85,8 +167,10 @@
         </div>
     </div>
 
-    <!-- Side-by-Side Split Cards: Log Absensi GTK & Log Absensi Siswa -->
-    <x-main.absensi.split-logs-cards :logs="$logs" />
+    <!-- Side-by-Side Split Cards: Log Absensi GTK & Log Absensi Siswa (Auto-Refresh Target) -->
+    <div x-ref="liveLogsContainer">
+        <x-main.absensi.split-logs-cards :logs="$logs" />
+    </div>
 
     @if($logs->hasPages())
         <div class="rounded-2xl border border-gray-200 bg-white px-5 py-3.5 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
@@ -109,11 +193,22 @@
                 </button>
             </div>
 
-            <form action="{{ route('admin.absensi.logs.store_manual') }}" method="POST" enctype="multipart/form-data" class="space-y-4">
+            <form action="{{ route('admin.absensi.logs.store_manual') }}" method="POST" enctype="multipart/form-data"
+                @submit="
+                    manualError = '';
+                    const fieldName = manualType === 'GTK' ? 'target_id_gtk' : 'target_id_siswa';
+                    const val = ($el.querySelector('[name=' + fieldName + ']')?.value || '').trim();
+                    if (!val) {
+                        $event.preventDefault();
+                        manualError = 'Silakan cari dan pilih nama ' + (manualType === 'GTK' ? 'GTK' : 'Siswa') + ' terlebih dahulu.';
+                    }
+                "
+                class="space-y-4">
                 @csrf
+                <div x-show="manualError" x-cloak class="rounded-xl border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs font-medium text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300" x-text="manualError"></div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Tipe Anggota <span class="text-error-500">*</span></label>
-                    <select name="type" x-model="manualType" required
+                    <select name="type" x-model="manualType" @change="manualError = ''" required
                         class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                         <option value="GTK">Guru & Tenaga Kependidikan (GTK)</option>
                         <option value="Siswa">Siswa</option>
@@ -121,23 +216,25 @@
                 </div>
 
                 <div x-show="manualType === 'GTK'">
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Pilih Nama GTK <span class="text-error-500">*</span></label>
-                    <select name="target_id_gtk" class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                        <option value="">-- Cari / Pilih Nama GTK --</option>
-                        @foreach($gtkList as $g)
-                            <option value="{{ $g->id }}">{{ $g->nama }} ({{ $g->nip ?: '-' }})</option>
-                        @endforeach
-                    </select>
+                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Cari &amp; Pilih Nama GTK <span class="text-error-500">*</span></label>
+                    <x-ui.searchable-select
+                        name="target_id_gtk"
+                        :options="$gtkSelectOptions"
+                        placeholder="-- Cari / Pilih Nama GTK --"
+                        searchPlaceholder="Ketik nama atau NIP GTK..."
+                        size="sm"
+                    />
                 </div>
 
                 <div x-show="manualType === 'Siswa'" x-cloak>
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Pilih Nama Siswa <span class="text-error-500">*</span></label>
-                    <select name="target_id_siswa" class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                        <option value="">-- Cari / Pilih Nama Siswa --</option>
-                        @foreach($siswaList as $s)
-                            <option value="{{ $s->id }}">{{ $s->nama }} ({{ $s->nisn ?: '-' }})</option>
-                        @endforeach
-                    </select>
+                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Cari &amp; Pilih Nama Siswa <span class="text-error-500">*</span></label>
+                    <x-ui.searchable-select
+                        name="target_id_siswa"
+                        :options="$siswaSelectOptions"
+                        placeholder="-- Cari / Pilih Nama Siswa --"
+                        searchPlaceholder="Ketik nama atau NISN siswa..."
+                        size="sm"
+                    />
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

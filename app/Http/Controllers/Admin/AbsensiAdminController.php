@@ -169,6 +169,13 @@ class AbsensiAdminController extends Controller
             ->paginate(10)
             ->withQueryString();
 
+        if ($request->boolean('partial')) {
+            return response()->json([
+                'html' => view('components.main.absensi.split-logs-cards', ['logs' => $logs])->render(),
+                'updated_at' => now()->format('H:i:s'),
+            ]);
+        }
+
         $gtkList = DB::table('gtk')->orderBy('nama')->get(['id', 'nama', 'nip']);
         $siswaList = DB::table('siswa')->where('status', 'Aktif')->orderBy('nama')->get(['id', 'nama', 'nisn']);
         $dinasLuar = DB::table('dinas_luar')

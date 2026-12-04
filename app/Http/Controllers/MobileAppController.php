@@ -129,6 +129,11 @@ class MobileAppController extends Controller
             ], 200, ['Cache-Control' => 'no-store, no-cache, must-revalidate']);
         }
 
+        // Foreground WebView/browser heartbeat marks user online for Chat indicators (without triggering from background service polls)
+        if ($request->boolean('fg') && is_chat_enabled()) {
+            app(\App\Services\ChatService::class)->touchPresence($user);
+        }
+
         $now = Carbon::now();
         $today = $now->format('Y-m-d');
         $hariMap = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 0 => 'Minggu'];
