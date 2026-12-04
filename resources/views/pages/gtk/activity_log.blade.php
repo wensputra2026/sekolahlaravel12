@@ -19,10 +19,11 @@
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                     @forelse($logs as $l)
+                        @php $parsedLog = \App\Services\ActivityLogService::parseDescription($l->description ?? ''); @endphp
                         <tr>
                             <td class="py-3 px-4 text-xs text-gray-500 whitespace-nowrap">{{ $l->created_at ? format_tanggal_indo($l->created_at, true) : '-' }}</td>
                             <td class="py-3 px-4 font-semibold text-gray-800 dark:text-white">{{ $l->action }}</td>
-                            <td class="py-3 px-4 text-gray-600 dark:text-gray-300">{{ $l->description }}</td>
+                            <td class="py-3 px-4 text-gray-600 dark:text-gray-300">{{ $parsedLog['text'] }}</td>
                             <td class="py-3 px-4 font-mono text-xs text-gray-400">{{ $l->ip_address ?: '-' }}</td>
                         </tr>
                     @empty

@@ -125,43 +125,23 @@ class User extends Authenticatable
 
     public function getAvatarUrlAttribute()
     {
-        $rawPhoto = trim((string) ($this->photo ?? ''));
-        if (in_array(strtolower($rawPhoto), ['', 'default.png', 'default.jpg', 'avatar.png', 'no-image.png'], true)) {
-            $rawPhoto = '';
+        $rawUserPhoto = trim((string) ($this->photo ?? ''));
+        if (in_array(strtolower(basename($rawUserPhoto)), ['', 'default.png', 'default.jpg', 'default-profile.png', 'avatar.png', 'no-image.png', 'no-image.jpg'], true)) {
+            $rawUserPhoto = '';
         }
+
+        $folder = $this->isSiswa() ? 'siswa' : ($this->isAdmin() ? 'users' : 'gtk');
+        $userResolved = \App\Services\PhotoSyncService::resolveExistingRelativePath($rawUserPhoto, $folder);
 
         $gender = null;
-        $folder = $this->isSiswa() ? 'siswa' : ($this->isAdmin() ? 'users' : 'gtk');
-
-        if ($rawPhoto !== '') {
-            if (str_starts_with($rawPhoto, 'http://') || str_starts_with($rawPhoto, 'https://') || str_starts_with($rawPhoto, '/')) {
-                return $rawPhoto;
-            }
-            foreach (["uploads/{$folder}/{$rawPhoto}", "uploads/users/{$rawPhoto}", "uploads/gtk/{$rawPhoto}", "uploads/siswa/{$rawPhoto}", "uploads/{$rawPhoto}"] as $cand) {
-                if (file_exists(public_path($cand))) {
-                    return asset($cand);
-                }
-            }
-        }
+        $entityResolved = null;
 
         try {
             if ($this->isSiswa() && \Illuminate\Support\Facades\Schema::hasTable('siswa')) {
-                $siswa = \Illuminate\Support\Facades\DB::table('siswa')
-                    ->where(function ($q) {
-                        if (!empty($this->id_siswa)) {
-                            $q->where('id', $this->id_siswa);
-                        }
-                        if (\Illuminate\Support\Facades\Schema::hasColumn('siswa', 'user_id')) {
-                            $q->orWhere('user_id', $this->id);
-                        }
-                        if (!empty($this->email)) {
-                            $q->orWhere('email', $this->email);
-                        }
-                    })
-                    ->first();
+                $siswa = \App\Services\PhotoSyncService::resolveActiveSiswaForUser($this);
                 if ($siswa) {
-                    $rawPhoto = trim((string) ($siswa->foto ?? ''));
                     $gender = $siswa->jk ?? ($siswa->jenis_kelamin ?? null);
+                    $entityResolved = \App\Services\PhotoSyncService::resolveSiswaPhoto($siswa, $this);
                 }
             } elseif (!$this->isAdmin() && \Illuminate\Support\Facades\Schema::hasTable('gtk')) {
                 $gtk = \Illuminate\Support\Facades\DB::table('gtk')
@@ -178,15 +158,31 @@ class User extends Authenticatable
                     })
                     ->first();
                 if ($gtk) {
-                    $rawPhoto = trim((string) ($gtk->foto ?? ''));
                     $gender = $gtk->jk ?? ($gtk->jenis_kelamin ?? null);
+                    $entityResolved = \App\Services\PhotoSyncService::resolveExistingRelativePath($gtk->foto ?? null, 'gtk');
                 }
             }
         } catch (\Throwable $e) {
         }
 
+        // Choose whichever file exists on disk and was updated most recently
+        $chosen = $entityResolved ?: $userResolved;
+        if ($entityResolved && $userResolved && $entityResolved !== $userResolved) {
+            $entityTime = @filemtime(public_path($entityResolved)) ?: 0;
+            $userTime = @filemtime(public_path($userResolved)) ?: 0;
+            $chosen = $userTime > $entityTime ? $userResolved : $entityResolved;
+        }
+
         if (function_exists('person_avatar')) {
-            return person_avatar($rawPhoto, $gender, $folder);
+            return person_avatar($chosen, $gender, $folder);
+        }
+
+        if ($chosen) {
+            if (str_starts_with($chosen, 'http://') || str_starts_with($chosen, 'https://') || str_starts_with($chosen, '/')) {
+                return $chosen;
+            }
+            $ver = @filemtime(public_path($chosen)) ?: '';
+            return asset($chosen) . ($ver ? '?v=' . $ver : '');
         }
 
         return asset('assets/images/user/owner.png');

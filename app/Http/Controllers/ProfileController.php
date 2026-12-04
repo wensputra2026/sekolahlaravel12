@@ -109,12 +109,45 @@ class ProfileController extends Controller
 
         if ($request->hasFile('photo')) {
             $file = $request->file('photo');
-            $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads/users'), $filename);
-            $user->photo = $filename;
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+            if ($user->isSiswa()) {
+                $siswa = \App\Services\PhotoSyncService::resolveActiveSiswaForUser($user);
+                $dir = public_path('uploads/siswa');
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0755, true);
+                }
+                $filename = 'siswa_' . ($siswa?->id ?? $user->id) . '_' . time() . '_' . uniqid() . '.' . $ext;
+                $file->move($dir, $filename);
+                $relPath = 'uploads/siswa/' . $filename;
+                $user->photo = $relPath;
+                $user->save();
+                if ($siswa) {
+                    \App\Services\PhotoSyncService::syncSiswaPhoto((int) $siswa->id, $relPath, $user->id);
+                }
+            } elseif ($user->isGtk() && !empty($user->id_gtk)) {
+                $dir = public_path('uploads/gtk');
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0755, true);
+                }
+                $filename = time() . '_' . uniqid() . '.' . $ext;
+                $file->move($dir, $filename);
+                $relPath = 'uploads/gtk/' . $filename;
+                $user->photo = $relPath;
+                $user->save();
+                \App\Services\PhotoSyncService::syncGtkPhoto((int) $user->id_gtk, $relPath, $user->id);
+            } else {
+                $dir = public_path('uploads/users');
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0755, true);
+                }
+                $filename = time() . '_' . uniqid() . '.' . $ext;
+                $file->move($dir, $filename);
+                $user->photo = $filename;
+                $user->save();
+            }
+        } else {
+            $user->save();
         }
-
-        $user->save();
 
         return redirect()->route('profile')->with('success', 'Informasi personal berhasil diperbarui!');
     }

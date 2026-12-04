@@ -52,6 +52,11 @@ class SiswaController extends Controller
 
         $siswa = $query->orderBy('nama', 'asc')->paginate($limit)->withQueryString();
 
+        $photoMap = \App\Services\PhotoSyncService::batchResolveSiswaPhotos($siswa->items());
+        foreach ($siswa->items() as $item) {
+            $item->effective_foto = $photoMap[(int) $item->id] ?? ($item->foto ?? null);
+        }
+
         $filterYearForKelas = ($selectedYearId && $selectedYearId !== 'all') ? $selectedYearId : $activeYear?->id;
         $kelasList = Kelas::query()
             ->when($filterYearForKelas, fn ($q) => $q->where('tahun_ajaran_id', $filterYearForKelas))
@@ -109,6 +114,9 @@ class SiswaController extends Controller
             'kelasList' => $kelasList,
             'active_year' => $activeYear,
             'history' => collect(),
+            'effective_foto' => null,
+            'account' => null,
+            'completion' => ['percent' => 0, 'filled' => 0, 'total' => 12],
         ], $this->loadReferences()));
     }
 
@@ -153,7 +161,13 @@ class SiswaController extends Controller
             }
         }
 
-        Siswa::create($payload);
+        $created = Siswa::create($payload);
+        if (!empty($created->foto)) {
+            \App\Services\PhotoSyncService::syncSiswaPhoto((int) $created->id, $created->foto);
+        }
+        if ($request->boolean('create_account')) {
+            $this->ensureSiswaUserAccount($created);
+        }
 
         return redirect()->route('admin.master.siswa.index')->with('success', 'Data Siswa berhasil ditambahkan.');
     }
@@ -196,12 +210,19 @@ class SiswaController extends Controller
                 ->get();
         }
 
+        $effectiveFoto = \App\Services\PhotoSyncService::resolveSiswaPhoto($siswa);
+        $account = $this->resolveSiswaAccount($siswa);
+        $completion = $this->calculateSiswaCompletion($siswa, $effectiveFoto);
+
         return view('pages.admin.master.siswa.form', array_merge([
             'title' => 'Edit Data Siswa',
             'siswa' => $siswa,
             'kelasList' => $kelasList,
             'active_year' => $activeYear,
             'history' => $history,
+            'effective_foto' => $effectiveFoto,
+            'account' => $account,
+            'completion' => $completion,
         ], $this->loadReferences()));
     }
 
@@ -226,8 +247,8 @@ class SiswaController extends Controller
             ],
             'jk' => 'required|in:L,P',
             'id_kelas' => 'nullable|integer',
-            'status' => 'nullable|in:Aktif,Keluar,Lulus,Pindah',
-            'foto' => 'nullable|image|max:2048',
+            'status' => 'nullable|in:Aktif,Keluar,Lulus,Pindah,Nonaktif',
+            'foto' => 'nullable|image|max:4096',
         ], [
             'nisn.unique' => 'NISN sudah terdaftar pada Tahun Ajaran ini.',
             'nipd.unique' => 'NIPD sudah terdaftar pada Tahun Ajaran ini.',
@@ -235,6 +256,14 @@ class SiswaController extends Controller
 
         $payload = $this->extractSiswaPayload($request);
         $this->handleSiswaUploads($request, $payload, $siswa);
+
+        if ($request->boolean('hapus_foto') && !$request->hasFile('foto')) {
+            $oldRel = \App\Services\PhotoSyncService::resolveExistingRelativePath($siswa->foto ?? null, 'siswa');
+            if ($oldRel && str_starts_with($oldRel, 'uploads/siswa/') && is_file(public_path($oldRel))) {
+                @unlink(public_path($oldRel));
+            }
+            $payload['foto'] = null;
+        }
 
         if (!empty($payload['id_kelas'])) {
             $kelas = Kelas::find($payload['id_kelas']);
@@ -245,16 +274,154 @@ class SiswaController extends Controller
 
         $siswa->update($payload);
 
-        $activeTab = $request->input('active_tab', 'pribadi');
+        if ($request->hasFile('foto') || $request->boolean('hapus_foto')) {
+            \App\Services\PhotoSyncService::syncSiswaPhoto((int) $siswa->id, $payload['foto'] ?? null);
+        }
 
-        return redirect()->route('admin.master.siswa.index')
-            ->with('success', 'Data Siswa berhasil diperbarui.')
+        if ($request->boolean('reset_password_nisn')) {
+            $this->resetSiswaPasswordToNisn($siswa);
+        } elseif ($request->boolean('create_account')) {
+            $this->ensureSiswaUserAccount($siswa);
+        }
+
+        $activeTab = $request->input('active_tab', 'identitas');
+
+        return redirect()->route('admin.master.siswa.edit', $siswa->id)
+            ->with('success', 'Data & foto Siswa berhasil diperbarui.')
             ->with('active_tab', $activeTab);
+    }
+
+    protected function resolveSiswaAccount(Siswa $siswa): ?object
+    {
+        if (!Schema::hasTable('users')) {
+            return null;
+        }
+        $siblingIds = \App\Services\PhotoSyncService::siblingSiswaIds($siswa);
+        $nisn = trim((string) ($siswa->nisn ?? ''));
+        $nipd = trim((string) ($siswa->nipd ?? ''));
+        $hasUsername = Schema::hasColumn('users', 'username');
+
+        return DB::table('users')
+            ->where(function ($q) use ($siswa, $siblingIds, $nisn, $nipd, $hasUsername) {
+                $hasCond = false;
+                if (!empty($siswa->user_id)) {
+                    $q->where('id', (int) $siswa->user_id);
+                    $hasCond = true;
+                }
+                if (!empty($siblingIds)) {
+                    $hasCond ? $q->orWhereIn('id_siswa', $siblingIds) : $q->whereIn('id_siswa', $siblingIds);
+                    $hasCond = true;
+                }
+                if ($nisn !== '') {
+                    $q->orWhere(function ($sq) use ($nisn, $hasUsername) {
+                        $sq->where('role', 'siswa')->where(function ($m) use ($nisn, $hasUsername) {
+                            $m->where('email', $nisn)->orWhere('email', 'like', $nisn . '@%');
+                            if ($hasUsername) {
+                                $m->orWhere('username', $nisn);
+                            }
+                        });
+                    });
+                    $hasCond = true;
+                }
+                if ($nipd !== '' && $hasUsername) {
+                    $q->orWhere(fn ($sq) => $sq->where('role', 'siswa')->where('username', $nipd));
+                    $hasCond = true;
+                }
+                if (!$hasCond) {
+                    $q->whereRaw('1 = 0');
+                }
+            })
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    protected function ensureSiswaUserAccount(Siswa $siswa): void
+    {
+        if (!Schema::hasTable('users') || $this->resolveSiswaAccount($siswa)) {
+            return;
+        }
+        $nisn = trim((string) ($siswa->nisn ?: $siswa->nipd ?: ''));
+        if ($nisn === '') {
+            return;
+        }
+        $email = trim((string) ($siswa->email ?? '')) ?: ($nisn . '@siswa.smanben.sch.id');
+        if (DB::table('users')->where('email', $email)->exists()) {
+            $email = $nisn . '.' . $siswa->id . '@siswa.smanben.sch.id';
+        }
+        $insert = [
+            'name' => $siswa->nama ?: ('Siswa ' . $nisn),
+            'email' => $email,
+            'password' => \Illuminate\Support\Facades\Hash::make($nisn),
+            'role' => 'siswa',
+            'id_siswa' => $siswa->id,
+            'photo' => \App\Services\PhotoSyncService::resolveSiswaPhoto($siswa),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+        if (Schema::hasColumn('users', 'username')) {
+            $insert['username'] = $nisn;
+        }
+        if (Schema::hasColumn('users', 'password_plain')) {
+            $insert['password_plain'] = $nisn;
+        }
+        if (Schema::hasColumn('users', 'must_change_password')) {
+            $insert['must_change_password'] = 1;
+        }
+        $uid = DB::table('users')->insertGetId($insert);
+        if (Schema::hasColumn('siswa', 'user_id')) {
+            DB::table('siswa')->where('id', $siswa->id)->update(['user_id' => $uid]);
+        }
+    }
+
+    protected function resetSiswaPasswordToNisn(Siswa $siswa): void
+    {
+        $account = $this->resolveSiswaAccount($siswa);
+        $nisn = trim((string) ($siswa->nisn ?: $siswa->nipd ?: ''));
+        if (!$account || $nisn === '') {
+            return;
+        }
+        $update = [
+            'password' => \Illuminate\Support\Facades\Hash::make($nisn),
+            'updated_at' => now(),
+        ];
+        if (Schema::hasColumn('users', 'password_plain')) {
+            $update['password_plain'] = $nisn;
+        }
+        if (Schema::hasColumn('users', 'must_change_password')) {
+            $update['must_change_password'] = 1;
+        }
+        DB::table('users')->where('id', $account->id)->update($update);
+    }
+
+    protected function calculateSiswaCompletion(Siswa $siswa, ?string $effectiveFoto): array
+    {
+        $fields = [
+            !empty($siswa->nama),
+            !empty($siswa->nisn),
+            !empty($siswa->nik),
+            !empty($siswa->tempat_lahir) && !empty($siswa->tanggal_lahir),
+            !empty($siswa->agama),
+            !empty($siswa->alamat),
+            !empty($siswa->hp) || !empty($siswa->telepon),
+            !empty($siswa->ayah_nama) || !empty($siswa->ibu_nama),
+            !empty($siswa->id_kelas),
+            !empty($effectiveFoto),
+            !empty($siswa->file_kk),
+            !empty($siswa->ijazah_smp) || !empty($siswa->ijazah_sd),
+        ];
+        $filled = count(array_filter($fields));
+        $total = count($fields);
+        return [
+            'filled' => $filled,
+            'total' => $total,
+            'percent' => $total > 0 ? (int) round(($filled / $total) * 100) : 0,
+        ];
     }
 
     protected function extractSiswaPayload(Request $request): array
     {
-        $input = $request->except(['_token', '_method', 'active_tab', 'foto', 'ijazah_sd', 'ijazah_smp', 'ijazah_sma', 'skl', 'e_ijazah', 'file_kk', 'file_sktm', 'file_slip_gaji', 'file_bansos']);
+        $input = $request->except(['_token', '_method', 'active_tab', 'hapus_foto', 'reset_password_nisn', 'create_account', 'foto', 'ijazah_sd', 'ijazah_smp', 'ijazah_sma', 'skl', 'e_ijazah', 'file_kk', 'file_sktm', 'file_slip_gaji', 'file_bansos']);
 
         // Normalize parent field aliases (both nama_ayah and ayah_nama conventions)
         $aliases = [

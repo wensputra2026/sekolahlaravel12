@@ -27,50 +27,15 @@ $profileUrl = $isActiveSiswa
 
 $activityUrl = $isActiveAdmin ? url('admin/activity') : (!$isActiveSiswa ? url('gtk/activity_log') : null);
 
-// Resolve photo & gender from user / siswa / gtk so missing photos use gender-specific avatar
-$rawPhoto = $user?->photo ?? null;
-$gender = null;
-$folder = $isActiveSiswa ? 'siswa' : ($isActiveAdmin ? 'users' : 'gtk');
-
-if ($isActiveSiswa && $user) {
-    $siswaRec = \Illuminate\Support\Facades\DB::table('siswa')
-        ->where(function ($q) use ($user) {
-            if (\Illuminate\Support\Facades\Schema::hasColumn('siswa', 'user_id')) {
-                $q->where('user_id', $user->id);
-            }
-            if (!empty($user->username)) {
-                $q->orWhere('nisn', $user->username)->orWhere('nipd', $user->username);
-            }
-            if (!empty($user->email)) {
-                $q->orWhere('email', $user->email);
-            }
-        })
-        ->first();
-    if ($siswaRec) {
-        $rawPhoto = $rawPhoto ?: ($siswaRec->foto ?? null);
-        $gender = $siswaRec->jk ?? $siswaRec->jenis_kelamin ?? null;
-    }
-} elseif (!$isActiveAdmin && $user) {
-    $gtkRec = \Illuminate\Support\Facades\DB::table('gtk')
-        ->where(function ($q) use ($user) {
-            if (\Illuminate\Support\Facades\Schema::hasColumn('gtk', 'user_id')) {
-                $q->where('user_id', $user->id);
-            }
-            if (!empty($user->username)) {
-                $q->orWhere('nip', $user->username)->orWhere('nuptk', $user->username)->orWhere('nik', $user->username);
-            }
-            if (!empty($user->email)) {
-                $q->orWhere('email', $user->email);
-            }
-        })
-        ->first();
-    if ($gtkRec) {
-        $rawPhoto = $rawPhoto ?: ($gtkRec->foto ?? null);
-        $gender = $gtkRec->jk ?? $gtkRec->jenis_kelamin ?? null;
-    }
+// Resolve unified photo URL (identical across APK, Header, and Chat)
+if ($user instanceof \App\Models\User) {
+    $userPhotoUrl = $user->avatar_url;
+} else {
+    $rawPhoto = $user?->photo ?? null;
+    $gender = null;
+    $folder = $isActiveSiswa ? 'siswa' : ($isActiveAdmin ? 'users' : 'gtk');
+    $userPhotoUrl = person_avatar($rawPhoto, $gender, $folder);
 }
-
-$userPhotoUrl = person_avatar($rawPhoto, $gender, $folder);
 @endphp
 
 <x-ui.dropdown-menu>

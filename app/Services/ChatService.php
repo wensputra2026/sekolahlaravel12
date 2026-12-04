@@ -1061,18 +1061,33 @@ class ChatService
             : collect();
 
         $map = [];
+        $siswaResolvedMap = $siswaPhotos->isNotEmpty()
+            ? PhotoSyncService::batchResolveSiswaPhotos($siswaPhotos->values())
+            : [];
+
         foreach ($users as $u) {
             $uid = (int) $u->id;
             if (!empty($u->id_gtk) && $gtkPhotos->has($u->id_gtk)) {
                 $g = $gtkPhotos->get($u->id_gtk);
-                $map[$uid] = person_avatar($g->foto ?? ($u->photo ?? null), $g->jk ?? null, 'gtk');
+                $gtkRel = PhotoSyncService::resolveExistingRelativePath($g->foto ?? null, 'gtk');
+                $userRel = PhotoSyncService::resolveExistingRelativePath($u->photo ?? null, 'gtk');
+                $chosen = ($gtkRel && $userRel && $gtkRel !== $userRel)
+                    ? ((@filemtime(public_path($userRel)) ?: 0) > (@filemtime(public_path($gtkRel)) ?: 0) ? $userRel : $gtkRel)
+                    : ($gtkRel ?: $userRel);
+                $map[$uid] = person_avatar($chosen, $g->jk ?? null, 'gtk');
             } elseif (!empty($u->id_siswa) && $siswaPhotos->has($u->id_siswa)) {
                 $s = $siswaPhotos->get($u->id_siswa);
-                $map[$uid] = person_avatar($s->foto ?? ($u->photo ?? null), $s->jk ?? null, 'siswa');
+                $siswaRel = $siswaResolvedMap[(int) $s->id] ?? PhotoSyncService::resolveExistingRelativePath($s->foto ?? null, 'siswa');
+                $userRel = PhotoSyncService::resolveExistingRelativePath($u->photo ?? null, 'siswa');
+                $chosen = ($siswaRel && $userRel && $siswaRel !== $userRel)
+                    ? ((@filemtime(public_path($userRel)) ?: 0) > (@filemtime(public_path($siswaRel)) ?: 0) ? $userRel : $siswaRel)
+                    : ($siswaRel ?: $userRel);
+                $map[$uid] = person_avatar($chosen, $s->jk ?? null, 'siswa');
             } elseif (!empty($u->photo)) {
-                $map[$uid] = upload_url($u->photo);
+                $folder = strtolower((string) ($u->role ?? '')) === 'siswa' ? 'siswa' : 'gtk';
+                $map[$uid] = person_avatar($u->photo, null, $folder);
             } else {
-                $map[$uid] = person_avatar(null, null, 'gtk');
+                $map[$uid] = person_avatar(null, null, strtolower((string) ($u->role ?? '')) === 'siswa' ? 'siswa' : 'gtk');
             }
         }
         return $map;

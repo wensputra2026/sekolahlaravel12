@@ -85,12 +85,14 @@ class SiswaPortalController extends Controller
         $siswa = $this->resolveSiswa($request);
         $kelas = $siswa && $siswa->id_kelas ? DB::table('kelas')->where('id', $siswa->id_kelas)->first() : null;
         $agamaList = Schema::hasTable('ref_agama') ? DB::table('ref_agama')->orderBy('nama')->pluck('nama')->toArray() : ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'];
+        $effectiveFoto = $siswa ? \App\Services\PhotoSyncService::resolveSiswaPhoto($siswa, auth()->user()) : null;
 
         return view('pages.siswa.profil', [
             'title' => 'Profil Saya (Siswa)',
             'siswa' => $siswa,
             'kelas' => $kelas,
             'agamaList' => $agamaList,
+            'effectiveFoto' => $effectiveFoto,
         ]);
     }
 
@@ -99,14 +101,18 @@ class SiswaPortalController extends Controller
         $siswa = $this->resolveSiswa($request);
         if (!$siswa) return redirect()->back()->with('error', 'Data siswa tidak ditemukan.');
 
+        if ($request->hasFile('foto')) {
+            $request->validate(['foto' => 'image|mimes:jpg,jpeg,png,webp|max:2048']);
+        }
+
         $allowedCols = [
             'jk', 'nik', 'no_kk', 'tempat_lahir', 'tanggal_lahir', 'no_registrasi_akta_lahir', 'agama',
             'alamat', 'rt', 'rw', 'dusun', 'kelurahan', 'kecamatan', 'kode_pos',
             'jenis_tinggal', 'alat_transportasi', 'telepon', 'hp', 'email',
-            'nama_ayah', 'tahun_lahir_ayah', 'pendidikan_ayah', 'pekerjaan_ayah', 'penghasilan_ayah', 'nik_ayah',
-            'nama_ibu', 'tahun_lahir_ibu', 'pendidikan_ibu', 'pekerjaan_ibu', 'penghasilan_ibu', 'nik_ibu',
-            'nama_wali', 'tahun_lahir_wali', 'pendidikan_wali', 'pekerjaan_wali', 'penghasilan_wali', 'nik_wali',
-            'tinggi_badan', 'berat_badan', 'jarak_rumah', 'waktu_tempuh', 'jumlah_saudara',
+            'ayah_nama', 'ayah_tahun_lahir', 'ayah_jenjang_pendidikan', 'ayah_pekerjaan', 'ayah_penghasilan', 'ayah_nik',
+            'ibu_nama', 'ibu_tahun_lahir', 'ibu_jenjang_pendidikan', 'ibu_pekerjaan', 'ibu_penghasilan', 'ibu_nik',
+            'wali_nama', 'wali_tahun_lahir', 'wali_jenjang_pendidikan', 'wali_pekerjaan', 'wali_penghasilan', 'wali_nik',
+            'tinggi_badan', 'berat_badan', 'jarak_rumah_ke_sekolah_km', 'jml_saudara_kandung',
         ];
 
         $existingCols = Schema::getColumnListing('siswa');
@@ -117,23 +123,67 @@ class SiswaPortalController extends Controller
             }
         }
 
-        if ($request->hasFile('foto')) {
-            $request->validate(['foto' => 'image|mimes:jpg,jpeg,png,webp|max:2048']);
-            $dir = public_path('uploads/siswa');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $fname = 'siswa_' . $siswa->id . '_' . time() . '.' . $request->file('foto')->getClientOriginalExtension();
-            $request->file('foto')->move($dir, $fname);
-            if (in_array('foto', $existingCols, true)) {
-                $update['foto'] = 'uploads/siswa/' . $fname;
+        // Also map legacy form input names (`nama_ayah`, `pendidikan_ayah`, etc.) if sent
+        $legacyMap = [
+            'nama_ayah' => 'ayah_nama', 'nik_ayah' => 'ayah_nik', 'pekerjaan_ayah' => 'ayah_pekerjaan', 'pendidikan_ayah' => 'ayah_jenjang_pendidikan',
+            'nama_ibu' => 'ibu_nama', 'nik_ibu' => 'ibu_nik', 'pekerjaan_ibu' => 'ibu_pekerjaan', 'pendidikan_ibu' => 'ibu_jenjang_pendidikan',
+            'nama_wali' => 'wali_nama', 'nik_wali' => 'wali_nik', 'pekerjaan_wali' => 'wali_pekerjaan', 'pendidikan_wali' => 'wali_jenjang_pendidikan',
+            'jumlah_saudara' => 'jml_saudara_kandung',
+        ];
+        foreach ($legacyMap as $inKey => $dbCol) {
+            if (in_array($dbCol, $existingCols, true) && $request->has($inKey) && !array_key_exists($dbCol, $update)) {
+                $update[$dbCol] = $request->input($inKey);
             }
         }
 
-        $update['updated_at'] = now();
-        DB::table('siswa')->where('id', $siswa->id)->update($update);
+        $newPhotoRel = null;
+        $photoChanged = false;
+
+        if ($request->boolean('hapus_foto') && !$request->hasFile('foto')) {
+            $oldRel = \App\Services\PhotoSyncService::resolveExistingRelativePath($siswa->foto ?? null, 'siswa');
+            if ($oldRel && str_starts_with($oldRel, 'uploads/siswa/') && is_file(public_path($oldRel))) {
+                @unlink(public_path($oldRel));
+            }
+            if (in_array('foto', $existingCols, true)) {
+                $update['foto'] = null;
+            }
+            $newPhotoRel = null;
+            $photoChanged = true;
+        } elseif ($request->hasFile('foto')) {
+            $dir = public_path('uploads/siswa');
+            if (!is_dir($dir)) {
+                mkdir($dir, 0755, true);
+            }
+            $ext = strtolower($request->file('foto')->getClientOriginalExtension() ?: 'jpg');
+            $fname = 'siswa_' . $siswa->id . '_' . time() . '_' . Str::random(4) . '.' . $ext;
+            $request->file('foto')->move($dir, $fname);
+            $newPhotoRel = 'uploads/siswa/' . $fname;
+
+            $oldRel = \App\Services\PhotoSyncService::resolveExistingRelativePath($siswa->foto ?? null, 'siswa');
+            if ($oldRel && $oldRel !== $newPhotoRel && str_starts_with($oldRel, 'uploads/siswa/') && is_file(public_path($oldRel))) {
+                @unlink(public_path($oldRel));
+            }
+
+            if (in_array('foto', $existingCols, true)) {
+                $update['foto'] = $newPhotoRel;
+            }
+            $photoChanged = true;
+        }
+
+        if (in_array('updated_at', $existingCols, true)) {
+            $update['updated_at'] = now();
+        }
+        if (!empty($update)) {
+            DB::table('siswa')->where('id', $siswa->id)->update($update);
+        }
+
+        if ($photoChanged) {
+            \App\Services\PhotoSyncService::syncSiswaPhoto((int) $siswa->id, $newPhotoRel, auth()->id());
+        }
 
         return redirect()->back()
             ->with('active_tab', $request->input('active_tab', 'pribadi'))
-            ->with('success', 'Profil biodata siswa berhasil diperbarui.');
+            ->with('success', $photoChanged ? 'Foto & profil siswa berhasil diperbarui dan disinkronkan.' : 'Profil biodata siswa berhasil diperbarui.');
     }
 
     public function skl(Request $request)
@@ -855,20 +905,6 @@ class SiswaPortalController extends Controller
 
         DB::table('users')->where('id', $user->id)->update($update);
         session()->forget('must_change_password');
-
-        if (Schema::hasTable('activity_logs')) {
-            try {
-                DB::table('activity_logs')->insert([
-                    'user_id' => $user->id,
-                    'role' => $user->role,
-                    'action' => 'ganti_password_pertama',
-                    'description' => 'Siswa mengganti kata sandi default NISN saat login pertama',
-                    'ip_address' => $request->ip(),
-                    'created_at' => now(),
-                ]);
-            } catch (\Throwable) {
-            }
-        }
 
         if (is_native_mobile_app($request)) {
             return redirect()->route('mobile.home')->with('success', 'Kata sandi baru berhasil disimpan! Selamat datang di Portal Siswa.');

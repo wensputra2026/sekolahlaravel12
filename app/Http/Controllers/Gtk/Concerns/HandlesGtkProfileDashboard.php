@@ -655,20 +655,6 @@ trait HandlesGtkProfileDashboard
 
     private function logGtkActivity(string $action, string $description): void
     {
-        if (!Schema::hasTable('activity_logs')) {
-            return;
-        }
-        try {
-            DB::table('activity_logs')->insert([
-                'user_id' => auth()->id(),
-                'action' => $action,
-                'description' => $description,
-                'ip_address' => request()->ip(),
-                'user_agent' => substr((string) request()->userAgent(), 0, 250),
-                'created_at' => now(),
-            ]);
-        } catch (\Throwable $e) {
-            // ignore logging failures
-        }
+        \App\Services\ActivityLogService::log($action, $description);
     }
 }

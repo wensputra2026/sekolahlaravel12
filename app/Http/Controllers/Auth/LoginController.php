@@ -171,19 +171,18 @@ class LoginController extends Controller
         }
 
         // Log login activity
-        if (Schema::hasTable('activity_logs')) {
-            try {
-                DB::table('activity_logs')->insert([
-                    'user_id' => $user->id,
-                    'role' => $user->role,
-                    'action' => 'login',
-                    'description' => 'User logged in',
-                    'ip_address' => $request->ip(),
-                    'created_at' => now(),
-                ]);
-            } catch (\Throwable $e) {
-            }
+        $deviceLabel = \App\Services\ActivityLogService::detectDevice($request);
+        $actorLabel = $user->name ?: ($user->email ?: 'Pengguna');
+        $loginDesc = "{$actorLabel} berhasil login sebagai " . strtoupper((string) $user->role) . " via {$deviceLabel}";
+        if ($forceSiswaPasswordChange) {
+            $loginDesc .= ' (diarahkan wajib ganti password default NISN)';
         }
+        \App\Services\ActivityLogService::log('login', $loginDesc, $user, $request, [
+            'status' => 200,
+            'identifier' => (string) ($request->input('email') ?? $user->username ?? $user->email ?? ''),
+            'force_password_change' => $forceSiswaPasswordChange,
+            'available_roles_count' => count($availableRoles),
+        ]);
 
         if ($forceSiswaPasswordChange) {
             return redirect()->route('siswa.force_password');
@@ -214,18 +213,16 @@ class LoginController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
-        if (Auth::check() && Schema::hasTable('activity_logs')) {
-            try {
-                DB::table('activity_logs')->insert([
-                    'user_id' => Auth::id(),
-                    'role' => Auth::user()->role ?? 'user',
-                    'action' => 'logout',
-                    'description' => 'User logged out',
-                    'ip_address' => $request->ip(),
-                    'created_at' => now(),
-                ]);
-            } catch (\Throwable $e) {
-            }
+        if (Auth::check()) {
+            $logoutUser = Auth::user();
+            $deviceLabel = \App\Services\ActivityLogService::detectDevice($request);
+            \App\Services\ActivityLogService::log(
+                'logout',
+                ($logoutUser->name ?: 'Pengguna') . ' keluar (logout) dari sistem via ' . $deviceLabel,
+                $logoutUser,
+                $request,
+                ['status' => 200]
+            );
         }
 
         Auth::logout();

@@ -55,8 +55,8 @@ trait ResolvesPortalContext
             $s = DB::table('siswa')->where('id', $request->preview_siswa_id)->first();
             if ($s) return $s;
         }
-        if ($user && !empty($user->id_siswa)) {
-            $s = DB::table('siswa')->where('id', $user->id_siswa)->first();
+        if ($user) {
+            $s = \App\Services\PhotoSyncService::resolveActiveSiswaForUser($user);
             if ($s) return $s;
         }
         return DB::table('siswa')->where('status', 'Aktif')->orderBy('id', 'asc')->first()

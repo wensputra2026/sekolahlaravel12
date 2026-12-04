@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\EnforceArchiveYearLock::class,
             \App\Http\Middleware\SeoRobotsHeader::class,
             \App\Http\Middleware\MinifyPublicHtml::class,
+            \App\Http\Middleware\RecordUserActivity::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

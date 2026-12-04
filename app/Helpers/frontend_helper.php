@@ -492,8 +492,10 @@ if (! function_exists('person_avatar')) {
                 'uploads/' . basename($rel),
             ];
             foreach ($candidates as $cand) {
-                if (file_exists(public_path($cand))) {
-                    return asset($cand);
+                $fullPath = public_path($cand);
+                if (file_exists($fullPath)) {
+                    $ver = @filemtime($fullPath) ?: '';
+                    return asset($cand) . ($ver ? '?v=' . $ver : '');
                 }
             }
         }

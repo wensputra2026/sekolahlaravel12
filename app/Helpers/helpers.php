@@ -74,32 +74,8 @@ if (!function_exists('log_activity')) {
      */
     function log_activity($action, $description = null) {
         try {
-            if (Schema::hasTable('activity_logs')) {
-                $userId = null;
-                $role = null;
-
-                if (auth()->check()) {
-                    $user = auth()->user();
-                    $userId = $user->id;
-                    $role = $user->role ?? 'user';
-                } elseif (session()->has('user')) {
-                    $sessUser = session('user');
-                    $userId = is_array($sessUser) ? ($sessUser['id'] ?? null) : ($sessUser->id ?? null);
-                    $role = is_array($sessUser) ? ($sessUser['role'] ?? null) : ($sessUser->role ?? null);
-                } elseif (session()->has('id')) {
-                    $userId = session('id');
-                    $role = session('role') ?? 'guest';
-                }
-
-                DB::table('activity_logs')->insert([
-                    'user_id' => $userId,
-                    'role' => $role ?? 'guest',
-                    'action' => $action,
-                    'description' => is_array($description) ? json_encode($description, JSON_UNESCAPED_UNICODE) : (string) $description,
-                    'ip_address' => request()->ip() ?? '127.0.0.1',
-                    'created_at' => now(),
-                ]);
-            }
+            $desc = is_array($description) ? json_encode($description, JSON_UNESCAPED_UNICODE) : (string) $description;
+            \App\Services\ActivityLogService::log((string) $action, $desc);
         } catch (\Throwable $e) {
             Log::warning('log_activity failed: ' . $e->getMessage());
         }

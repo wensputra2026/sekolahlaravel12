@@ -123,14 +123,15 @@
             </div>
 
             <div x-show="tab === 'foto'" x-cloak class="flex flex-col sm:flex-row items-center gap-6"
-                 x-data="{ preview: @js(person_avatar($siswa->foto ?? null, $siswa->jk ?? $siswa->jenis_kelamin ?? null, 'siswa')) }">
-                <div class="h-28 w-28 rounded-2xl border border-gray-200 bg-gray-50 overflow-hidden flex items-center justify-center dark:border-gray-700 dark:bg-gray-800">
+                 x-data="{ preview: @js(person_avatar($effectiveFoto ?? ($siswa->foto ?? null), $siswa->jk ?? $siswa->jenis_kelamin ?? null, 'siswa')) }">
+                <div class="h-28 w-28 rounded-2xl border border-gray-200 bg-gray-50 overflow-hidden flex items-center justify-center dark:border-gray-700 dark:bg-gray-800 shrink-0">
                     <img :src="preview" alt="Foto Siswa" class="h-full w-full object-cover">
                 </div>
-                <div class="space-y-2">
+                <div class="space-y-2.5">
                     <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300">Unggah Foto Profil Baru (JPG/PNG/WebP, maks 2MB)</label>
                     <input type="file" name="foto" accept="image/*" @change="const f = $event.target.files?.[0]; if (f) preview = URL.createObjectURL(f);"
-                           class="block text-xs text-gray-600 file:me-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-700">
+                           class="block text-xs text-gray-600 file:me-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-700 cursor-pointer">
+                    <p class="text-[11px] text-gray-400">Foto akan otomatis tersinkronisasi di Beranda APK, Profil, Chat, dan Data Induk Siswa.</p>
                 </div>
             </div>
         </div>

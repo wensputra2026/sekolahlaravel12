@@ -152,7 +152,7 @@
                             <td class="px-5 py-4">
                                 <div class="flex items-center gap-3">
                                     <div class="size-10 rounded-full bg-slate-100 border border-gray-200 dark:bg-gray-800 dark:border-gray-700 flex items-center justify-center shrink-0 overflow-hidden">
-                                        <img src="{{ person_avatar($row->foto ?? null, $row->jk ?? $row->jenis_kelamin ?? null, 'siswa') }}" alt="{{ $row->nama }}" class="size-full object-cover" loading="lazy">
+                                        <img src="{{ person_avatar($row->effective_foto ?? $row->foto ?? null, $row->jk ?? $row->jenis_kelamin ?? null, 'siswa') }}" alt="{{ $row->nama }}" class="size-full object-cover" loading="lazy">
                                     </div>
                                     <div>
                                         <div class="font-bold text-gray-800 dark:text-white/90">{{ $row->nama }}</div>
