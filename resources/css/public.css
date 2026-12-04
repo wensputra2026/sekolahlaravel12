@@ -27,6 +27,7 @@ html { scroll-behavior: smooth; }
   body.public-site button, body.public-site input, body.public-site textarea { font-family: inherit; }
 }
 [x-cloak] { display: none !important; }
+html:not(.aos-ready) [data-aos] { opacity: 1 !important; transform: none !important; }
 .public-container { @apply mx-auto w-full max-w-[1240px] px-6; }
 .public-skip-link { position: fixed; z-index: 1000; top: 12px; left: 12px; padding: 10px 16px; transform: translateY(-160%); border-radius: 8px; background: var(--public-ink); color: white !important; }
 .public-skip-link:focus { transform: translateY(0); }

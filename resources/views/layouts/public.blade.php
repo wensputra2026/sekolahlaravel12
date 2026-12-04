@@ -205,6 +205,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
     <link href="https://unpkg.com/aos@2.3.4/dist/aos.css" rel="stylesheet">
+    <style>html:not(.aos-ready) [data-aos]{opacity:1!important;transform:none!important}</style>
 
     @if(file_exists(public_path('hot')) || file_exists(public_path('build/manifest.json')))
         @vite(['resources/css/public.css', 'resources/js/public.js'])
@@ -361,6 +362,7 @@
     <x-public.navbar :public-site="$publicSite" />
     <main id="main-content">
         @yield('content')
+        @stack('scripts')
     </main>
     <x-public.footer :public-site="$publicSite" />
 
@@ -386,11 +388,10 @@
         <x-svg.arrow-up class="size-5" />
     </button>
     <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
-    <script defer src="https://unpkg.com/aos@2.3.4/dist/aos.js"></script>
+    <script defer src="https://unpkg.com/aos@2.3.4/dist/aos.js" onload="window.__initPublicAos && window.__initPublicAos()"></script>
     @if(!file_exists(public_path('hot')) && !file_exists(public_path('build/manifest.json')))
         <script type="module" src="{{ asset('public-build/public-app.js') }}"></script>
     @endif
-    @stack('scripts')
     <x-common.soft-nav />
 </body>
 </html>

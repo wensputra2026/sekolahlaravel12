@@ -209,6 +209,28 @@
         }
     }
 
+    function syncPublicNavActive(newDoc) {
+        const curNav = document.getElementById('public-navigation');
+        const newNav = newDoc.getElementById('public-navigation');
+        if (!curNav || !newNav) return;
+
+        const newActiveHrefs = new Set();
+        newNav.querySelectorAll('a.public-nav-link.is-active').forEach((a) => {
+            newActiveHrefs.add(a.getAttribute('href') || '');
+        });
+        curNav.querySelectorAll('a.public-nav-link').forEach((a) => {
+            a.classList.toggle('is-active', newActiveHrefs.has(a.getAttribute('href') || ''));
+        });
+
+        const newTriggers = newNav.querySelectorAll('button.public-nav-trigger');
+        const curTriggers = curNav.querySelectorAll('button.public-nav-trigger');
+        curTriggers.forEach((btn, idx) => {
+            const nb = newTriggers[idx];
+            if (!nb) return;
+            btn.classList.toggle('is-active', nb.classList.contains('is-active'));
+        });
+    }
+
     function executeInlineScripts(container) {
         container.querySelectorAll('script').forEach((oldScript) => {
             if (oldScript.src) {
@@ -335,6 +357,7 @@
 
                 syncSidebarActive(doc);
                 syncBottomNavActive(doc);
+                syncPublicNavActive(doc);
 
                 // Reset scroll of main content area only (sidebar stays untouched)
                 const scrollParent = main.closest('.overflow-y-auto');
@@ -344,7 +367,24 @@
                     window.scrollTo({ top: 0, behavior: 'instant' });
                 }
 
-                if (window.AOS && typeof window.AOS.refreshHard === 'function') {
+                // Ensure public [data-aos] sections render immediately and never stay stuck at opacity: 0
+                if (document.body.classList.contains('public-site')) {
+                    const aosNodes = main.querySelectorAll('[data-aos]');
+                    if (aosNodes.length) {
+                        const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+                        aosNodes.forEach((el) => {
+                            const rect = el.getBoundingClientRect();
+                            if (rect.top <= vh + 140 || rect.height === 0) {
+                                el.classList.add('aos-init', 'aos-animate');
+                            }
+                        });
+                    }
+                    if (typeof window.__initPublicAos === 'function') {
+                        try { window.__initPublicAos(main); } catch (_) {}
+                    } else if (window.AOS && typeof window.AOS.refreshHard === 'function') {
+                        try { window.AOS.refreshHard(); } catch (_) {}
+                    }
+                } else if (window.AOS && typeof window.AOS.refreshHard === 'function') {
                     try { window.AOS.refreshHard(); } catch (_) {}
                 }
             };

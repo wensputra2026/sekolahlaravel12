@@ -3,7 +3,76 @@ import Alpine from 'alpinejs';
 window.Alpine = Alpine;
 Alpine.start();
 
-document.addEventListener('DOMContentLoaded', () => {
+function revealVisibleAos(root) {
+    const scope = root && typeof root.querySelectorAll === 'function' ? root : document;
+    const nodes = scope.querySelectorAll('[data-aos]');
+    if (!nodes.length) return;
+
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    nodes.forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= vh + 120 || rect.height === 0) {
+            el.classList.add('aos-init', 'aos-animate');
+        }
+    });
+}
+
+function initPublicAos(root) {
+    const scope = root && typeof root.querySelectorAll === 'function' ? root : document;
+    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (!window.AOS || prefersReduced) {
+        document.documentElement.classList.remove('aos-ready');
+        scope.querySelectorAll('[data-aos]').forEach((el) => {
+            el.classList.add('aos-init', 'aos-animate');
+        });
+        return;
+    }
+
+    try {
+        if (!window.__publicAosInitialized) {
+            window.AOS.init({
+                duration: 550,
+                easing: 'ease-out-quart',
+                once: true,
+                offset: 40,
+                disable: prefersReduced,
+            });
+            window.__publicAosInitialized = true;
+            document.documentElement.classList.add('aos-ready');
+        } else if (typeof window.AOS.refreshHard === 'function') {
+            window.AOS.refreshHard();
+        }
+    } catch (_) {
+        document.documentElement.classList.remove('aos-ready');
+        scope.querySelectorAll('[data-aos]').forEach((el) => {
+            el.classList.add('aos-init', 'aos-animate');
+        });
+        return;
+    }
+
+    requestAnimationFrame(() => {
+        revealVisibleAos(scope);
+        requestAnimationFrame(() => {
+            if (window.AOS && typeof window.AOS.refresh === 'function') {
+                try { window.AOS.refresh(); } catch (_) {}
+            }
+            revealVisibleAos(scope);
+        });
+    });
+
+    setTimeout(() => revealVisibleAos(scope), 300);
+}
+
+window.__initPublicAos = initPublicAos;
+
+function bootPublicSite() {
+    if (window.__publicSiteBooted) {
+        initPublicAos(document);
+        return;
+    }
+    window.__publicSiteBooted = true;
+
     const backToTop = document.querySelector('#public-back-to-top');
     if (backToTop) {
         const updateBackToTop = () => {
@@ -15,9 +84,7 @@ document.addEventListener('DOMContentLoaded', () => {
         backToTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
     }
 
-    if (window.AOS) {
-        window.AOS.init({ duration: 650, easing: 'ease-out-quart', once: true, offset: 70, disable: window.matchMedia('(prefers-reduced-motion: reduce)').matches });
-    }
+    initPublicAos(document);
 
     const menu = document.querySelector('.public-navigation');
     const menuToggle = document.querySelector('.public-menu-toggle');
@@ -44,8 +111,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    const contactForm = document.querySelector('#public-contact-form');
-    contactForm?.addEventListener('submit', (event) => {
+    document.addEventListener('submit', (event) => {
+        const contactForm = event.target?.closest ? event.target.closest('#public-contact-form') : null;
+        if (!contactForm) return;
         event.preventDefault();
         const fields = new FormData(contactForm);
         const subject = encodeURIComponent(String(fields.get('subject') || 'Pesan dari website'));
@@ -57,4 +125,13 @@ document.addEventListener('DOMContentLoaded', () => {
         ].join('\n'));
         window.location.href = `mailto:info@smanbenlutu.sch.id?subject=${subject}&body=${body}`;
     });
-});
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootPublicSite, { once: true });
+} else {
+    bootPublicSite();
+}
+
+window.addEventListener('load', () => initPublicAos(document));
+window.addEventListener('pageshow', () => initPublicAos(document));

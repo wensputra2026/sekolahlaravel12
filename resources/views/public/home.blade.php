@@ -42,6 +42,7 @@
 
                 initHero() {
                     this.$nextTick(() => {
+                        if (typeof Swiper === 'undefined' || !this.$refs.heroContainer) return;
                         const self = this;
                         /* Use rewind instead of loop when video/YouTube slides exist so Swiper never detaches/reloads iframe DOM nodes */
                         const useLoop = this.hasMultipleSlides && !this.hasMediaVideo;
