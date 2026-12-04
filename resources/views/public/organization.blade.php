@@ -108,11 +108,11 @@
         border-radius: 14px;
     }
 
-    /* Crisp Square Portraits (strict fixed sizes so photos NEVER blow up) */
+    /* Crisp Circular Portraits (strict fixed sizes so photos NEVER blow up) */
     .sman-photo-lg {
         width: 64px;
         height: 64px;
-        border-radius: 10px;
+        border-radius: 9999px;
         overflow: hidden;
         border: 3px solid #facc15;
         background: #ffffff;
@@ -122,7 +122,7 @@
     .sman-photo-md {
         width: 56px;
         height: 56px;
-        border-radius: 8px;
+        border-radius: 9999px;
         overflow: hidden;
         border: 2.5px solid #e0ecff;
         background: #ffffff;
@@ -132,7 +132,7 @@
     .sman-photo-sm {
         width: 46px;
         height: 46px;
-        border-radius: 8px;
+        border-radius: 9999px;
         overflow: hidden;
         border: 2px solid #e0ecff;
         background: #ffffff;
@@ -141,7 +141,7 @@
     .sman-photo-wk {
         width: 56px;
         height: 56px;
-        border-radius: 8px;
+        border-radius: 9999px;
         overflow: hidden;
         border: 2.5px solid #1d4ed8;
         background: #ffffff;
@@ -632,7 +632,7 @@
                 <!-- TIER 5: PESERTA DIDIK (Base Banner flanked by Siswa & Siswi Avatars) -->
                 <div class="flex justify-center">
                     <a href="{{ route('public.students') }}" class="sman-pd-banner flex items-center justify-center gap-4 sm:gap-6 px-5 sm:px-8 py-3.5 sm:py-4 hover:brightness-110 transition no-underline max-w-lg w-full">
-                        <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 border-amber-300 bg-white shrink-0 shadow-md">
+                        <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-amber-300 bg-white shrink-0 shadow-md">
                             <img src="{{ $pd['avatar_l'] }}" alt="Siswa Laki-laki" class="sman-photo-img">
                         </div>
                         <div class="text-center flex-1 min-w-0">
@@ -641,7 +641,7 @@
                                 {{ number_format($pd['total_siswa']) }} Siswa Aktif &bull; {{ $pd['total_rombel'] }} Rombongan Belajar
                             </div>
                         </div>
-                        <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 border-amber-300 bg-white shrink-0 shadow-md">
+                        <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-amber-300 bg-white shrink-0 shadow-md">
                             <img src="{{ $pd['avatar_p'] }}" alt="Siswi Perempuan" class="sman-photo-img">
                         </div>
                     </a>
@@ -719,7 +719,7 @@
                         <span class="inline-block rounded-full bg-amber-400/20 border border-amber-400/35 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-300" x-text="selected.group"></span>
                     </div>
                     <div class="px-6 pb-6 -mt-10 text-center">
-                        <div class="w-24 h-24 rounded-2xl overflow-hidden border-4 border-white shadow-lg mx-auto bg-slate-100">
+                        <div class="w-24 h-24 rounded-full overflow-hidden border-4 border-white shadow-lg mx-auto bg-slate-100">
                             <img :src="selected.avatar_url" :alt="selected.display_name" class="sman-photo-img">
                         </div>
                         <h3 class="mt-3 text-lg font-extrabold text-gray-900" x-text="selected.display_name"></h3>
