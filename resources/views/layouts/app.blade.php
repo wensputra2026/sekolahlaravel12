@@ -246,6 +246,7 @@
                 <div class="p-3 sm:p-4 xl:p-6 w-full {{ $isNativeMobileApp ? 'pb-24' : '' }}">
                     @yield('content')
                 </div>
+                @stack('scripts')
             </main>
         </div>
 
@@ -297,7 +298,5 @@
     <x-chat.global-sound-notifier />
     <x-mobile.gps-guard />
 </body>
-
-@stack('scripts')
 
 </html>

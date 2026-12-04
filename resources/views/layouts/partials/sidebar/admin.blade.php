@@ -1,5 +1,5 @@
 @php
-    $sec = fn (string $label) => '<li class="pt-3 pb-1 list-none"><h2 class="text-[11px] uppercase flex leading-[18px] text-gray-400 dark:text-gray-500 font-bold tracking-wider"><span class="truncate px-3" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">' . $label . '</span><span class="truncate text-center w-full tracking-widest" x-show="!$store.sidebar.isExpanded && !$store.sidebar.isHovered && !$store.sidebar.isMobileOpen">&#8226;&#8226;&#8226;</span></h2></li>';
+    $sec = fn (string $label) => '<li class="pt-3 pb-1 list-none"><h2 class="text-[11px] uppercase flex leading-[18px] text-gray-400 dark:text-gray-500 font-bold tracking-wider"><span class="truncate px-3" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">' . $label . '</span><span x-cloak class="truncate text-center w-full tracking-widest" x-show="!$store.sidebar.isExpanded && !$store.sidebar.isHovered && !$store.sidebar.isMobileOpen">&#8226;&#8226;&#8226;</span></h2></li>';
     $isDashActive = request()->is('admin') || request()->is('admin/dashboard') || request()->is('ecommerce');
     $isMasterOpen = ((request()->is('admin/master/*') || request()->is('admin/alumni*')) && !request()->is('admin/master/ref*') && !request()->is('admin/master/agama*'));
     $isRefOpen = (request()->is('admin/master/ref*') || request()->is('admin/master/agama*'));
@@ -37,7 +37,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div @if(!$isMasterOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('admin/master/mata_pelajaran') }}" class="menu-dropdown-item {{ request()->is('admin/master/mata_pelajaran*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.book class="size-4 shrink-0 opacity-80" /><span>Mata Pelajaran</span></a></li>
             <li><a href="{{ url('admin/master/jurusan') }}" class="menu-dropdown-item {{ request()->is('admin/master/jurusan*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.building class="size-4 shrink-0 opacity-80" /><span>Jurusan</span></a></li>
@@ -62,7 +62,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div @if(!$isRefOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             @foreach([
                 ['admin/master/agama', 'globe', 'Data Agama'],
@@ -98,7 +98,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div @if(!$isAkadOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('calendar') }}" class="menu-dropdown-item {{ request()->is('calendar*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.calendar class="size-4 shrink-0 opacity-80" /><span>Kalender Akademik</span></a></li>
             <li><a href="{{ url('admin/akademik/pindah_kelas') }}" class="menu-dropdown-item {{ request()->is('admin/akademik/pindah_kelas*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.arrow-right class="size-4 shrink-0 opacity-80" /><span>Pindah Kelas</span></a></li>
@@ -118,7 +118,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div @if(!$isPpdbOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('admin/ppdb/settings') }}" class="menu-dropdown-item {{ request()->is('admin/ppdb/settings*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.gear class="size-4 shrink-0 opacity-80" /><span>Pengaturan</span></a></li>
             <li><a href="{{ url('admin/ppdb/registrations') }}" class="menu-dropdown-item {{ request()->is('admin/ppdb/registrations*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.users class="size-4 shrink-0 opacity-80" /><span>Calon PD Baru</span></a></li>
@@ -141,7 +141,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div @if(!$isMonOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('admin/jurnal') }}" class="menu-dropdown-item {{ request()->is('admin/jurnal*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.book class="size-4 shrink-0 opacity-80" /><span>Jurnal Mengajar</span></a></li>
             <li><a href="{{ url('admin/asesmen') }}" class="menu-dropdown-item {{ request()->is('admin/asesmen*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.bar-chart class="size-4 shrink-0 opacity-80" /><span>Asesmen &amp; Nilai</span></a></li>
@@ -161,7 +161,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div @if(!$isAbsenOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('admin/absensi/settings') }}" class="menu-dropdown-item {{ request()->is('admin/absensi/settings*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.gear class="size-4 shrink-0 opacity-80" /><span>Pengaturan Lokasi</span></a></li>
             <li><a href="{{ url('admin/absensi/wajah') }}" class="menu-dropdown-item {{ request()->is('admin/absensi/wajah*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.camera class="size-4 shrink-0 opacity-80" /><span>Pendaftaran Wajah</span></a></li>
@@ -180,7 +180,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div @if(!$isPubOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             @foreach([
                 ['admin/halaman', 'file', 'Halaman Statis'],
@@ -212,7 +212,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div @if(!$isMediaOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('admin/galeri/foto') }}" class="menu-dropdown-item {{ request()->is('admin/galeri/foto*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.image class="size-4 shrink-0 opacity-80" /><span>Galeri Foto</span></a></li>
             <li><a href="{{ url('admin/galeri/video') }}" class="menu-dropdown-item {{ request()->is('admin/galeri/video*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.video class="size-4 shrink-0 opacity-80" /><span>Galeri Video</span></a></li>
@@ -240,7 +240,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div @if(!$isInteraksiOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('admin/bukutamu') }}" class="menu-dropdown-item {{ request()->is('admin/bukutamu*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.book class="size-4 shrink-0 opacity-80" /><span>Buku Tamu</span></a></li>
             <li><a href="{{ url('admin/kontak') }}" class="menu-dropdown-item {{ request()->is('admin/kontak*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.envelope class="size-4 shrink-0 opacity-80" /><span>Pesan Hubungi Kami</span></a></li>
@@ -268,7 +268,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div @if(!$isUsersOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('admin/users/admin') }}" class="menu-dropdown-item {{ request()->is('admin/users/admin*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.shield class="size-4 shrink-0 opacity-80" /><span>Admin</span></a></li>
             <li><a href="{{ url('admin/users/gtk') }}" class="menu-dropdown-item {{ request()->is('admin/users/gtk*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.user-circle class="size-4 shrink-0 opacity-80" /><span>GTK</span></a></li>
@@ -286,7 +286,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div @if(!$isActOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('admin/activity') }}" class="menu-dropdown-item {{ request()->is('admin/activity') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.list class="size-4 shrink-0 opacity-80" /><span>Semua Aktivitas</span></a></li>
             <li><a href="{{ url('admin/activity/gtk') }}" class="menu-dropdown-item {{ request()->is('admin/activity/gtk*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.users class="size-4 shrink-0 opacity-80" /><span>Aktivitas GTK</span></a></li>

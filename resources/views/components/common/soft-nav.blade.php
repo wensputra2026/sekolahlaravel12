@@ -2,12 +2,6 @@
     html {
         scrollbar-gutter: stable;
     }
-    #main-content {
-        transition: opacity 150ms ease;
-    }
-    #main-content.soft-nav-leaving {
-        opacity: 0.35;
-    }
     #soft-nav-bar {
         position: fixed;
         top: 0;
@@ -29,6 +23,12 @@
 
     const bar = document.getElementById('soft-nav-bar');
     let activeController = null;
+    const loadedExternalScripts = new Set(
+        Array.from(document.querySelectorAll('script[src]')).map((s) => s.src)
+    );
+    const loadedStylesheets = new Set(
+        Array.from(document.querySelectorAll('link[rel="stylesheet"][href]')).map((l) => l.href)
+    );
 
     function showBar() {
         if (!bar) return;
@@ -48,6 +48,19 @@
         }, 120);
     }
 
+    function shouldSkipUrl(urlObj) {
+        if (!urlObj || urlObj.origin !== window.location.origin) return true;
+        const p = urlObj.pathname.toLowerCase();
+        const skipPatterns = [
+            '/logout', '/login', '/signin', '/signup', '/switch-role', '/switch_role',
+            '/excel', '/pdf', '/print', '/export', '/download-apk', '/download/',
+            '/skl/file', '/skl/view/', '/uploads/', '/assets/', '/api/', '/storage/', '/card/'
+        ];
+        if (skipPatterns.some((pat) => p.includes(pat))) return true;
+        if (/\.(pdf|xlsx?|docx?|pptx?|zip|rar|csv|jpe?g|png|webp|gif|mp4|webm|apk)$/i.test(p)) return true;
+        return false;
+    }
+
     function shouldSkipLink(a, e) {
         if (!a || !a.href) return true;
         if (e && (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return true;
@@ -63,19 +76,51 @@
         } catch (_) {
             return true;
         }
-        if (url.origin !== window.location.origin) return true;
         if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return true;
+        return shouldSkipUrl(url);
+    }
 
-        const p = url.pathname.toLowerCase();
-        const skipPatterns = [
-            '/logout', '/login', '/signin', '/signup', '/switch-role', '/switch_role',
-            '/excel', '/pdf', '/print', '/export', '/download', '/uploads/', '/assets/',
-            '/api/', '/storage/', '/card/'
-        ];
-        if (skipPatterns.some(pat => p.includes(pat))) return true;
-        if (/\.(pdf|xlsx?|docx?|pptx?|zip|rar|csv|jpe?g|png|webp|gif|mp4)$/i.test(p)) return true;
+    function loadExternalAssets(doc) {
+        // 1. Append any missing stylesheets (non-blocking or immediate)
+        doc.querySelectorAll('link[rel="stylesheet"][href]').forEach((linkEl) => {
+            try {
+                const absHref = new URL(linkEl.getAttribute('href'), window.location.href).href;
+                if (loadedStylesheets.has(absHref)) return;
+                loadedStylesheets.add(absHref);
+                const newLink = document.createElement('link');
+                newLink.rel = 'stylesheet';
+                newLink.href = absHref;
+                document.head.appendChild(newLink);
+            } catch (_) {}
+        });
 
-        return false;
+        // 2. Sequentially load any missing external scripts (e.g. Leaflet, FullCalendar, ApexCharts)
+        const pendingScripts = [];
+        doc.querySelectorAll('script[src]').forEach((scriptEl) => {
+            const rawSrc = scriptEl.getAttribute('src');
+            if (!rawSrc) return;
+            try {
+                const absSrc = new URL(rawSrc, window.location.href).href;
+                if (loadedExternalScripts.has(absSrc)) return;
+                if (scriptEl.type === 'module' && absSrc.includes('/build/assets/')) return;
+                pendingScripts.push({ src: absSrc, type: scriptEl.getAttribute('type') || '' });
+            } catch (_) {}
+        });
+
+        return pendingScripts.reduce((chain, item) => {
+            return chain.then(() => new Promise((resolve) => {
+                if (loadedExternalScripts.has(item.src)) {
+                    resolve();
+                    return;
+                }
+                const s = document.createElement('script');
+                s.src = item.src;
+                if (item.type) s.type = item.type;
+                s.onload = () => { loadedExternalScripts.add(item.src); resolve(); };
+                s.onerror = () => resolve();
+                document.head.appendChild(s);
+            }));
+        }, Promise.resolve());
     }
 
     function syncSidebarActive(newDoc) {
@@ -84,6 +129,7 @@
         if (!curSidebar || !newSidebar) return;
 
         const savedScroll = curSidebar.scrollTop;
+        document.documentElement.setAttribute('data-sidebar-booting', '1');
 
         // 1. Sync every <a> link & its icon using the authoritative server-rendered newSidebar
         const newLinks = newSidebar.querySelectorAll('a[href]');
@@ -117,7 +163,7 @@
             }
         });
 
-        // 2. Sync parent dropdown buttons, icons, and open state
+        // 2. Sync parent dropdown buttons, icons, and open state (only touch when actually changed)
         const newButtons = newSidebar.querySelectorAll('li > button.menu-item');
         const curButtons = curSidebar.querySelectorAll('li > button.menu-item');
         curButtons.forEach((btn, idx) => {
@@ -136,7 +182,7 @@
                 if (li) {
                     try {
                         const data = window.Alpine.$data(li);
-                        if (data && typeof data.open !== 'undefined') {
+                        if (data && typeof data.open !== 'undefined' && Boolean(data.open) !== Boolean(isActive)) {
                             data.open = isActive;
                         }
                     } catch (_) {}
@@ -145,6 +191,11 @@
         });
 
         curSidebar.scrollTop = savedScroll;
+        sessionStorage.setItem('sidebarScrollTop', String(savedScroll));
+        requestAnimationFrame(() => {
+            curSidebar.scrollTop = savedScroll;
+            document.documentElement.removeAttribute('data-sidebar-booting');
+        });
     }
 
     function syncBottomNavActive(newDoc) {
@@ -160,13 +211,18 @@
 
     function executeInlineScripts(container) {
         container.querySelectorAll('script').forEach((oldScript) => {
-            if (oldScript.src) return;
+            if (oldScript.src) {
+                oldScript.remove();
+                return;
+            }
             const type = (oldScript.getAttribute('type') || '').toLowerCase();
             if (type && type !== 'text/javascript' && type !== 'module') return;
-            const s = document.createElement('script');
-            if (type) s.type = type;
-            s.textContent = oldScript.textContent;
-            oldScript.parentNode.replaceChild(s, oldScript);
+            try {
+                const s = document.createElement('script');
+                if (type) s.type = type;
+                s.textContent = oldScript.textContent;
+                oldScript.parentNode.replaceChild(s, oldScript);
+            } catch (_) {}
         });
     }
 
@@ -182,7 +238,6 @@
         }
         activeController = new AbortController();
         showBar();
-        main.classList.add('soft-nav-leaving');
 
         try {
             const res = await fetch(url, {
@@ -219,13 +274,8 @@
                 return;
             }
 
-            // If new page relies on extra page-level scripts after #main-content that aren't already loaded, fallback cleanly
-            const existingSrcs = new Set(Array.from(document.querySelectorAll('script[src]')).map(s => s.getAttribute('src')));
-            const extraExternalScripts = Array.from(doc.querySelectorAll('script[src]')).filter(s => !existingSrcs.has(s.getAttribute('src')));
-            if (extraExternalScripts.length > 0) {
-                window.location.href = finalUrl;
-                return;
-            }
+            // Load any page-specific external stylesheets/scripts smoothly before swapping DOM
+            await loadExternalAssets(doc);
 
             const applySwap = () => {
                 if (doc.title) document.title = doc.title;
@@ -250,9 +300,13 @@
                     history.pushState({ softNav: true, url: finalUrl }, doc.title || '', finalUrl);
                 }
 
-                // Close mobile sidebar drawer if open
-                if (window.Alpine && window.Alpine.store && window.Alpine.store('sidebar')) {
-                    try { window.Alpine.store('sidebar').isMobileOpen = false; } catch (_) {}
+                // Close mobile sidebar drawer only if currently open on small screens
+                if (window.innerWidth < 768 && window.Alpine && window.Alpine.store && window.Alpine.store('sidebar')) {
+                    try {
+                        if (window.Alpine.store('sidebar').isMobileOpen) {
+                            window.Alpine.store('sidebar').isMobileOpen = false;
+                        }
+                    } catch (_) {}
                 }
 
                 if (window.Alpine && typeof window.Alpine.initTree === 'function') {
@@ -282,7 +336,7 @@
                 syncSidebarActive(doc);
                 syncBottomNavActive(doc);
 
-                // Reset scroll smoothly of the scrollable container only
+                // Reset scroll of main content area only (sidebar stays untouched)
                 const scrollParent = main.closest('.overflow-y-auto');
                 if (scrollParent) {
                     scrollParent.scrollTop = 0;
@@ -296,9 +350,7 @@
             };
 
             applySwap();
-            requestAnimationFrame(() => main.classList.remove('soft-nav-leaving'));
         } catch (err) {
-            main.classList.remove('soft-nav-leaving');
             if (err && err.name === 'AbortError') return;
             window.location.href = url;
         } finally {
@@ -311,6 +363,30 @@
         if (shouldSkipLink(a, e)) return;
         e.preventDefault();
         navigateTo(a.href, true);
+    });
+
+    // Smoothly handle GET filter/search forms (keeps sidebar & header completely static without page reload)
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!form || form.tagName !== 'FORM') return;
+        if (e.defaultPrevented || form.hasAttribute('data-no-spa')) return;
+        const method = (form.getAttribute('method') || 'GET').toUpperCase();
+        if (method !== 'GET') return;
+        const target = (form.getAttribute('target') || '').toLowerCase();
+        if (target && target !== '_self') return;
+
+        let url;
+        try {
+            url = new URL(form.getAttribute('action') || window.location.href, window.location.href);
+        } catch (_) {
+            return;
+        }
+        if (shouldSkipUrl(url)) return;
+
+        const params = new URLSearchParams(new FormData(form));
+        url.search = params.toString();
+        e.preventDefault();
+        navigateTo(url.toString(), true);
     });
 
     window.addEventListener('popstate', function () {
