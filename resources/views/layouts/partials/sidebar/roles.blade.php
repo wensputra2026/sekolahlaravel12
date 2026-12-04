@@ -66,7 +66,7 @@
 <li class="relative"><a href="{{ url('gtk/perpustakaan/scan') }}" class="menu-item group {{ request()->is('gtk/perpustakaan/scan*') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.camera class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Scan Cepat (Barcode)</span></span></a></li>
 <li class="relative" x-data="{ open: {{ $isPerpusKatOpen ? 'true' : 'false' }} }">
     <button type="button" @click="open = !open" class="menu-item group w-full {{ $isPerpusKatOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.book class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Katalog &amp; Sirkulasi</span></span>{!! $_chevron !!}</button>
-    <div x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('gtk/perpustakaan/buku') }}" class="menu-dropdown-item {{ request()->is('gtk/perpustakaan/buku*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.book class="size-4 opacity-80" /><span>Data Buku</span></a></li>
             <li><a href="{{ url('gtk/perpustakaan/kategori') }}" class="menu-dropdown-item {{ request()->is('gtk/perpustakaan/kategori*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.list class="size-4 opacity-80" /><span>Kategori</span></a></li>
@@ -78,7 +78,7 @@
 </li>
 <li class="relative" x-data="{ open: {{ $isPerpusInvOpen ? 'true' : 'false' }} }">
     <button type="button" @click="open = !open" class="menu-item group w-full {{ $isPerpusInvOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.box class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Inventaris &amp; Laporan</span></span>{!! $_chevron !!}</button>
-    <div x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('gtk/perpustakaan/stock-opname') }}" class="menu-dropdown-item {{ request()->is('gtk/perpustakaan/stock-opname*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.box class="size-4 opacity-80" /><span>Stock Opname</span></a></li>
             <li><a href="{{ url('gtk/perpustakaan/serial-control') }}" class="menu-dropdown-item {{ request()->is('gtk/perpustakaan/serial-control*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.page class="size-4 opacity-80" /><span>Serial Control</span></a></li>
@@ -103,7 +103,7 @@
 <li class="relative"><a href="{{ url('gtk/tata-usaha') }}" class="menu-item group {{ request()->is('gtk/tata-usaha') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.dashboard class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Dashboard TU</span></span></a></li>
 <li class="relative" x-data="{ open: {{ $isTuSuratOpen ? 'true' : 'false' }} }">
     <button type="button" @click="open = !open" class="menu-item group w-full {{ $isTuSuratOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.envelope class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Persuratan &amp; Adm.</span></span>{!! $_chevron !!}</button>
-    <div x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('gtk/tata-usaha/surat-masuk') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/surat-masuk*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.envelope class="size-4 opacity-80" /><span>Surat Masuk</span></a></li>
             <li><a href="{{ url('gtk/tata-usaha/surat-keluar') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/surat-keluar*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.send class="size-4 opacity-80" /><span>Surat Keluar</span></a></li>
@@ -116,7 +116,7 @@
 </li>
 <li class="relative" x-data="{ open: {{ $isTuDataOpen ? 'true' : 'false' }} }">
     <button type="button" @click="open = !open" class="menu-item group w-full {{ $isTuDataOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.database class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Data &amp; Akademik</span></span>{!! $_chevron !!}</button>
-    <div x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('gtk/tata-usaha/gtk') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/gtk*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.user-circle class="size-4 opacity-80" /><span>Data GTK</span></a></li>
             <li><a href="{{ url('gtk/tata-usaha/siswa') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/siswa*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.users class="size-4 opacity-80" /><span>Data Siswa</span></a></li>
@@ -128,7 +128,7 @@
 </li>
 <li class="relative" x-data="{ open: {{ $isTuMonOpen ? 'true' : 'false' }} }">
     <button type="button" @click="open = !open" class="menu-item group w-full {{ $isTuMonOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.check-circle class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Absensi &amp; Monitoring</span></span>{!! $_chevron !!}</button>
-    <div x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('gtk/tata-usaha/rekap-absen-siswa') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/rekap-absen-siswa*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.check-circle class="size-4 opacity-80" /><span>Rekapan Absen Siswa</span></a></li>
             <li><a href="{{ url('gtk/tata-usaha/rekap-absen-gtk') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/rekap-absen-gtk*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.check-circle class="size-4 opacity-80" /><span>Rekapan Absen GTK</span></a></li>
@@ -154,7 +154,7 @@
 <li class="relative"><a href="{{ url('gtk/sarpras') }}" class="menu-item group {{ request()->is('gtk/sarpras') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.dashboard class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Dashboard Sarpras</span></span></a></li>
 <li class="relative" x-data="{ open: {{ $isSarAsetOpen ? 'true' : 'false' }} }">
     <button type="button" @click="open = !open" class="menu-item group w-full {{ $isSarAsetOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.box class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Aset &amp; Inventaris</span></span>{!! $_chevron !!}</button>
-    <div x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('gtk/sarpras/tanah_bangunan') }}" class="menu-dropdown-item {{ request()->is('gtk/sarpras/tanah_bangunan*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.box class="size-4 opacity-80" /><span>Tanah &amp; Bangunan</span></a></li>
             <li><a href="{{ url('gtk/sarpras/ruang') }}" class="menu-dropdown-item {{ request()->is('gtk/sarpras/ruang*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.box class="size-4 opacity-80" /><span>Ruang</span></a></li>

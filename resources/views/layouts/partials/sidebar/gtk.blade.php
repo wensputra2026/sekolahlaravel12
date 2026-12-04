@@ -38,7 +38,7 @@
         </span>
         {!! $_chevron !!}
     </button>
-    <div x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('gtk/blog') }}" class="menu-dropdown-item {{ request()->is('gtk/blog*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.pencil class="size-4 shrink-0 opacity-80" /><span>Blog</span></a></li>
             <li><a href="{{ url('gtk/agenda') }}" class="menu-dropdown-item {{ request()->is('gtk/agenda*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.calendar class="size-4 shrink-0 opacity-80" /><span>Agenda</span></a></li>

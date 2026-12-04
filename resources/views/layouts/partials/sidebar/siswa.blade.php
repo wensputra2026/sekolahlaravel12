@@ -30,7 +30,7 @@
 <li class="pt-3 pb-1 px-3 list-none" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen"><span class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Publikasi &amp; Pribadi</span></li>
 <li class="relative" x-data="{ open: {{ $isSiswaPubOpen ? 'true' : 'false' }} }">
     <button type="button" @click="open = !open" class="menu-item group w-full {{ $isSiswaPubOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.pencil class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Publikasi</span></span>{!! $_chevron !!}</button>
-    <div x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
+    <div x-cloak x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)" x-transition>
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('siswa/blog') }}" class="menu-dropdown-item {{ request()->is('siswa/blog*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.pencil class="size-4 opacity-80" /><span>Blog</span></a></li>
             <li><a href="{{ url('siswa/agenda') }}" class="menu-dropdown-item {{ request()->is('siswa/agenda*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.calendar class="size-4 opacity-80" /><span>Agenda</span></a></li>

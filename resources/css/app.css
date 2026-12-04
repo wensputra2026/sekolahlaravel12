@@ -1560,8 +1560,20 @@ pre[class*='language-'].line-numbers {
   text-align: right;
 }
 
+/* Prevent sidebar width/height/transition jump on initial page load */
+html[data-sidebar-booting='1'] #sidebar,
+html[data-sidebar-booting='1'] #sidebar * {
+  transition: none !important;
+  animation: none !important;
+}
+
 /* Sidebar responsive layout assurance */
 @media (min-width: 768px) {
+  html[data-sidebar-collapsed='1'] #sidebar {
+    width: 90px;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
   #sidebar {
     position: relative !important;
     top: auto !important;

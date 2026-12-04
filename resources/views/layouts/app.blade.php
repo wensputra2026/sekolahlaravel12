@@ -4,7 +4,12 @@
 <head>
     <script>
         (function () {
-            if (localStorage.getItem('dir') === 'rtl') document.documentElement.setAttribute('dir', 'rtl');
+            var doc = document.documentElement;
+            if (localStorage.getItem('dir') === 'rtl') doc.setAttribute('dir', 'rtl');
+            doc.setAttribute('data-sidebar-booting', '1');
+            if (window.innerWidth >= 768 && localStorage.getItem('sidebarExpanded') === 'false') {
+                doc.setAttribute('data-sidebar-collapsed', '1');
+            }
         })();
     </script>
     <meta charset="utf-8">
@@ -78,6 +83,7 @@
                         this.isExpanded = false;
                     }
                     this.isMobileOpen = false;
+                    document.documentElement.toggleAttribute('data-sidebar-collapsed', window.innerWidth >= 768 && !this.isExpanded);
 
                     window.addEventListener('resize', () => {
                         this.handleResize();
@@ -88,10 +94,12 @@
                     if (window.innerWidth < 768) {
                         this.isMobileOpen = false;
                         this.isExpanded = false;
+                        document.documentElement.removeAttribute('data-sidebar-collapsed');
                     } else {
                         this.isMobileOpen = false;
                         const savedState = localStorage.getItem('sidebarExpanded');
                         this.isExpanded = savedState === 'false' ? false : true;
+                        document.documentElement.toggleAttribute('data-sidebar-collapsed', !this.isExpanded);
                     }
                 },
 
@@ -101,6 +109,7 @@
                     
                     if (window.innerWidth >= 768) {
                         localStorage.setItem('sidebarExpanded', this.isExpanded);
+                        document.documentElement.toggleAttribute('data-sidebar-collapsed', !this.isExpanded);
                     }
                 },
 
@@ -134,6 +143,13 @@
                 document.documentElement.setAttribute('data-color-scheme', 'light');
             }
         })();
+        document.addEventListener('alpine:initialized', () => {
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    document.documentElement.removeAttribute('data-sidebar-booting');
+                });
+            });
+        });
     </script>
 </head>
 
