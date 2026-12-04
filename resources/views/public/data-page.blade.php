@@ -180,16 +180,13 @@
                             </div>
 
                             <!-- Author Box -->
-                            <div class="mt-10 p-5 sm:p-6 rounded-2xl bg-gray-50/80 border border-gray-200 flex flex-col sm:flex-row items-center sm:items-start gap-4 text-center sm:text-start">
+                            <div class="mt-10 p-5 sm:p-6 rounded-2xl bg-gray-50/80 border border-gray-200 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-start">
                                 <div class="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden {{ $authorPhoto === school_logo() ? 'bg-white p-1.5' : 'bg-gray-100' }} ring-4 ring-white shadow-sm shrink-0">
                                     <img src="{{ $authorPhoto }}" alt="{{ $authorName }}" class="w-full h-full {{ $authorPhoto === school_logo() ? 'object-contain' : 'object-cover' }}" onerror="this.onerror=null; this.src='{{ $defaultAuthorPhoto }}'">
                                 </div>
                                 <div class="flex-1 min-w-0">
                                     <div class="text-[11px] font-bold uppercase tracking-wider text-brand-500 mb-0.5">Penulis Artikel</div>
                                     <h4 class="text-base sm:text-lg font-bold text-gray-900">{{ $authorName }}</h4>
-                                    <p class="text-xs sm:text-sm text-gray-500 mt-1">
-                                        Kontributor resmi publikasi informasi {{ $schoolName }}.
-                                    </p>
                                 </div>
                             </div>
 
