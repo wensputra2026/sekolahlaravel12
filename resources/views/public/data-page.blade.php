@@ -398,27 +398,40 @@
                         $hasGtkFilter = request()->filled('keyword') || request()->filled('jenis_ptk') || request()->filled('status_kepegawaian') || request()->filled('jk');
                     @endphp
 
-                    <!-- Statistik Ringkas GTK -->
-                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6" data-aos="fade-up">
-                        <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-theme-xs">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Total GTK</p>
-                            <p class="mt-1 text-2xl sm:text-3xl font-extrabold text-brand-700">{{ $gStats['total'] }}</p>
-                            <p class="text-[11px] text-gray-500 mt-0.5">Guru &amp; Tenaga Kependidikan</p>
+                    <!-- Grafik Statistik GTK (ApexCharts) -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mb-6" data-aos="fade-up">
+                        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <h3 class="text-sm font-bold text-gray-900">Statistik Jenis Kelamin</h3>
+                                <span class="text-[11px] font-semibold text-gray-400">{{ $gStats['total'] }} GTK</span>
+                            </div>
+                            @if(($gStats['total'] ?? 0) > 0)
+                                <div id="public-gtk-gender-chart" class="min-h-[220px]"></div>
+                            @else
+                                <div class="min-h-[220px] flex items-center justify-center text-xs text-gray-400">Belum ada data</div>
+                            @endif
                         </div>
-                        <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-theme-xs">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Laki-laki</p>
-                            <p class="mt-1 text-2xl sm:text-3xl font-extrabold text-blue-600">{{ $gStats['gender']['Laki-laki'] ?? 0 }}</p>
-                            <p class="text-[11px] text-gray-500 mt-0.5">Pendidik &amp; Staf Pria</p>
+                        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <h3 class="text-sm font-bold text-gray-900">Status Kepegawaian</h3>
+                                <span class="text-[11px] font-semibold text-gray-400">{{ count($gStats['status'] ?? []) }} kategori</span>
+                            </div>
+                            @if(!empty($gStats['status']))
+                                <div id="public-gtk-status-chart" class="min-h-[220px]"></div>
+                            @else
+                                <div class="min-h-[220px] flex items-center justify-center text-xs text-gray-400">Belum ada data</div>
+                            @endif
                         </div>
-                        <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-theme-xs">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Perempuan</p>
-                            <p class="mt-1 text-2xl sm:text-3xl font-extrabold text-pink-600">{{ $gStats['gender']['Perempuan'] ?? 0 }}</p>
-                            <p class="text-[11px] text-gray-500 mt-0.5">Pendidik &amp; Staf Wanita</p>
-                        </div>
-                        <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-theme-xs">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">ASN (PNS / PPPK)</p>
-                            <p class="mt-1 text-2xl sm:text-3xl font-extrabold text-emerald-600">{{ $gStats['asn'] ?? 0 }}</p>
-                            <p class="text-[11px] text-gray-500 mt-0.5">Non-ASN: {{ max(0, ($gStats['total'] ?? 0) - ($gStats['asn'] ?? 0)) }}</p>
+                        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs md:col-span-2 lg:col-span-1">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <h3 class="text-sm font-bold text-gray-900">Sebaran Jenis PTK</h3>
+                                <span class="text-[11px] font-semibold text-gray-400">{{ count($gStats['jenis_ptk'] ?? []) }} jenis</span>
+                            </div>
+                            @if(!empty($gStats['jenis_ptk']))
+                                <div id="public-gtk-jenis-chart" class="min-h-[220px]"></div>
+                            @else
+                                <div class="min-h-[220px] flex items-center justify-center text-xs text-gray-400">Belum ada data</div>
+                            @endif
                         </div>
                     </div>
 
@@ -615,6 +628,116 @@
                             </div>
                         </div>
                     </div>
+
+                    <script>
+                    (function () {
+                        const stats = @js($gStats);
+                        function donutOpts(labels, series, colors) {
+                            return {
+                                chart: { type: 'donut', height: 225, fontFamily: 'Outfit, sans-serif' },
+                                series: series,
+                                labels: labels,
+                                colors: colors,
+                                stroke: { width: 2, colors: ['#ffffff'] },
+                                plotOptions: {
+                                    pie: {
+                                        donut: {
+                                            size: '56%',
+                                            labels: {
+                                                show: true,
+                                                total: {
+                                                    show: true,
+                                                    label: 'Total',
+                                                    fontSize: '11px',
+                                                    fontWeight: 600,
+                                                    color: '#6b7280',
+                                                    formatter: function (w) {
+                                                        return w.globals.seriesTotals.reduce(function (a, b) { return a + b; }, 0);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                dataLabels: {
+                                    enabled: true,
+                                    dropShadow: { enabled: false },
+                                    style: { fontSize: '11px', fontWeight: 700, colors: ['#ffffff'] }
+                                },
+                                tooltip: { theme: 'light', fillSeriesColor: false },
+                                legend: {
+                                    position: 'bottom',
+                                    fontSize: '11.5px',
+                                    labels: { colors: '#374151' },
+                                    formatter: function (seriesName, opts) {
+                                        return seriesName + ' (' + opts.w.globals.series[opts.seriesIndex] + ')';
+                                    }
+                                }
+                            };
+                        }
+                        function renderGtkCharts() {
+                            if (typeof ApexCharts === 'undefined') return;
+                            const genderEl = document.getElementById('public-gtk-gender-chart');
+                            const statusEl = document.getElementById('public-gtk-status-chart');
+                            const jenisEl = document.getElementById('public-gtk-jenis-chart');
+
+                            if (genderEl && !genderEl.dataset.rendered) {
+                                const gEntries = Object.entries(stats.gender || {}).filter(function (e) { return Number(e[1]) > 0; });
+                                if (gEntries.length > 0) {
+                                    genderEl.dataset.rendered = '1';
+                                    new ApexCharts(genderEl, donutOpts(
+                                        gEntries.map(function (e) { return e[0]; }),
+                                        gEntries.map(function (e) { return Number(e[1]); }),
+                                        gEntries.map(function (e) { return e[0] === 'Perempuan' ? '#ec4899' : '#465fff'; })
+                                    )).render();
+                                }
+                            }
+
+                            if (statusEl && !statusEl.dataset.rendered) {
+                                const sEntries = Object.entries(stats.status || {}).filter(function (e) { return Number(e[1]) > 0; });
+                                if (sEntries.length > 0) {
+                                    statusEl.dataset.rendered = '1';
+                                    new ApexCharts(statusEl, donutOpts(
+                                        sEntries.map(function (e) { return e[0]; }),
+                                        sEntries.map(function (e) { return Number(e[1]); }),
+                                        ['#10b981', '#465fff', '#f59e0b', '#8b5cf6', '#06b6d4', '#ef4444']
+                                    )).render();
+                                }
+                            }
+
+                            if (jenisEl && !jenisEl.dataset.rendered) {
+                                const jEntries = Object.entries(stats.jenis_ptk || {}).filter(function (e) { return Number(e[1]) > 0; });
+                                if (jEntries.length > 0) {
+                                    jenisEl.dataset.rendered = '1';
+                                    new ApexCharts(jenisEl, {
+                                        chart: { type: 'bar', height: Math.max(220, jEntries.length * 36), toolbar: { show: false }, fontFamily: 'Outfit, sans-serif' },
+                                        plotOptions: { bar: { horizontal: true, borderRadius: 5, barHeight: '60%', distributed: true } },
+                                        series: [{ name: 'Jumlah GTK', data: jEntries.map(function (e) { return Number(e[1]); }) }],
+                                        xaxis: { categories: jEntries.map(function (e) { return e[0]; }), labels: { style: { fontSize: '11px', colors: '#6b7280' } } },
+                                        yaxis: { labels: { style: { fontSize: '11px', colors: '#374151' }, maxWidth: 140 } },
+                                        colors: ['#0b3d91', '#465fff', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'],
+                                        legend: { show: false },
+                                        tooltip: { theme: 'light' },
+                                        dataLabels: { enabled: true, dropShadow: { enabled: false }, style: { fontSize: '11px', fontWeight: 700, colors: ['#ffffff'] } }
+                                    }).render();
+                                }
+                            }
+                        }
+                        if (typeof ApexCharts !== 'undefined') {
+                            renderGtkCharts();
+                        } else {
+                            let existing = document.querySelector('script[src*="apexcharts"]');
+                            if (existing) {
+                                existing.addEventListener('load', renderGtkCharts);
+                            } else {
+                                const s = document.createElement('script');
+                                s.src = 'https://cdn.jsdelivr.net/npm/apexcharts';
+                                s.onload = renderGtkCharts;
+                                document.head.appendChild(s);
+                            }
+                        }
+                    })();
+                    </script>
                 </div>
             @elseif($page === 'students')
                 @include('public.partials.students-directory')
