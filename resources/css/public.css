@@ -456,11 +456,28 @@ a.public-share-btn-solid span {
   background-color: #e2e8f0 !important;
 }
 
-/* Mobile-safe responsive tables & long URLs inside public articles/static pages */
+/* Mobile-safe responsive images, tables & long URLs inside public articles/static pages */
 .public-article-prose {
   max-width: 100%;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+.public-article-prose img,
+.public-article-prose picture,
+.public-article-prose video,
+.public-article-prose figure {
+  max-width: 100% !important;
+  height: auto !important;
+}
+.public-article-prose img {
+  display: block;
+  margin-inline: auto;
+  object-fit: contain;
+}
+.public-article-prose p,
+.public-article-prose div,
+.public-article-prose span {
+  max-width: 100%;
 }
 .public-article-prose table {
   width: 100% !important;
@@ -468,15 +485,21 @@ a.public-share-btn-solid span {
   table-layout: fixed;
   border-collapse: collapse;
 }
+.public-article-prose colgroup,
+.public-article-prose col {
+  width: auto !important;
+}
 .public-article-prose th,
 .public-article-prose td {
+  width: auto !important;
+  max-width: 100% !important;
   word-break: break-word;
   overflow-wrap: anywhere;
   vertical-align: top;
 }
-.public-article-prose th:first-child,
-.public-article-prose td:first-child {
-  width: 38%;
+.public-article-prose th:first-child:not(:only-child),
+.public-article-prose td:first-child:not(:only-child) {
+  width: 38% !important;
 }
 @media (max-width: 640px) {
   .public-article-prose table {
