@@ -62,41 +62,56 @@
 
     {{-- Main Content Area --}}
     <main class="mx-auto max-w-4xl px-4 sm:px-6 pt-4 sm:pt-5 space-y-5">
-        {{-- Live Attendance Status Card (GTK & Siswa — Masuk + Pulang) --}}
+        {{-- Live Attendance Status Card (GTK & Siswa — Masuk + Pulang, 5-day school week) --}}
         @if(!empty($todayAttendance))
-            <a href="{{ $user->isSiswa() ? route('siswa.absensi') : route('gtk.absensi') }}"
-               class="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs sm:text-sm transition active:scale-[0.99] mobile-fade-up
-                   {{ $todayAttendance['checked_in']
-                       ? 'border-success-200 bg-success-50/90 text-success-900 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-200'
-                       : 'border-warning-300 bg-warning-50/95 text-warning-900 dark:border-warning-500/35 dark:bg-warning-500/12 dark:text-warning-200' }}">
-                <div class="flex items-center gap-3 min-w-0">
-                    <span class="flex size-9 shrink-0 items-center justify-center rounded-xl {{ $todayAttendance['checked_in'] ? 'bg-success-500/15 text-success-700 dark:text-success-300' : 'bg-warning-500/20 text-warning-800 dark:text-warning-300' }}">
-                        <span class="size-2.5 rounded-full {{ $todayAttendance['checked_in'] ? 'bg-success-500' : 'bg-warning-500 animate-pulse' }}"></span>
-                    </span>
-                    <div class="min-w-0">
-                        <p class="font-extrabold truncate">
-                            @if($todayAttendance['checked_in'])
-                                Absensi Hari Ini: {{ $todayAttendance['status'] }}
-                            @else
-                                Belum Absen Masuk Hari Ini
-                            @endif
-                        </p>
-                        <p class="text-[11px] opacity-85 truncate">
-                            @if($todayAttendance['checked_in'])
-                                Masuk {{ $todayAttendance['time'] ?: '-' }} WITA
-                                @if(!empty($todayAttendance['checkout_time']))
-                                    &bull; Pulang {{ $todayAttendance['checkout_time'] }} WITA
-                                @else
-                                    &bull; Ketuk untuk absen pulang / detail
-                                @endif
-                            @else
-                                Ketuk untuk melakukan absensi GPS &amp; pengenalan wajah
-                            @endif
-                        </p>
+            @php $isMobileWeekend = now()->isWeekend(); @endphp
+            @if($isMobileWeekend && !$todayAttendance['checked_in'])
+                <div class="flex items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50/90 px-4 py-3 text-xs sm:text-sm text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200 mobile-fade-up">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-500/15 text-brand-700 dark:text-brand-300">
+                            <span class="size-2.5 rounded-full bg-brand-500"></span>
+                        </span>
+                        <div class="min-w-0">
+                            <p class="font-extrabold truncate">Hari Libur Akhir Pekan</p>
+                            <p class="text-[11px] opacity-85 truncate">Sekolah 5 hari kerja (Senin – Jumat) &bull; Absensi libur Sabtu &amp; Minggu</p>
+                        </div>
                     </div>
                 </div>
-                <svg class="size-4 shrink-0 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-            </a>
+            @else
+                <a href="{{ $user->isSiswa() ? route('siswa.absensi') : route('gtk.absensi') }}"
+                   class="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs sm:text-sm transition active:scale-[0.99] mobile-fade-up
+                       {{ $todayAttendance['checked_in']
+                           ? 'border-success-200 bg-success-50/90 text-success-900 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-200'
+                           : 'border-warning-300 bg-warning-50/95 text-warning-900 dark:border-warning-500/35 dark:bg-warning-500/12 dark:text-warning-200' }}">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="flex size-9 shrink-0 items-center justify-center rounded-xl {{ $todayAttendance['checked_in'] ? 'bg-success-500/15 text-success-700 dark:text-success-300' : 'bg-warning-500/20 text-warning-800 dark:text-warning-300' }}">
+                            <span class="size-2.5 rounded-full {{ $todayAttendance['checked_in'] ? 'bg-success-500' : 'bg-warning-500 animate-pulse' }}"></span>
+                        </span>
+                        <div class="min-w-0">
+                            <p class="font-extrabold truncate">
+                                @if($todayAttendance['checked_in'])
+                                    Absensi Hari Ini: {{ $todayAttendance['status'] }}
+                                @else
+                                    Belum Absen Masuk Hari Ini
+                                @endif
+                            </p>
+                            <p class="text-[11px] opacity-85 truncate">
+                                @if($todayAttendance['checked_in'])
+                                    Masuk {{ $todayAttendance['time'] ?: '-' }} WITA
+                                    @if(!empty($todayAttendance['checkout_time']))
+                                        &bull; Pulang {{ $todayAttendance['checkout_time'] }} WITA
+                                    @else
+                                        &bull; Ketuk untuk absen pulang / detail
+                                    @endif
+                                @else
+                                    Ketuk untuk melakukan absensi GPS &amp; pengenalan wajah
+                                @endif
+                            </p>
+                        </div>
+                    </div>
+                    <svg class="size-4 shrink-0 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                </a>
+            @endif
         @endif
 
         {{-- Automatic Kelas XII Graduation & SKL PDF Highlight Banner (with live server-synced countdown in APK) --}}

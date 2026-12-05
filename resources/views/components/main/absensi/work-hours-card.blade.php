@@ -19,7 +19,7 @@
         <!-- Absen Masuk -->
         <div class="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/40 space-y-3">
             <h4 class="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
-                Absen Masuk (Senin – Sabtu)
+                Absen Masuk (Senin – Jumat)
             </h4>
             <div>
                 <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">

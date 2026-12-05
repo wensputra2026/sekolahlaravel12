@@ -31,8 +31,8 @@ class SendAttendanceReminders extends Command
         $now = Carbon::now();
         $hariIni = self::HARI_MAP[$now->dayOfWeek] ?? 'Minggu';
 
-        if ($hariIni === 'Minggu') {
-            $this->info('Hari Minggu — scheduler pengingat WA dilewati.');
+        if (in_array($hariIni, ['Sabtu', 'Minggu'], true)) {
+            $this->info("Hari {$hariIni} (libur akhir pekan, 5 hari sekolah) — scheduler pengingat WA dilewati.");
             return self::SUCCESS;
         }
 

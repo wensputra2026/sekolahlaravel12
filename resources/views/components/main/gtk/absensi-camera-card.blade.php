@@ -16,6 +16,7 @@
     $faceEnabled = !empty($faceConfig['enabled']);
     $faceEnrolled = !empty($faceConfig['enrolled']);
     $faceBlocksSubmit = $faceEnabled && !$faceEnrolled;
+    $isWeekend = now()->isWeekend();
 @endphp
 
 <div class="rounded-2xl border border-gray-200 bg-white overflow-hidden shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
@@ -36,6 +37,14 @@
     </div>
 
     <div class="p-5 space-y-4">
+        @if($isWeekend)
+            <div class="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-xs text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+                <strong class="block font-bold">Hari Libur Akhir Pekan (Sabtu &amp; Minggu)</strong>
+                <p class="mt-0.5">
+                    Sekolah menerapkan sistem <strong>5 hari kerja (Senin – Jumat)</strong>. Absensi mandiri tidak dibuka pada hari Sabtu dan Minggu.
+                </p>
+            </div>
+        @endif
         @if($faceBlocksSubmit)
             <div class="rounded-xl border border-warning-300 bg-warning-50 px-4 py-3 text-xs text-warning-900 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-200">
                 <strong class="block font-bold">Wajah Anda Belum Terdaftar</strong>
@@ -97,15 +106,15 @@
             <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button type="button" id="btn-absen-masuk"
                         onclick="takeSnapshot('Masuk')"
-                        @disabled($hasMasuk || $dinasLuar || $faceBlocksSubmit)
+                        @disabled($isWeekend || $hasMasuk || $dinasLuar || $faceBlocksSubmit)
                         class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-theme-xs hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer">
                     <x-svg.check-circle class="size-5 shrink-0" />
-                    <span>{{ $hasMasuk ? 'Sudah Absen Masuk' : 'Absen Masuk' }}</span>
+                    <span>{{ $isWeekend ? 'Libur Akhir Pekan' : ($hasMasuk ? 'Sudah Absen Masuk' : 'Absen Masuk') }}</span>
                 </button>
 
                 <button type="button" id="btn-absen-pulang"
                         onclick="takeSnapshot('Pulang')"
-                        @disabled(!$hasMasuk || $hasPulang || $dinasLuar || $faceBlocksSubmit)
+                        @disabled($isWeekend || !$hasMasuk || $hasPulang || $dinasLuar || $faceBlocksSubmit)
                         class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 text-sm font-bold text-white shadow-theme-xs hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer">
                     <x-svg.log-out class="size-5 shrink-0" />
                     <span>{{ $hasPulang ? 'Sudah Absen Pulang' : 'Absen Pulang' }}</span>
@@ -115,7 +124,7 @@
             <div class="grid grid-cols-1 gap-2.5 {{ $showIzinTerlambat ? 'sm:grid-cols-2' : '' }}">
                 <button type="button"
                         @click="$dispatch('open-izin-modal')"
-                        @disabled($hasMasuk || $dinasLuar)
+                        @disabled($isWeekend || $hasMasuk || $dinasLuar)
                         class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-gray-300 bg-gray-100 px-4 py-2.5 text-xs font-bold text-gray-800 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 transition cursor-pointer">
                     <x-svg.file class="size-4 shrink-0" />
                     <span>{{ $izinLabel }}</span>
@@ -124,7 +133,7 @@
                 @if($showIzinTerlambat)
                     <button type="button" id="btn-izin-terlambat"
                             @click="$dispatch('open-izin-terlambat-modal')"
-                            @disabled($hasMasuk || $dinasLuar)
+                            @disabled($isWeekend || $hasMasuk || $dinasLuar)
                             class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-white hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer">
                         <x-svg.time class="size-4 shrink-0" />
                         <span>Izin Terlambat (Dengan Foto)</span>

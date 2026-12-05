@@ -680,6 +680,14 @@ class SiswaPortalController extends Controller
     {
         $siswa = $this->resolveSiswa($request);
         $isAjax = $request->expectsJson() || $request->ajax();
+
+        if (now()->isWeekend()) {
+            $msg = 'Hari libur akhir pekan (Sabtu/Minggu). Sekolah menerapkan 5 hari kerja (Senin–Jumat), sehingga absensi tidak dibuka hari ini.';
+            return $isAjax
+                ? response()->json(['status' => false, 'message' => $msg], 422)
+                : redirect()->back()->with('error', $msg);
+        }
+
         $setting = Schema::hasTable('absensi_settings') ? DB::table('absensi_settings')->first() : null;
 
         $manualStatus = trim((string) $request->input('manual_status', ''));

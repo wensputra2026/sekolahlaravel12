@@ -722,7 +722,20 @@ class PublicSiteData
                         ? DB::table('gtk')->select(DB::raw("COALESCE(NULLIF(status_kepegawaian,''), 'Lainnya') as label"), DB::raw('COUNT(*) as total'))->groupBy('label')->orderByDesc('total')->get()
                         : collect(),
                     'alumni_tahun' => Schema::hasTable('alumni')
-                        ? DB::table('alumni')->select(DB::raw('COALESCE(NULLIF(tahun_lulus,""), YEAR(tanggal_keluar)) as label'), DB::raw('COUNT(*) as total'))->whereNotNull('tahun_lulus')->groupBy('label')->orderByDesc('label')->limit(8)->get()
+                        ? DB::table('alumni')
+                            ->select(
+                                DB::raw("COALESCE(NULLIF(TRIM(tahun_lulus), ''), NULLIF(YEAR(tanggal_keluar), 0)) as label"),
+                                DB::raw('COUNT(*) as total')
+                            )
+                            ->where(function ($sub) {
+                                $sub->where(fn ($q) => $q->whereNotNull('tahun_lulus')->where('tahun_lulus', '!=', ''))
+                                    ->orWhere(fn ($q) => $q->whereNotNull('tanggal_keluar')->whereRaw('YEAR(tanggal_keluar) > 1990'));
+                            })
+                            ->groupBy('label')
+                            ->havingRaw("label IS NOT NULL AND label != '' AND CAST(label AS UNSIGNED) > 1990")
+                            ->orderByRaw('CAST(label AS UNSIGNED) DESC')
+                            ->limit(10)
+                            ->get()
                         : collect(),
                 ];
                 break;

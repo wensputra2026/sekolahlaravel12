@@ -16,6 +16,7 @@ Route::get('/download-apk/file', [MobileAppController::class, 'downloadFile'])->
 Route::get('/buka-aplikasi', [MobileAppController::class, 'launchMobile'])->name('public.launch_mobile');
 Route::post('/polling/submit', [PublicController::class, 'pollingSubmit'])->name('public.polling.submit');
 Route::post('/polling/vote', [PublicController::class, 'pollingSubmit'])->name('public.polling.vote');
+Route::get('/api/captcha/guestbook', [PublicController::class, 'guestbookCaptcha'])->name('public.guestbook.captcha');
 
 Route::middleware(MinifyPublicHtml::class)->group(function () {
     Route::get('/download-apk', [MobileAppController::class, 'downloadPage'])->name('public.download_apk');
@@ -72,7 +73,7 @@ Route::middleware(MinifyPublicHtml::class)->group(function () {
     Route::get('/kontak', fn (PublicController $site) => $site->page('contact'))->name('public.contact');
     Route::post('/hubungi-kami/kirim', [PublicController::class, 'contactSubmit'])->name('public.contact.submit');
     Route::post('/kontak', [PublicController::class, 'contactSubmit']);
-    Route::post('/bukutamu/kirim', [PublicController::class, 'guestbookSubmit'])->name('public.guestbook.submit');
+    Route::post('/bukutamu/kirim', [PublicController::class, 'guestbookSubmit'])->middleware('throttle:10,1')->name('public.guestbook.submit');
 
     Route::get('/ppdb', fn (PublicController $site) => $site->page('ppdb'))->name('public.ppdb');
     Route::post('/ppdb/submit', [PublicController::class, 'ppdbSubmit'])->name('public.ppdb.submit');

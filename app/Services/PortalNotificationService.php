@@ -123,8 +123,8 @@ class PortalNotificationService
                 $gtk = $this->resolveGtkForUser($user);
 
                 if ($gtk) {
-                    // 2a. Pengingat Belum Absen Masuk Hari Ini (Senin - Sabtu)
-                    if (Schema::hasTable('absensi') && $hariIni !== 'Minggu') {
+                    // 2a. Pengingat Belum Absen Masuk Hari Ini (Senin - Jumat, 5 hari sekolah)
+                    if (Schema::hasTable('absensi') && !in_array($hariIni, ['Sabtu', 'Minggu'], true)) {
                         $hasMasuk = DB::table('absensi')
                             ->where('id_gtk', $gtk->id)
                             ->where('tanggal', $today)
@@ -277,7 +277,7 @@ class PortalNotificationService
             // 4. Siswa notifications
             if ($isSiswa) {
                 $siswaId = session('siswa_id') ?: ($user->siswa_id ?? null);
-                if ($siswaId && Schema::hasTable('absensi') && $hariIni !== 'Minggu') {
+                if ($siswaId && Schema::hasTable('absensi') && !in_array($hariIni, ['Sabtu', 'Minggu'], true)) {
                     $hasMasuk = DB::table('absensi')->where('id_siswa', $siswaId)->where('tanggal', $today)->where('jenis', 'Masuk')->exists();
                     if (!$hasMasuk) {
                         $items[] = [

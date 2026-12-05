@@ -141,8 +141,8 @@ class MobileAppController extends Controller
         $items = [];
 
         try {
-            // 1. Pengingat Jadwal Mengajar (15 menit sebelum mulai — khusus GTK)
-            if ($hariIni !== 'Minggu' && !empty($user->id_gtk) && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
+            // 1. Pengingat Jadwal Mengajar (15 menit sebelum mulai — khusus GTK, Senin-Jumat)
+            if (!in_array($hariIni, ['Sabtu', 'Minggu'], true) && !empty($user->id_gtk) && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
                 $activeTa = official_school_year();
                 $schedules = DB::table('jadwal_pelajaran as jp')
                     ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
@@ -168,8 +168,8 @@ class MobileAppController extends Controller
                 }
             }
 
-            // 2. Pengingat Belum Absen Masuk (Senin-Sabtu pada jam absen pagi s.d. 11:30)
-            if ($hariIni !== 'Minggu' && Schema::hasTable('absensi')) {
+            // 2. Pengingat Belum Absen Masuk (Senin-Jumat pada jam absen pagi s.d. 11:30)
+            if (!in_array($hariIni, ['Sabtu', 'Minggu'], true) && Schema::hasTable('absensi')) {
                 $absSettings = $this->absensiService->getSettings();
                 $jamMulai = substr((string) ($absSettings->jam_masuk_mulai ?? '06:30:00'), 0, 5);
                 $hmNow = $now->format('H:i');

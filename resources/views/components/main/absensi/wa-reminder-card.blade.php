@@ -17,7 +17,7 @@
             <span>Pengingat Otomatis WhatsApp (Fonnte Scheduler)</span>
         </h3>
         <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            Kirim pengingat otomatis via Fonnte untuk jadwal mengajar guru dan GTK/Siswa yang belum absen. Anti-spam (maksimal 1&times; per hari per penerima &amp; otomatis libur hari Minggu).
+            Kirim pengingat otomatis via Fonnte untuk jadwal mengajar guru dan GTK/Siswa yang belum absen. Anti-spam (maksimal 1&times; per hari per penerima &amp; otomatis libur Sabtu &amp; Minggu — 5 hari sekolah).
         </p>
     </div>
 

@@ -80,6 +80,14 @@ trait HandlesGtkAbsensi
         $currentDate = now()->toDateString();
         $currentTime = now()->format('H:i:s');
 
+        if (now()->isWeekend()) {
+            return $this->absensiResponse(
+                $request,
+                false,
+                'Hari libur akhir pekan (Sabtu/Minggu). Sekolah menerapkan 5 hari kerja (Senin–Jumat), sehingga absensi tidak dibuka hari ini.'
+            );
+        }
+
         $manualStatus = trim((string) ($request->input('manual_status') ?: ''));
         $rawStatus = trim((string) ($request->input('status') ?: ''));
         if ($manualStatus === '' && in_array($rawStatus, ['Izin', 'Sakit', 'Dinas Luar'], true)) {

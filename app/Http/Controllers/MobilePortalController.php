@@ -571,7 +571,7 @@ class MobilePortalController extends Controller
                     ? DB::table('siswa')->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')->where('siswa.id', $user->id_siswa)->select('siswa.id_kelas', 'kelas.nama as nama_kelas')->first()
                     : null;
 
-                if ($siswa && !empty($siswa->id_kelas) && $hariIni !== 'Minggu' && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
+                if ($siswa && !empty($siswa->id_kelas) && !in_array($hariIni, ['Sabtu', 'Minggu'], true) && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
                     $rows = DB::table('jadwal_pelajaran as jp')
                         ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
                         ->join('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
@@ -596,7 +596,7 @@ class MobilePortalController extends Controller
             }
 
             // Live Teaching Schedule for GTK (primary role or any GTK additional role)
-            if ($role !== 'admin' && $role !== 'siswa' && !empty($user->id_gtk) && $hariIni !== 'Minggu'
+            if ($role !== 'admin' && $role !== 'siswa' && !empty($user->id_gtk) && !in_array($hariIni, ['Sabtu', 'Minggu'], true)
                 && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
                 $rows = DB::table('jadwal_pelajaran as jp')
                     ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
@@ -684,7 +684,7 @@ class MobilePortalController extends Controller
                 }
             }
 
-            if ($hariIni !== 'Minggu' && !empty($user->id_gtk) && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
+            if (!in_array($hariIni, ['Sabtu', 'Minggu'], true) && !empty($user->id_gtk) && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
                 $activeTa = DB::table('tahun_ajaran')->where('is_active', 1)->first(['id']);
                 $schedules = DB::table('jadwal_pelajaran as jp')
                     ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
@@ -712,7 +712,7 @@ class MobilePortalController extends Controller
 
             if (!$user->isAdmin()) {
                 $att = $this->getTodayAttendanceSummary($user);
-                if ($att && !$att['checked_in'] && $hariIni !== 'Minggu') {
+                if ($att && !$att['checked_in'] && !in_array($hariIni, ['Sabtu', 'Minggu'], true)) {
                     $items[] = [
                         'category' => 'Absensi',
                         'tone' => 'rose',

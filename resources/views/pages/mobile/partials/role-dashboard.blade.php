@@ -65,8 +65,8 @@
     </section>
 @endif
 
-{{-- Live Today's Schedule Widget (GTK & Siswa) --}}
-@if(!$user->isAdmin() && $hariIni !== 'Minggu' && ($activeRoleSlug === 'gtk' || $activeRoleSlug === 'siswa' || !empty($schedules)))
+{{-- Live Today's Schedule Widget (GTK & Siswa — 5 hari sekolah Senin–Jumat) --}}
+@if(!$user->isAdmin() && !in_array($hariIni, ['Sabtu', 'Minggu'], true) && ($activeRoleSlug === 'gtk' || $activeRoleSlug === 'siswa' || !empty($schedules)))
     <section aria-label="Jadwal Hari Ini" class="space-y-2.5 mobile-fade-up">
         <div class="flex items-center justify-between px-1">
             <h2 class="text-xs font-extrabold uppercase tracking-wider text-brand-900 dark:text-warning-400">

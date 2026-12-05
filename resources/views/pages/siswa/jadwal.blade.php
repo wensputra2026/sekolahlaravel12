@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-@php $days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']; @endphp
+@php $days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']; @endphp
 <div class="space-y-6">
     <div>
         <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">{{ $title }}</h2>

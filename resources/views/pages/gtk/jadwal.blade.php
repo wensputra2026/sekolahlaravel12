@@ -2,7 +2,7 @@
 
 @section('content')
 @php
-    $days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    $days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
     $grouped = collect($jadwal)->groupBy('hari');
     $taLabel = $activeYear ? (($activeYear->tahun ?? $activeYear->year ?? '-') . ' (' . ($activeYear->semester ?? '-') . ')') : '-';
 @endphp

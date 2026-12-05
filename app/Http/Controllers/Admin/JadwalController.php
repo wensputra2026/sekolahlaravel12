@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class JadwalController extends Controller
 {
-    private const HARI_LIST = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    private const HARI_LIST = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
 
     private const SLOT_PRESETS = [
         ['label' => 'JP 1 (07:15–08:00)', 'mulai' => '07:15', 'selesai' => '08:00'],
@@ -38,7 +38,7 @@ class JadwalController extends Controller
         $allYearJadwal = JadwalPelajaran::query()
             ->with(['guruMapel.gtk', 'guruMapel.mataPelajaran', 'guruMapel.kelas'])
             ->when($activeYear, fn ($q) => $q->whereHas('guruMapel', fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id)))
-            ->orderByRaw("FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu')")
+            ->orderByRaw("FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat')")
             ->orderBy('jam_mulai', 'asc')
             ->get();
 
@@ -160,7 +160,7 @@ class JadwalController extends Controller
             'kelas_id' => 'required_without:guru_mapel_id|nullable|integer',
             'mata_pelajaran_id' => 'required_without:guru_mapel_id|nullable|integer',
             'gtk_id' => 'required_without:guru_mapel_id|nullable|integer',
-            'hari' => 'required|string|in:Senin,Selasa,Rabu,Kamis,Jumat,Sabtu',
+            'hari' => 'required|string|in:Senin,Selasa,Rabu,Kamis,Jumat',
             'jam_mulai' => 'required|date_format:H:i',
             'jam_selesai' => 'required|date_format:H:i',
             'ruangan' => 'nullable|string|max:50',
@@ -333,7 +333,7 @@ class JadwalController extends Controller
             ->when($activeYear, fn ($q) => $q->whereHas('guruMapel', fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id)))
             ->when($request->filled('hari'), fn ($q) => $q->where('hari', $request->hari))
             ->when($request->filled('kelas_id'), fn ($q) => $q->whereHas('guruMapel', fn ($sub) => $sub->where('kelas_id', $request->kelas_id)))
-            ->orderByRaw("FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu')")
+            ->orderByRaw("FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat')")
             ->orderBy('jam_mulai')
             ->get();
 
@@ -363,7 +363,7 @@ class JadwalController extends Controller
             ->when($activeYear, fn ($q) => $q->whereHas('guruMapel', fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id)))
             ->when($request->filled('hari'), fn ($q) => $q->where('hari', $request->hari))
             ->when($request->filled('kelas_id'), fn ($q) => $q->whereHas('guruMapel', fn ($sub) => $sub->where('kelas_id', $request->kelas_id)))
-            ->orderByRaw("FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu')")
+            ->orderByRaw("FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat')")
             ->orderBy('jam_mulai')
             ->get();
 
@@ -384,7 +384,7 @@ class JadwalController extends Controller
             'backUrl' => route('admin.master.jadwal.index'),
             'templateUrl' => route('admin.master.jadwal.download_template'),
             'importUrl' => route('admin.master.jadwal.import'),
-            'headers' => ['Hari (Senin-Sabtu)', 'Jam Mulai (HH:MM)', 'Jam Selesai (HH:MM)', 'Nama Kelas', 'Nama Mata Pelajaran', 'Nama Guru', 'Ruangan'],
+            'headers' => ['Hari (Senin-Jumat)', 'Jam Mulai (HH:MM)', 'Jam Selesai (HH:MM)', 'Nama Kelas', 'Nama Mata Pelajaran', 'Nama Guru', 'Ruangan'],
             'notes' => [
                 'Nama Kelas, Mata Pelajaran, dan Guru harus sesuai dengan data Master Data.',
                 'Relasi Guru-Mapel-Kelas akan otomatis dibuat untuk Tahun Ajaran aktif jika belum ada.',
@@ -421,7 +421,7 @@ class JadwalController extends Controller
             $guruNama = trim((string) ($row[5] ?? ''));
             $ruangan = trim((string) ($row[6] ?? '')) ?: $kelasNama;
 
-            if (!$hari || !$jamMulai || !$jamSelesai || $this->conflictService->validateTimeRange($jamMulai, $jamSelesai)) {
+            if (!$hari || !in_array($hari, self::HARI_LIST, true) || !$jamMulai || !$jamSelesai || $this->conflictService->validateTimeRange($jamMulai, $jamSelesai)) {
                 $skipped++;
                 continue;
             }
