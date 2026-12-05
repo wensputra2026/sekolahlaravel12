@@ -398,170 +398,178 @@
                         $hasGtkFilter = request()->filled('keyword') || request()->filled('jenis_ptk') || request()->filled('status_kepegawaian') || request()->filled('jk');
                     @endphp
 
-                    <!-- Grafik Statistik GTK (ApexCharts) -->
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mb-6" data-aos="fade-up">
-                        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs">
-                            <div class="flex items-center justify-between gap-2 mb-2">
-                                <h3 class="text-sm font-bold text-gray-900">Statistik Jenis Kelamin</h3>
-                                <span class="text-[11px] font-semibold text-gray-400">{{ $gStats['total'] }} GTK</span>
-                            </div>
-                            @if(($gStats['total'] ?? 0) > 0)
-                                <div id="public-gtk-gender-chart" class="min-h-[220px]"></div>
-                            @else
-                                <div class="min-h-[220px] flex items-center justify-center text-xs text-gray-400">Belum ada data</div>
-                            @endif
-                        </div>
-                        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs">
-                            <div class="flex items-center justify-between gap-2 mb-2">
-                                <h3 class="text-sm font-bold text-gray-900">Status Kepegawaian</h3>
-                                <span class="text-[11px] font-semibold text-gray-400">{{ count($gStats['status'] ?? []) }} kategori</span>
-                            </div>
-                            @if(!empty($gStats['status']))
-                                <div id="public-gtk-status-chart" class="min-h-[220px]"></div>
-                            @else
-                                <div class="min-h-[220px] flex items-center justify-center text-xs text-gray-400">Belum ada data</div>
-                            @endif
-                        </div>
-                        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs md:col-span-2 lg:col-span-1">
-                            <div class="flex items-center justify-between gap-2 mb-2">
-                                <h3 class="text-sm font-bold text-gray-900">Sebaran Jenis PTK</h3>
-                                <span class="text-[11px] font-semibold text-gray-400">{{ count($gStats['jenis_ptk'] ?? []) }} jenis</span>
-                            </div>
-                            @if(!empty($gStats['jenis_ptk']))
-                                <div id="public-gtk-jenis-chart" class="min-h-[220px]"></div>
-                            @else
-                                <div class="min-h-[220px] flex items-center justify-center text-xs text-gray-400">Belum ada data</div>
-                            @endif
-                        </div>
-                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                        <!-- Kolom Kiri: Komposisi Status, Filter & Daftar GTK (Langsung Tampil di Atas) -->
+                        <div class="lg:col-span-8 space-y-5">
+                            <!-- Komposisi Status + Filter & Search Toolbar -->
+                            <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-theme-xs space-y-4">
+                                @if(!empty($gStats['status']))
+                                    <div class="flex flex-wrap items-center gap-2 pb-3.5 border-b border-gray-100">
+                                        <span class="text-xs font-bold text-gray-700 me-1">Komposisi Status:</span>
+                                        @foreach($gStats['status'] as $stName => $stCount)
+                                            <a href="{{ url()->current() . '?' . http_build_query(array_filter(['status_kepegawaian' => $stName, 'jenis_ptk' => $selectedJenisPtk ?? '', 'jk' => $selectedJk ?? '', 'keyword' => $keyword ?? ''])) }}"
+                                                class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition {{ ($selectedStatusKepeg ?? '') === $stName ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-brand-300 hover:bg-brand-50' }}">
+                                                <span>{{ $stName }}</span>
+                                                <span class="rounded-full px-1.5 py-0.2 text-[10px] {{ ($selectedStatusKepeg ?? '') === $stName ? 'bg-white/20 text-white' : 'bg-white text-brand-700' }}">{{ $stCount }}</span>
+                                            </a>
+                                        @endforeach
+                                    </div>
+                                @endif
 
-                    @if(!empty($gStats['status']) || !empty($gStats['jenis_ptk']))
-                    <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-theme-xs mb-6 flex flex-wrap items-center gap-2" data-aos="fade-up">
-                        <span class="text-xs font-bold text-gray-700 me-1">Komposisi Status:</span>
-                        @foreach($gStats['status'] as $stName => $stCount)
-                            <a href="{{ url()->current() . '?' . http_build_query(array_filter(['status_kepegawaian' => $stName, 'jenis_ptk' => $selectedJenisPtk ?? '', 'jk' => $selectedJk ?? '', 'keyword' => $keyword ?? ''])) }}"
-                                class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition {{ ($selectedStatusKepeg ?? '') === $stName ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-brand-300 hover:bg-brand-50' }}">
-                                <span>{{ $stName }}</span>
-                                <span class="rounded-full px-1.5 py-0.2 text-[10px] {{ ($selectedStatusKepeg ?? '') === $stName ? 'bg-white/20 text-white' : 'bg-white text-brand-700' }}">{{ $stCount }}</span>
-                            </a>
-                        @endforeach
-                    </div>
-                    @endif
+                                <form method="GET" action="{{ url()->current() }}" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-2.5">
+                                    <div class="relative sm:col-span-2 xl:col-span-4">
+                                        <span class="absolute inset-y-0 start-0 flex items-center ps-3 pointer-events-none text-gray-400">
+                                            <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                                        </span>
+                                        <input type="text" name="keyword" value="{{ request('keyword') }}" placeholder="Cari nama, NIP, mapel..."
+                                            class="w-full h-10 ps-9 pe-3 rounded-xl border border-gray-200 bg-white text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-500 focus:outline-hidden transition">
+                                    </div>
+                                    <div class="xl:col-span-3">
+                                        <select name="jenis_ptk" onchange="this.form.submit()"
+                                            class="w-full h-10 px-2.5 rounded-xl border border-gray-200 bg-white text-xs text-gray-800 focus:border-brand-500 focus:outline-hidden">
+                                            <option value="">Semua Jenis PTK</option>
+                                            @foreach(($gtkJenisList ?? collect()) as $jp)
+                                                <option value="{{ $jp }}" {{ ($selectedJenisPtk ?? '') === $jp ? 'selected' : '' }}>{{ $jp }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="xl:col-span-2">
+                                        <select name="status_kepegawaian" onchange="this.form.submit()"
+                                            class="w-full h-10 px-2.5 rounded-xl border border-gray-200 bg-white text-xs text-gray-800 focus:border-brand-500 focus:outline-hidden">
+                                            <option value="">Semua Status</option>
+                                            @foreach(($gtkStatusList ?? collect()) as $sk)
+                                                <option value="{{ $sk }}" {{ ($selectedStatusKepeg ?? '') === $sk ? 'selected' : '' }}>{{ $sk }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="xl:col-span-1">
+                                        <select name="jk" onchange="this.form.submit()"
+                                            class="w-full h-10 px-2 rounded-xl border border-gray-200 bg-white text-xs text-gray-800 focus:border-brand-500 focus:outline-hidden">
+                                            <option value="">L/P</option>
+                                            <option value="L" {{ ($selectedJk ?? '') === 'L' ? 'selected' : '' }}>Laki-laki</option>
+                                            <option value="P" {{ ($selectedJk ?? '') === 'P' ? 'selected' : '' }}>Perempuan</option>
+                                        </select>
+                                    </div>
+                                    <div class="sm:col-span-2 xl:col-span-2 flex items-center gap-1.5">
+                                        <button type="submit" class="flex-1 inline-flex items-center justify-center gap-1 h-10 px-3 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-theme-xs transition cursor-pointer">
+                                            <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                                            <span>Cari</span>
+                                        </button>
+                                        @if($hasGtkFilter)
+                                            <a href="{{ url()->current() }}" class="inline-flex items-center justify-center h-10 px-2.5 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 text-xs font-semibold transition" title="Reset Filter">
+                                                Reset
+                                            </a>
+                                        @endif
+                                    </div>
+                                </form>
 
-                    <!-- Filter & Search Toolbar (TailAdmin Card) -->
-                    <div class="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 shadow-theme-xs mb-8" data-aos="fade-up">
-                        <form method="GET" action="{{ url()->current() }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
-                            <div class="relative lg:col-span-4">
-                                <span class="absolute inset-y-0 start-0 flex items-center ps-3.5 pointer-events-none text-gray-400">
-                                    <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                                </span>
-                                <input type="text" name="keyword" value="{{ request('keyword') }}" placeholder="Cari nama, NIP, atau mapel..."
-                                    class="w-full h-11 ps-10 pe-4 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-500 focus:outline-hidden transition">
+                                <div class="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
+                                    <span>Menampilkan <strong class="text-gray-800">{{ $items->total() }}</strong> Guru &amp; Tenaga Kependidikan</span>
+                                    @if($hasGtkFilter)
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            @if(!empty($selectedJenisPtk))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">PTK: {{ $selectedJenisPtk }}</span>@endif
+                                            @if(!empty($selectedStatusKepeg))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">Status: {{ $selectedStatusKepeg }}</span>@endif
+                                            @if(!empty($selectedJk))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">{{ $selectedJk === 'L' ? 'Laki-laki' : 'Perempuan' }}</span>@endif
+                                            @if(request()->filled('keyword'))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">"{{ request('keyword') }}"</span>@endif
+                                        </div>
+                                    @endif
+                                </div>
                             </div>
-                            <div class="lg:col-span-3">
-                                <select name="jenis_ptk" onchange="this.form.submit()"
-                                    class="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm text-gray-800 focus:border-brand-500 focus:outline-hidden">
-                                    <option value="">Semua Jenis PTK</option>
-                                    @foreach(($gtkJenisList ?? collect()) as $jp)
-                                        <option value="{{ $jp }}" {{ ($selectedJenisPtk ?? '') === $jp ? 'selected' : '' }}>{{ $jp }}</option>
-                                    @endforeach
-                                </select>
+
+                            <!-- GTK Grid Cards -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
+                                @forelse($items as $person)
+                                    @php
+                                        $photoSrc = person_avatar($person->foto ?? null, $person->jk ?? null, 'gtk');
+                                        $isKepsek = !empty($person->is_kepala_sekolah);
+                                        $jabatan = !empty($person->display_role)
+                                            ? $person->display_role
+                                            : ($isKepsek ? ($person->jenis_ptk ?: 'Kepala Sekolah') : (!empty($person->mapel_list) ? 'Guru ' . implode(', ', array_slice($person->mapel_list, 0, 2)) : ($person->jenis_ptk ?: 'Tenaga Pendidik')));
+                                        $ptkData = [
+                                            'id' => $person->id,
+                                            'nama' => $person->nama,
+                                            'foto' => $photoSrc,
+                                            'status_kepegawaian' => $person->status_kepegawaian ?: '-',
+                                            'jenis_ptk' => $person->jenis_ptk ?: '-',
+                                            'display_role' => $jabatan,
+                                            'mapel' => $person->mapel_list ?? []
+                                        ];
+                                    @endphp
+                                    <div class="rounded-2xl border {{ $isKepsek ? 'border-brand-300 bg-gradient-to-b from-brand-50/50 via-white to-white ring-1 ring-brand-200/70' : 'border-gray-200 bg-white' }} p-5 shadow-theme-xs hover:shadow-theme-md transition-all h-full flex flex-col items-center text-center group">
+                                        <div class="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden bg-gray-50 ring-4 {{ $isKepsek ? 'ring-brand-200 group-hover:ring-brand-300' : 'ring-gray-100 group-hover:ring-brand-100' }} transition-all shrink-0 mb-3.5 shadow-theme-xs">
+                                            <img src="{{ $photoSrc }}" alt="{{ $person->nama }}" class="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300" loading="lazy">
+                                        </div>
+                                        <h3 class="text-sm font-bold text-gray-900 group-hover:text-brand-500 transition-colors line-clamp-2 leading-snug">
+                                            {{ $person->nama }}
+                                        </h3>
+                                        <span class="inline-block mt-2 px-3 py-1 rounded-full text-[11px] font-semibold line-clamp-2 {{ $isKepsek ? 'bg-brand-600 text-white shadow-theme-xs' : 'bg-brand-50 text-brand-600' }}">
+                                            {{ $jabatan }}
+                                        </span>
+                                        @if(!empty($person->status_kepegawaian) && $person->status_kepegawaian !== '-')
+                                            <span class="text-[11px] text-gray-400 mt-1">Status: {{ $person->status_kepegawaian }}</span>
+                                        @endif
+                                        <div class="mt-auto pt-3.5 w-full border-t border-gray-100">
+                                            <button type="button" @click="openModal({{ json_encode($ptkData) }})"
+                                                class="inline-flex items-center justify-center gap-1.5 w-full py-2 px-3 rounded-xl border border-gray-200 bg-white hover:bg-brand-50 hover:border-brand-300 text-xs font-semibold text-gray-700 hover:text-brand-600 shadow-theme-xs transition-all cursor-pointer">
+                                                <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                                <span>Lihat Profil</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                @empty
+                                    <div class="col-span-full public-empty-state">
+                                        <h2>Belum ada data guru &amp; tenaga kependidikan yang sesuai.</h2>
+                                    </div>
+                                @endforelse
                             </div>
-                            <div class="lg:col-span-2">
-                                <select name="status_kepegawaian" onchange="this.form.submit()"
-                                    class="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm text-gray-800 focus:border-brand-500 focus:outline-hidden">
-                                    <option value="">Semua Status</option>
-                                    @foreach(($gtkStatusList ?? collect()) as $sk)
-                                        <option value="{{ $sk }}" {{ ($selectedStatusKepeg ?? '') === $sk ? 'selected' : '' }}>{{ $sk }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div class="lg:col-span-1">
-                                <select name="jk" onchange="this.form.submit()"
-                                    class="w-full h-11 px-2.5 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm text-gray-800 focus:border-brand-500 focus:outline-hidden">
-                                    <option value="">L/P</option>
-                                    <option value="L" {{ ($selectedJk ?? '') === 'L' ? 'selected' : '' }}>Laki-laki</option>
-                                    <option value="P" {{ ($selectedJk ?? '') === 'P' ? 'selected' : '' }}>Perempuan</option>
-                                </select>
-                            </div>
-                            <div class="lg:col-span-2 flex items-center gap-2">
-                                <button type="submit" class="flex-1 inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-semibold shadow-theme-xs transition cursor-pointer">
-                                    <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                                    <span>Cari</span>
-                                </button>
-                                @if($hasGtkFilter)
-                                    <a href="{{ url()->current() }}" class="inline-flex items-center justify-center h-11 px-3.5 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 text-xs font-semibold transition" title="Reset Filter">
-                                        Reset
-                                    </a>
+
+                            <!-- Pagination -->
+                            @if($items->hasPages())
+                                <div class="pt-3 flex justify-center sm:justify-end">
+                                    {{ $items->links('vendor.pagination.tailwind') }}
+                                </div>
+                            @endif
+                        </div>
+
+                        <!-- Kolom Kanan (Sticky): Grafik Statistik GTK -->
+                        <div class="lg:col-span-4 space-y-5 lg:sticky lg:top-24">
+                            <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs">
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <h3 class="text-sm font-bold text-gray-900">Statistik Jenis Kelamin</h3>
+                                    <span class="text-[11px] font-semibold text-gray-400">{{ $gStats['total'] }} GTK</span>
+                                </div>
+                                @if(($gStats['total'] ?? 0) > 0)
+                                    <div id="public-gtk-gender-chart" class="min-h-[220px]"></div>
+                                @else
+                                    <div class="min-h-[220px] flex items-center justify-center text-xs text-gray-400">Belum ada data</div>
                                 @endif
                             </div>
-                        </form>
-                        <div class="mt-4 pt-3.5 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
-                            <span>Menampilkan <strong>{{ $items->total() }}</strong> Guru &amp; Tenaga Kependidikan</span>
-                            @if($hasGtkFilter)
-                                <div class="flex flex-wrap items-center gap-1.5">
-                                    @if(!empty($selectedJenisPtk))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">PTK: {{ $selectedJenisPtk }}</span>@endif
-                                    @if(!empty($selectedStatusKepeg))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">Status: {{ $selectedStatusKepeg }}</span>@endif
-                                    @if(!empty($selectedJk))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">{{ $selectedJk === 'L' ? 'Laki-laki' : 'Perempuan' }}</span>@endif
-                                    @if(request()->filled('keyword'))<span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">"{{ request('keyword') }}"</span>@endif
-                                </div>
-                            @endif
-                        </div>
-                    </div>
 
-                    <!-- GTK Grid Cards -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-                        @forelse($items as $person)
-                            @php
-                                $photoSrc = person_avatar($person->foto ?? null, $person->jk ?? null, 'gtk');
-                                $isKepsek = !empty($person->is_kepala_sekolah);
-                                $jabatan = !empty($person->display_role)
-                                    ? $person->display_role
-                                    : ($isKepsek ? ($person->jenis_ptk ?: 'Kepala Sekolah') : (!empty($person->mapel_list) ? 'Guru ' . implode(', ', array_slice($person->mapel_list, 0, 2)) : ($person->jenis_ptk ?: 'Tenaga Pendidik')));
-                                $ptkData = [
-                                    'id' => $person->id,
-                                    'nama' => $person->nama,
-                                    'foto' => $photoSrc,
-                                    'status_kepegawaian' => $person->status_kepegawaian ?: '-',
-                                    'jenis_ptk' => $person->jenis_ptk ?: '-',
-                                    'display_role' => $jabatan,
-                                    'mapel' => $person->mapel_list ?? []
-                                ];
-                            @endphp
-                            <div class="rounded-2xl border {{ $isKepsek ? 'border-brand-300 bg-gradient-to-b from-brand-50/50 via-white to-white ring-1 ring-brand-200/70' : 'border-gray-200 bg-white' }} p-5 shadow-theme-xs hover:shadow-theme-md transition-all h-full flex flex-col items-center text-center group" data-aos="fade-up">
-                                <div class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full overflow-hidden bg-gray-50 ring-4 {{ $isKepsek ? 'ring-brand-200 group-hover:ring-brand-300' : 'ring-gray-100 group-hover:ring-brand-100' }} transition-all shrink-0 mb-4 shadow-theme-xs">
-                                    <img src="{{ $photoSrc }}" alt="{{ $person->nama }}" class="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300" loading="lazy">
+                            <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs">
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <h3 class="text-sm font-bold text-gray-900">Status Kepegawaian</h3>
+                                    <span class="text-[11px] font-semibold text-gray-400">{{ count($gStats['status'] ?? []) }} kategori</span>
                                 </div>
-                                <h3 class="text-sm sm:text-base font-bold text-gray-900 group-hover:text-brand-500 transition-colors line-clamp-2 leading-snug">
-                                    {{ $person->nama }}
-                                </h3>
-                                <span class="inline-block mt-2 px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold line-clamp-2 {{ $isKepsek ? 'bg-brand-600 text-white shadow-theme-xs' : 'bg-brand-50 text-brand-600' }}">
-                                    {{ $jabatan }}
-                                </span>
-                                @if(!empty($person->status_kepegawaian) && $person->status_kepegawaian !== '-')
-                                    <span class="text-[11px] text-gray-400 mt-1">Status: {{ $person->status_kepegawaian }}</span>
+                                @if(!empty($gStats['status']))
+                                    <div id="public-gtk-status-chart" class="min-h-[220px]"></div>
+                                @else
+                                    <div class="min-h-[220px] flex items-center justify-center text-xs text-gray-400">Belum ada data</div>
                                 @endif
-                                <div class="mt-auto pt-4 w-full border-t border-gray-100">
-                                    <button type="button" @click="openModal({{ json_encode($ptkData) }})"
-                                        class="inline-flex items-center justify-center gap-1.5 w-full py-2 px-3 rounded-xl border border-gray-200 bg-white hover:bg-brand-50 hover:border-brand-300 text-xs font-semibold text-gray-700 hover:text-brand-600 shadow-theme-xs transition-all">
-                                        <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                        <span>Lihat Profil</span>
-                                    </button>
-                                </div>
                             </div>
-                        @empty
-                            <div class="col-span-full public-empty-state">
-                                <h2>Belum ada data guru &amp; tenaga kependidikan yang sesuai.</h2>
-                            </div>
-                        @endforelse
-                    </div>
 
-                    <!-- Pagination -->
-                    @if($items->hasPages())
-                        <div class="mt-8 flex justify-end">
-                            {{ $items->links('vendor.pagination.tailwind') }}
+                            <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs">
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <h3 class="text-sm font-bold text-gray-900">Sebaran Jenis PTK</h3>
+                                    <span class="text-[11px] font-semibold text-gray-400">{{ count($gStats['jenis_ptk'] ?? []) }} jenis</span>
+                                </div>
+                                @if(!empty($gStats['jenis_ptk']))
+                                    <div id="public-gtk-jenis-chart" class="min-h-[220px]"></div>
+                                @else
+                                    <div class="min-h-[220px] flex items-center justify-center text-xs text-gray-400">Belum ada data</div>
+                                @endif
+                            </div>
                         </div>
-                    @endif
+                    </div>
 
                     <!-- Detail Modal GTK (TailAdmin Component Card Modal) -->
                     <div x-show="showModal" x-cloak
