@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'benlutu_data_center' => [
+        'url' => rtrim((string) env('BDC_API_URL', ''), '/'),
+        'token' => (string) env('BDC_API_TOKEN', ''),
+        'timeout' => (int) env('BDC_API_TIMEOUT', 30),
+        'verify_ssl' => filter_var(env('BDC_API_VERIFY_SSL', true), FILTER_VALIDATE_BOOL),
+    ],
+
 ];

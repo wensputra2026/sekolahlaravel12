@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Kelas;
 use App\Models\TahunAjaran;
+use App\Services\BenlutuDataCenterSyncService;
 use App\Services\DapodikImportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,8 +13,10 @@ use Illuminate\Support\Facades\Schema;
 
 class SyncDataController extends Controller
 {
-    public function __construct(private readonly DapodikImportService $dapodik)
-    {
+    public function __construct(
+        private readonly DapodikImportService $dapodik,
+        private readonly BenlutuDataCenterSyncService $bdcSync,
+    ) {
     }
 
     public function index()
@@ -43,7 +46,85 @@ class SyncDataController extends Controller
             'years'      => $years,
             'stats'      => $stats,
             'classes'    => $classes,
+            'bdcConfig'  => $this->bdcSync->getConfig(),
+            'bdcReport'  => session('bdc_report'),
         ]);
+    }
+
+    public function saveBdcConfig(Request $request)
+    {
+        $validated = $request->validate([
+            'bdc_api_url'        => 'required|url|max:255',
+            'bdc_api_token'      => 'nullable|string|max:255',
+            'bdc_api_timeout'    => 'nullable|integer|min:5|max:180',
+            'bdc_api_verify_ssl' => 'nullable|boolean',
+        ]);
+
+        try {
+            $this->bdcSync->saveConfig(
+                (string) $validated['bdc_api_url'],
+                $validated['bdc_api_token'] ?? null,
+                (int) ($validated['bdc_api_timeout'] ?? 30),
+                $request->boolean('bdc_api_verify_ssl', true),
+            );
+
+            return redirect()
+                ->route('admin.utility.dapodik')
+                ->with('success', 'Konfigurasi API BENLUTU DATA CENTER berhasil disimpan (token terenkripsi aman).');
+        } catch (\Throwable $e) {
+            return redirect()
+                ->route('admin.utility.dapodik')
+                ->with('error', 'Gagal menyimpan konfigurasi API: ' . $e->getMessage());
+        }
+    }
+
+    public function testBdcConnection(Request $request)
+    {
+        $res = $this->bdcSync->testConnection(
+            $request->input('bdc_api_url') ?: null,
+            $request->input('bdc_api_token') ?: null
+        );
+
+        return redirect()
+            ->route('admin.utility.dapodik')
+            ->with($res['ok'] ? 'success' : 'error', $res['message']);
+    }
+
+    public function pullFromBdc(Request $request)
+    {
+        $request->validate([
+            'entities'       => 'nullable|array',
+            'entities.*'     => 'in:school,gtk,rombels,siswa,alumni,sarpras',
+            'school_year_id' => 'nullable|integer|exists:school_years,id',
+            'action_mode'    => 'nullable|in:commit,preview',
+        ]);
+
+        $entities = $request->input('entities');
+        if (!is_array($entities) || $entities === []) {
+            $entities = BenlutuDataCenterSyncService::VALID_ENTITIES;
+        }
+        $isPreview = $request->input('action_mode') === 'preview';
+
+        try {
+            $report = $this->bdcSync->syncAll($entities, [
+                'dry_run'          => $isPreview,
+                'school_year_id'   => $request->input('school_year_id') ?: null,
+                'sync_gtk_details' => $request->boolean('sync_gtk_details', true),
+            ]);
+
+            $t = $report['totals'];
+            $verb = $isPreview ? 'Simulasi Preview (TIDAK mengubah database)' : 'Tarik Data dari BENLUTU DATA CENTER selesai';
+            $msg = "{$verb}: {$t['fetched']} diambil, {$t['created']} baru, {$t['updated']} diperbarui, {$t['unchanged']} tidak berubah.";
+
+            $redirect = redirect()->route('admin.utility.dapodik')->with('bdc_report', $report);
+            return !empty($report['errors'])
+                ? $redirect->with('error', $msg . ' Catatan error: ' . implode(' | ', $report['errors']))
+                : $redirect->with('success', $msg);
+        } catch (\Throwable $e) {
+            return redirect()
+                ->route('admin.utility.dapodik')
+                ->with('error', 'Gagal menarik data dari BENLUTU DATA CENTER: ' . $e->getMessage());
+        }
     }
 
     public function syncDapodik(Request $request)

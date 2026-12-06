@@ -428,6 +428,9 @@ Route::prefix('admin')->group(function () {
     Route::get('/utility', [UtilityController::class, 'index'])->name('admin.utility.index');
     Route::get('/utility/dapodik', [SyncDataController::class, 'index'])->name('admin.utility.dapodik');
     Route::post('/utility/dapodik/sync', [SyncDataController::class, 'syncDapodik'])->name('admin.utility.dapodik.sync');
+    Route::post('/utility/dapodik/bdc-config', [SyncDataController::class, 'saveBdcConfig'])->name('admin.utility.dapodik.bdc_config');
+    Route::post('/utility/dapodik/bdc-test', [SyncDataController::class, 'testBdcConnection'])->name('admin.utility.dapodik.bdc_test');
+    Route::post('/utility/dapodik/bdc-pull', [SyncDataController::class, 'pullFromBdc'])->name('admin.utility.dapodik.bdc_pull');
     Route::post('/utility/sync_classes', [SyncDataController::class, 'syncClasses'])->name('admin.utility.sync_classes');
     Route::get('/syncdata/import_gtk', [SyncDataController::class, 'index'])->name('admin.syncdata.import_gtk');
     Route::get('/syncdata/import_siswa', [SyncDataController::class, 'index'])->name('admin.syncdata.import_siswa');

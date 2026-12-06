@@ -49,6 +49,142 @@
 
     <x-main.utility.dapodik-result-summary :result="session('dapodik_result')" />
 
+    {{-- REST API Pull Panel: BENLUTU DATA CENTER (?mode=full) --}}
+    <div class="rounded-2xl border border-blue-200 bg-white p-6 dark:border-blue-500/30 dark:bg-white/[0.03]">
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-4 dark:border-gray-800">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-base font-semibold text-gray-900 dark:text-white">Tarik Data Otomatis dari BENLUTU DATA CENTER (REST API v1)</h3>
+                    <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">Mode Lengkap (?mode=full)</span>
+                </div>
+                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    Menarik data resmi Dapodik terpusat (Profil Sekolah, GTK + F-PTK, Rombel, Siswa Aktif, Alumni, &amp; Sarpras) secara <strong>non-destructive upsert</strong> — tidak pernah menghapus data lama, foto, dokumen PDF, password akun, atau pengaturan CMS.
+                </p>
+            </div>
+            @if(!empty($bdcConfig['last_sync_at']))
+                <div class="text-right text-xs text-gray-500 dark:text-gray-400">
+                    <div>Sinkron API terakhir:</div>
+                    <div class="font-semibold text-gray-800 dark:text-gray-200">{{ $bdcConfig['last_sync_at'] }}</div>
+                </div>
+            @endif
+        </div>
+
+        @if(!empty($bdcReport))
+            <div class="mt-4 overflow-hidden rounded-xl border {{ !empty($bdcReport['dry_run']) ? 'border-amber-200 bg-amber-50/50 dark:border-amber-500/30 dark:bg-amber-500/10' : 'border-emerald-200 bg-emerald-50/40 dark:border-emerald-500/30 dark:bg-emerald-500/10' }}">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs font-semibold {{ !empty($bdcReport['dry_run']) ? 'text-amber-900 dark:text-amber-200' : 'text-emerald-900 dark:text-emerald-200' }}">
+                    <span>{{ !empty($bdcReport['dry_run']) ? 'Hasil Simulasi Preview (Belum Disimpan ke Database)' : 'Hasil Tarik Data BENLUTU DATA CENTER' }} &bull; TA {{ $bdcReport['school_year'] ?? '-' }}</span>
+                    <span>Total: {{ number_format($bdcReport['totals']['fetched'] ?? 0) }} diambil &middot; {{ number_format($bdcReport['totals']['created'] ?? 0) }} baru &middot; {{ number_format($bdcReport['totals']['updated'] ?? 0) }} diperbarui &middot; {{ number_format($bdcReport['totals']['unchanged'] ?? 0) }} tetap</span>
+                </div>
+                <div class="overflow-x-auto bg-white dark:bg-gray-900/60">
+                    <table class="w-full text-xs">
+                        <thead class="border-y border-gray-100 bg-gray-50 text-gray-500 dark:border-gray-800 dark:bg-gray-800/50 dark:text-gray-400">
+                            <tr>
+                                <th class="px-4 py-2 text-left">Entitas</th>
+                                <th class="px-3 py-2 text-center">Diambil</th>
+                                <th class="px-3 py-2 text-center">Baru</th>
+                                <th class="px-3 py-2 text-center">Diperbarui</th>
+                                <th class="px-3 py-2 text-center">Tetap</th>
+                                <th class="px-4 py-2 text-left">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                            @foreach(($bdcReport['entities'] ?? []) as $entKey => $st)
+                                <tr>
+                                    <td class="px-4 py-2 font-medium text-gray-800 dark:text-gray-200">{{ $st['label'] ?? strtoupper($entKey) }}</td>
+                                    <td class="px-3 py-2 text-center">{{ number_format($st['fetched'] ?? 0) }}</td>
+                                    <td class="px-3 py-2 text-center font-semibold text-emerald-700 dark:text-emerald-400">{{ number_format($st['created'] ?? 0) }}</td>
+                                    <td class="px-3 py-2 text-center font-semibold text-blue-700 dark:text-blue-400">{{ number_format($st['updated'] ?? 0) }}</td>
+                                    <td class="px-3 py-2 text-center text-gray-500">{{ number_format($st['unchanged'] ?? 0) }}</td>
+                                    <td class="px-4 py-2 {{ !empty($st['error']) ? 'text-red-600' : 'text-gray-600 dark:text-gray-400' }}">
+                                        {{ $st['error'] ?? ($st['note'] ?? 'Berhasil') }}
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
+
+        <div class="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {{-- Connection Config --}}
+            <form action="{{ route('admin.utility.dapodik.bdc_config') }}" method="POST" class="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                @csrf
+                <div class="flex items-center justify-between">
+                    <h4 class="text-sm font-semibold text-gray-800 dark:text-white/90">1. Konfigurasi Koneksi Server Data Center</h4>
+                    <span class="text-[11px] font-medium {{ !empty($bdcConfig['has_token']) ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600' }}">
+                        {{ !empty($bdcConfig['has_token']) ? 'Token Terpasang (' . $bdcConfig['source'] . ')' : 'Belum Dikonfigurasi' }}
+                    </span>
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">URL Endpoint API v1 *</label>
+                    <input type="url" name="bdc_api_url" required value="{{ old('bdc_api_url', $bdcConfig['url'] ?? '') }}" placeholder="https://data.smanben.sch.id/api/v1 atau http://localhost/serverdata/public/api/v1" class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">
+                        Bearer Token (Preset: Lengkap — Website Sekolah)
+                        @if(!empty($bdcConfig['token_masked']))
+                            <span class="font-mono text-[11px] text-gray-400">({{ $bdcConfig['token_masked'] }})</span>
+                        @endif
+                    </label>
+                    <input type="password" name="bdc_api_token" autocomplete="off" placeholder="{{ !empty($bdcConfig['has_token']) ? 'Kosongkan jika tidak ingin mengganti token tersimpan' : 'Tempel token bdc_... dari BENLUTU DATA CENTER' }}" class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                </div>
+                <div class="flex flex-wrap items-center gap-4 text-xs text-gray-600 dark:text-gray-400">
+                    <label class="flex items-center gap-2">
+                        <span>Timeout (detik):</span>
+                        <input type="number" name="bdc_api_timeout" min="5" max="180" value="{{ (int) ($bdcConfig['timeout'] ?? 30) }}" class="h-8 w-20 rounded-lg border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:bg-gray-900">
+                    </label>
+                    <label class="flex items-center gap-2">
+                        <input type="checkbox" name="bdc_api_verify_ssl" value="1" @checked($bdcConfig['verify_ssl'] ?? true)>
+                        <span>Verifikasi Sertifikat SSL (HTTPS)</span>
+                    </label>
+                </div>
+                <div class="flex flex-wrap gap-2 pt-1">
+                    <button type="submit" class="rounded-lg bg-gray-900 px-4 py-2 text-xs font-semibold text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900">Simpan Pengaturan</button>
+                    <button type="submit" formaction="{{ route('admin.utility.dapodik.bdc_test') }}" class="rounded-lg border border-blue-300 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-500/40 dark:bg-blue-500/10 dark:text-blue-300">Test Koneksi API</button>
+                </div>
+            </form>
+
+            {{-- Pull Execution Form --}}
+            <form action="{{ route('admin.utility.dapodik.bdc_pull') }}" method="POST" class="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                @csrf
+                <h4 class="text-sm font-semibold text-gray-800 dark:text-white/90">2. Eksekusi Penarikan Data</h4>
+                <div>
+                    <label class="mb-1.5 block text-xs font-medium text-gray-700 dark:text-gray-300">Pilih Data yang Ditarik:</label>
+                    <div class="grid grid-cols-2 gap-2 text-xs text-gray-700 dark:text-gray-300">
+                        <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="school" checked> Profil Sekolah</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="gtk" checked> Data GTK + Riwayat F-PTK</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="rombels" checked> Rombel / Kelas &amp; Wali</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="siswa" checked> Peserta Didik Aktif</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="alumni" checked> Arsip Alumni / Keluar</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="sarpras" checked> Sarpras (Ruang &amp; Alat)</label>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Tahun Ajaran Target</label>
+                        <select name="school_year_id" class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                            @foreach($years as $y)
+                                <option value="{{ $y->id }}" @selected(($activeYear?->id ?? null) == $y->id)>{{ $y->year }} ({{ $y->semester }})</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="flex items-end pb-1.5">
+                        <label class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
+                            <input type="checkbox" name="sync_gtk_details" value="1" checked>
+                            <span>Sertakan 14 riwayat F-PTK GTK</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2 pt-1">
+                    <button type="submit" name="action_mode" value="preview" class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">Simulasi Preview (Aman)</button>
+                    <button type="submit" name="action_mode" value="commit" onclick="return confirm('Tarik & sinkronkan data dari BENLUTU DATA CENTER ke database? Data lama, foto, PDF, dan akun user TIDAK akan dihapus.')" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">Tarik &amp; Sinkronkan Sekarang</button>
+                </div>
+                <p class="text-[11px] text-gray-400">Tip produksi (VPS): bisa juga dijadwalkan via CLI <code>php artisan bdc:sync --dry-run</code> atau <code>php artisan bdc:sync</code>.</p>
+            </form>
+        </div>
+    </div>
+
     <x-main.utility.dapodik-import-card :actionUrl="route('admin.utility.dapodik.sync')" :years="$years" :activeYear="$activeYear" />
 
     {{-- Secondary Utilities: Auto-Link Rombel + Mapping Guide --}}

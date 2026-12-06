@@ -1,0 +1,1325 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Gtk;
+use App\Models\Kelas;
+use App\Models\Siswa;
+use App\Models\TahunAjaran;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+
+/**
+ * Production-safe Pull Client for BENLUTU DATA CENTER REST API v1 (?mode=full).
+ *
+ * Guarantees:
+ * - Zero schema changes required (stores encrypted credentials in existing `settings` table with .env fallback).
+ * - Strictly non-destructive upserts: never deletes existing records, never overwrites uploaded photos/PDFs,
+ *   user accounts/passwords, face descriptors, QR tokens, visi/misi, or non-empty local overrides with null/empty values.
+ * - Supports full `dry_run` preview inside a rolled-back DB transaction before committing on production.
+ */
+class BenlutuDataCenterSyncService
+{
+    public const VALID_ENTITIES = ['school', 'gtk', 'rombels', 'siswa', 'alumni', 'sarpras'];
+
+    /**
+     * Resolve effective BDC API configuration (DB `settings` overrides `.env` / `config/services.php`).
+     */
+    public function getConfig(): array
+    {
+        $dbSettings = Schema::hasTable('settings')
+            ? DB::table('settings')
+                ->whereIn('setting_key', [
+                    'bdc_api_url',
+                    'bdc_api_token_enc',
+                    'bdc_api_timeout',
+                    'bdc_api_verify_ssl',
+                    'bdc_last_sync_at',
+                    'bdc_last_sync_summary',
+                ])
+                ->pluck('value', 'setting_key')
+                ->toArray()
+            : [];
+
+        $envUrl = rtrim((string) config('services.benlutu_data_center.url', ''), '/');
+        $envToken = (string) config('services.benlutu_data_center.token', '');
+
+        $dbUrl = rtrim(trim((string) ($dbSettings['bdc_api_url'] ?? '')), '/');
+        $dbToken = '';
+        if (!empty($dbSettings['bdc_api_token_enc'])) {
+            try {
+                $dbToken = (string) Crypt::decryptString((string) $dbSettings['bdc_api_token_enc']);
+            } catch (\Throwable) {
+                $dbToken = '';
+            }
+        }
+
+        $url = $dbUrl !== '' ? $dbUrl : $envUrl;
+        $token = $dbToken !== '' ? $dbToken : $envToken;
+        $source = ($dbUrl !== '' || $dbToken !== '') ? 'database' : (($envUrl !== '' || $envToken !== '') ? 'env' : 'unconfigured');
+
+        $timeout = (int) ($dbSettings['bdc_api_timeout'] ?? config('services.benlutu_data_center.timeout', 30));
+        $timeout = max(5, min(180, $timeout));
+
+        $verifySsl = array_key_exists('bdc_api_verify_ssl', $dbSettings)
+            ? filter_var($dbSettings['bdc_api_verify_ssl'], FILTER_VALIDATE_BOOL)
+            : (bool) config('services.benlutu_data_center.verify_ssl', true);
+
+        $lastSummary = null;
+        if (!empty($dbSettings['bdc_last_sync_summary'])) {
+            $decoded = json_decode((string) $dbSettings['bdc_last_sync_summary'], true);
+            if (is_array($decoded)) {
+                $lastSummary = $decoded;
+            }
+        }
+
+        return [
+            'url'               => $url,
+            'token'             => $token,
+            'has_token'         => $token !== '',
+            'token_masked'      => $token !== '' ? (substr($token, 0, 12) . '••••••••' . substr($token, -4)) : '',
+            'timeout'           => $timeout,
+            'verify_ssl'        => $verifySsl,
+            'source'            => $source,
+            'last_sync_at'      => $dbSettings['bdc_last_sync_at'] ?? null,
+            'last_sync_summary' => $lastSummary,
+        ];
+    }
+
+    /**
+     * Persist BDC API settings into existing `settings` table (token stored encrypted via Laravel Crypt).
+     */
+    public function saveConfig(string $url, ?string $plainToken = null, int $timeout = 30, bool $verifySsl = true): void
+    {
+        if (!Schema::hasTable('settings')) {
+            throw new \RuntimeException('Tabel settings tidak ditemukan pada database.');
+        }
+
+        $cleanUrl = rtrim(trim($url), '/');
+        if ($cleanUrl !== '' && !preg_match('#^https?://#i', $cleanUrl)) {
+            throw new \InvalidArgumentException('URL API BENLUTU DATA CENTER harus diawali http:// atau https://');
+        }
+        // Automatically append /api/v1 if user entered the base app URL
+        if ($cleanUrl !== '' && !str_ends_with(strtolower($cleanUrl), '/api/v1')) {
+            $cleanUrl .= '/api/v1';
+        }
+
+        $this->upsertSetting('bdc_api_url', $cleanUrl);
+        $this->upsertSetting('bdc_api_timeout', (string) max(5, min(180, $timeout)));
+        $this->upsertSetting('bdc_api_verify_ssl', $verifySsl ? '1' : '0');
+
+        $tok = trim((string) ($plainToken ?? ''));
+        if ($tok !== '') {
+            $this->upsertSetting('bdc_api_token_enc', Crypt::encryptString($tok));
+        }
+    }
+
+    /**
+     * Test connectivity & verify Bearer token permissions (full mode + sarpras scope).
+     */
+    public function testConnection(?string $overrideUrl = null, ?string $overrideToken = null): array
+    {
+        $cfg = $this->getConfig();
+        $url = rtrim(trim((string) ($overrideUrl ?: $cfg['url'])), '/');
+        $token = trim((string) ($overrideToken ?: $cfg['token']));
+
+        if ($url === '' || $token === '') {
+            return [
+                'ok'      => false,
+                'message' => 'URL API dan Bearer Token belum dikonfigurasi.',
+            ];
+        }
+
+        $started = microtime(true);
+        try {
+            $res = $this->httpClient($url, $token, $cfg['timeout'], $cfg['verify_ssl'])
+                ->get('/school', ['mode' => 'full']);
+
+            $ms = (int) round((microtime(true) - $started) * 1000);
+
+            if (!$res->successful()) {
+                $body = $res->json();
+                $errMsg = is_array($body) && !empty($body['message']) ? (string) $body['message'] : ('HTTP ' . $res->status());
+                if ($res->status() === 403 && is_array($body) && ($body['error'] ?? '') === 'FORBIDDEN_FULL_MODE') {
+                    $errMsg = 'Token ini hanya memiliki akses Mode Ringkas (CBT). Terbitkan token baru dengan "Preset: Lengkap (Website Sekolah)" di BENLUTU DATA CENTER.';
+                }
+                return [
+                    'ok'          => false,
+                    'http_status' => $res->status(),
+                    'duration_ms' => $ms,
+                    'message'     => $errMsg,
+                ];
+            }
+
+            $json = $res->json();
+            $school = $json['data'] ?? [];
+            $dataMode = (string) ($json['data_mode'] ?? 'basic');
+
+            // Also verify Sarpras access
+            $sarprasOk = false;
+            $sarprasCounts = null;
+            try {
+                $spRes = $this->httpClient($url, $token, $cfg['timeout'], $cfg['verify_ssl'])->get('/sarpras', ['per_page' => 1]);
+                if ($spRes->successful()) {
+                    $sarprasOk = true;
+                    $sarprasCounts = $spRes->json('summary');
+                }
+            } catch (\Throwable) {
+            }
+
+            return [
+                'ok'           => true,
+                'http_status'  => $res->status(),
+                'duration_ms'  => $ms,
+                'data_mode'    => $dataMode,
+                'school_name'  => (string) ($school['name'] ?? '-'),
+                'npsn'         => (string) ($school['npsn'] ?? '-'),
+                'sarpras_ok'   => $sarprasOk,
+                'sarpras_info' => $sarprasCounts,
+                'message'      => sprintf(
+                    'Koneksi BERHASIL (%d ms) — %s (NPSN %s), Mode: %s%s.',
+                    $ms,
+                    (string) ($school['name'] ?? '-'),
+                    (string) ($school['npsn'] ?? '-'),
+                    strtoupper($dataMode),
+                    $sarprasOk ? ', Sarpras: Aktif' : ', Sarpras: Belum Diizinkan'
+                ),
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'ok'          => false,
+                'http_status' => 0,
+                'duration_ms' => (int) round((microtime(true) - $started) * 1000),
+                'message'     => 'Gagal menghubungi server Data Center: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Pull selected entities from BENLUTU DATA CENTER (?mode=full) with non-destructive upserts.
+     */
+    public function syncAll(array $entities = self::VALID_ENTITIES, array $options = []): array
+    {
+        @set_time_limit(300);
+
+        $cfg = $this->getConfig();
+        if ($cfg['url'] === '' || $cfg['token'] === '') {
+            throw new \RuntimeException('URL API atau Bearer Token BENLUTU DATA CENTER belum dikonfigurasi.');
+        }
+
+        $selected = array_values(array_intersect(self::VALID_ENTITIES, $entities));
+        if ($selected === []) {
+            $selected = self::VALID_ENTITIES;
+        }
+
+        $dryRun = !empty($options['dry_run']);
+        $schoolYearId = !empty($options['school_year_id']) ? (int) $options['school_year_id'] : null;
+        $syncGtkDetails = !array_key_exists('sync_gtk_details', $options) || !empty($options['sync_gtk_details']);
+
+        $activeYear = $schoolYearId ? TahunAjaran::find($schoolYearId) : TahunAjaran::current();
+        $targetYearId = $activeYear?->id;
+
+        $report = [
+            'started_at'   => now()->toDateTimeString(),
+            'dry_run'      => $dryRun,
+            'school_year'  => $activeYear ? ($activeYear->year . ' ' . $activeYear->semester) : '-',
+            'entities'     => [],
+            'totals'       => ['fetched' => 0, 'created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0],
+            'errors'       => [],
+        ];
+
+        $client = $this->httpClient($cfg['url'], $cfg['token'], $cfg['timeout'], $cfg['verify_ssl']);
+
+        $runner = function () use ($selected, $client, $targetYearId, $syncGtkDetails, &$report): void {
+            // Execute in strict dependency order: school -> gtk -> rombels -> siswa -> alumni -> sarpras
+            foreach (self::VALID_ENTITIES as $entity) {
+                if (!in_array($entity, $selected, true)) {
+                    continue;
+                }
+
+                try {
+                    $stats = match ($entity) {
+                        'school'  => $this->syncSchoolProfile($client),
+                        'gtk'     => $this->syncTeachers($client, $targetYearId, $syncGtkDetails),
+                        'rombels' => $this->syncRombels($client, $targetYearId),
+                        'siswa'   => $this->syncActiveStudents($client, $targetYearId),
+                        'alumni'  => $this->syncAlumniStudents($client),
+                        'sarpras' => $this->syncSarpras($client),
+                    };
+
+                    $report['entities'][$entity] = $stats;
+                    foreach (['fetched', 'created', 'updated', 'unchanged', 'skipped'] as $k) {
+                        $report['totals'][$k] += (int) ($stats[$k] ?? 0);
+                    }
+                } catch (\Throwable $e) {
+                    $report['entities'][$entity] = [
+                        'label'     => strtoupper($entity),
+                        'fetched'   => 0,
+                        'created'   => 0,
+                        'updated'   => 0,
+                        'unchanged' => 0,
+                        'skipped'   => 0,
+                        'error'     => $e->getMessage(),
+                    ];
+                    $report['errors'][] = strtoupper($entity) . ': ' . $e->getMessage();
+                }
+            }
+        };
+
+        if ($dryRun) {
+            DB::beginTransaction();
+            try {
+                $runner();
+            } finally {
+                DB::rollBack();
+            }
+        } else {
+            $runner();
+            $report['finished_at'] = now()->toDateTimeString();
+            $this->upsertSetting('bdc_last_sync_at', now()->toDateTimeString());
+            $this->upsertSetting('bdc_last_sync_summary', json_encode([
+                'totals'      => $report['totals'],
+                'school_year' => $report['school_year'],
+                'errors'      => $report['errors'],
+            ], JSON_UNESCAPED_UNICODE));
+
+            try {
+                Cache::forget('global_school_data');
+            } catch (\Throwable) {
+            }
+        }
+
+        if (!isset($report['finished_at'])) {
+            $report['finished_at'] = now()->toDateTimeString();
+        }
+
+        return $report;
+    }
+
+    private function syncSchoolProfile(PendingRequest $client): array
+    {
+        $stats = $this->initEntityStats('Profil Sekolah');
+        $json = $this->getJsonOrFail($client, '/school', ['mode' => 'full']);
+        $data = $json['data'] ?? null;
+
+        if (!is_array($data) || empty($data['name'])) {
+            $stats['skipped']++;
+            return $stats;
+        }
+        $stats['fetched'] = 1;
+
+        if (!Schema::hasTable('school_identity')) {
+            $stats['skipped']++;
+            return $stats;
+        }
+
+        $cols = array_flip(Schema::getColumnListing('school_identity'));
+        $existing = DB::table('school_identity')->first();
+
+        $raw = [
+            'nama_sekolah'   => $this->cleanStr($data['name'] ?? null),
+            'npsn'           => $this->cleanStr($data['npsn'] ?? null),
+            'alamat'         => $this->cleanStr($data['address'] ?? null),
+            'kecamatan'      => $this->cleanStr($data['district'] ?? null),
+            'kabupaten_kota' => $this->cleanStr($data['regency'] ?? null),
+            'provinsi'       => $this->cleanStr($data['province'] ?? null),
+            'kode_pos'       => $this->cleanStr($data['postal_code'] ?? null),
+            'email'          => $this->cleanStr($data['email'] ?? null),
+            'telepon'        => $this->cleanStr($data['phone'] ?? null),
+            'nama_kepsek'    => $this->cleanStr($data['principal_name'] ?? null),
+        ];
+
+        // Only fill website if currently empty or localhost placeholder (never overwrite live domain)
+        $currentWebsite = trim((string) ($existing->website ?? ''));
+        if ($currentWebsite === '' || str_contains($currentWebsite, '127.0.0.1') || str_contains($currentWebsite, 'localhost') || str_contains($currentWebsite, 'domain-sekolah')) {
+            $raw['website'] = $this->cleanStr($data['website'] ?? null);
+        }
+
+        $payload = [];
+        foreach ($raw as $col => $val) {
+            if (isset($cols[$col]) && $val !== null && $val !== '') {
+                $payload[$col] = $val;
+            }
+        }
+
+        if ($existing) {
+            $changes = [];
+            foreach ($payload as $k => $v) {
+                if ((string) ($existing->{$k} ?? '') !== (string) $v) {
+                    $changes[$k] = $v;
+                }
+            }
+            if ($changes !== []) {
+                if (isset($cols['updated_at'])) {
+                    $changes['updated_at'] = now();
+                }
+                DB::table('school_identity')->where('id', $existing->id)->update($changes);
+                $stats['updated'] = 1;
+            } else {
+                $stats['unchanged'] = 1;
+            }
+        } else {
+            if (isset($cols['updated_at'])) {
+                $payload['updated_at'] = now();
+            }
+            DB::table('school_identity')->insert($payload);
+            $stats['created'] = 1;
+        }
+
+        return $stats;
+    }
+
+    private function syncTeachers(PendingRequest $client, ?int $targetYearId, bool $syncDetails): array
+    {
+        $stats = $this->initEntityStats('Data GTK & Riwayat F-PTK');
+        $gtkCols = array_flip(Schema::getColumnListing('gtk'));
+
+        $items = $this->fetchAllPages($client, '/teachers', ['mode' => 'full', 'per_page' => 200]);
+        $stats['fetched'] = count($items);
+
+        $historySynced = 0;
+
+        foreach ($items as $t) {
+            $nama = $this->cleanStr($t['full_name'] ?? null);
+            if (!$nama) {
+                $stats['skipped']++;
+                continue;
+            }
+
+            $nip = $this->cleanId($t['nip'] ?? null);
+            $nuptk = $this->cleanId($t['nuptk'] ?? null);
+            $nik = $this->cleanId($t['nik'] ?? null);
+            $gelar = trim(implode(' ', array_filter([
+                $this->cleanStr($t['front_title'] ?? null),
+                $this->cleanStr($t['back_title'] ?? null),
+            ])));
+
+            $raw = [
+                'nama'                           => $nama,
+                'nuptk'                          => $nuptk,
+                'nip'                            => $nip,
+                'nik'                            => $nik,
+                'no_kk'                          => $this->cleanId($t['no_kk'] ?? null),
+                'jk'                             => $this->normalizeJk($t['gender'] ?? null),
+                'tempat_lahir'                   => $this->cleanStr($t['birth_place'] ?? null),
+                'tanggal_lahir'                  => $this->normalizeDate($t['birth_date'] ?? null),
+                'agama'                          => $this->cleanStr($t['religion'] ?? null),
+                'nama_ibu_kandung'               => $this->cleanStr($t['mother_name'] ?? null),
+                'status_perkawinan'              => $this->cleanStr($t['marital_status'] ?? null),
+                'nama_suami_istri'               => $this->cleanStr($t['spouse_name'] ?? null),
+                'nip_suami_istri'                => $this->cleanId($t['spouse_nip'] ?? null),
+                'pekerjaan_suami_istri'          => $this->cleanStr($t['spouse_occupation'] ?? null),
+                'status_kepegawaian'             => $this->cleanStr($t['employment_status'] ?? null),
+                'jenis_ptk'                      => $this->cleanStr($t['ptk_type'] ?? ($t['position'] ?? null)),
+                'tugas_tambahan'                 => $this->cleanStr($t['additional_duty'] ?? null),
+                'jenjang_pendidikan'             => $this->cleanStr($t['last_education'] ?? null),
+                'bidang_studi_pendidikan'        => $this->cleanStr($t['education_major'] ?? null),
+                'bidang_studi_sertifikasi'       => $this->cleanStr($t['certification_subject'] ?? null),
+                'gelar_akademik'                 => $gelar !== '' ? $gelar : null,
+                'pangkat_golongan'               => $this->cleanStr($t['rank_grade'] ?? null),
+                'sk_cpns'                        => $this->cleanStr($t['sk_cpns'] ?? null),
+                'tanggal_cpns'                   => $this->normalizeDate($t['cpns_date'] ?? null),
+                'sk_pengangkatan'                => $this->cleanStr($t['appointment_sk'] ?? null),
+                'tmt_pengangkatan'               => $this->normalizeDate($t['appointment_tmt'] ?? null),
+                'lembaga_pengangkatan'           => $this->cleanStr($t['appointing_agency'] ?? null),
+                'tmt_pns'                        => $this->normalizeDate($t['pns_tmt'] ?? null),
+                'sumber_gaji'                    => $this->cleanStr($t['salary_source'] ?? null),
+                'karpeg'                         => $this->cleanStr($t['karpeg'] ?? null),
+                'karis_karsu'                    => $this->cleanStr($t['karis_karsu'] ?? null),
+                'nuks'                           => $this->cleanStr($t['nuks'] ?? null),
+                'npwp'                           => $this->cleanStr($t['npwp'] ?? null),
+                'nama_wajib_pajak'               => $this->cleanStr($t['taxpayer_name'] ?? null),
+                'kewarganegaraan'                => $this->cleanStr($t['citizenship'] ?? null),
+                'bank'                           => $this->cleanStr($t['bank_name'] ?? null),
+                'nomor_rekening_bank'            => $this->cleanStr($t['bank_account_no'] ?? null),
+                'rekening_atas_nama'             => $this->cleanStr($t['bank_account_holder'] ?? null),
+                'sudah_lisensi_kepala_sekolah'   => $this->cleanStr($t['has_principal_license'] ?? null),
+                'pernah_diklat_kepengawasan'     => $this->cleanStr($t['has_supervision_training'] ?? null),
+                'keahlian_braille'               => $this->cleanStr($t['braille_skill'] ?? null),
+                'keahlian_bahasa_isyarat'        => $this->cleanStr($t['sign_language_skill'] ?? null),
+                'no_surat_tugas'                 => $this->cleanStr($t['assignment_letter_no'] ?? null),
+                'tanggal_surat_tugas'            => $this->normalizeDate($t['assignment_letter_date'] ?? null),
+                'tmt_tugas'                      => $this->normalizeDate($t['assignment_tmt'] ?? null),
+                'status_sekolah_induk'           => array_key_exists('is_primary_school', $t) && $t['is_primary_school'] !== null
+                    ? ($t['is_primary_school'] ? 'Ya' : 'Tidak')
+                    : null,
+                'email'                          => $this->cleanStr($t['email'] ?? null),
+                'hp'                             => $this->cleanStr($t['phone'] ?? null),
+                'telepon'                        => $this->cleanStr($t['home_phone'] ?? null),
+                'alamat_jalan'                   => $this->cleanStr($t['address'] ?? null),
+                'rt'                             => $this->cleanStr($t['rt'] ?? null),
+                'rw'                             => $this->cleanStr($t['rw'] ?? null),
+                'nama_dusun'                     => $this->cleanStr($t['dusun'] ?? null),
+                'desa_kelurahan'                 => $this->cleanStr($t['village'] ?? null),
+                'kecamatan'                      => $this->cleanStr($t['district'] ?? null),
+                'kode_pos'                       => $this->cleanStr($t['postal_code'] ?? null),
+                'lintang'                        => $this->cleanStr($t['latitude'] ?? null),
+                'bujur'                          => $this->cleanStr($t['longitude'] ?? null),
+            ];
+
+            $payload = [];
+            foreach ($raw as $col => $val) {
+                if (isset($gtkCols[$col]) && $val !== null && $val !== '') {
+                    $payload[$col] = $val;
+                }
+            }
+
+            $existing = $this->findExistingGtk($nip, $nuptk, $nik, $nama);
+            if ($existing) {
+                $changed = [];
+                foreach ($payload as $k => $v) {
+                    if ((string) ($existing->{$k} ?? '') !== (string) $v) {
+                        $changed[$k] = $v;
+                    }
+                }
+                if ($changed !== []) {
+                    $existing->fill($changed);
+                    $existing->save();
+                    $stats['updated']++;
+                } else {
+                    $stats['unchanged']++;
+                }
+                $gtk = $existing;
+            } else {
+                if ($targetYearId && isset($gtkCols['tahun_ajaran_id'])) {
+                    $payload['tahun_ajaran_id'] = $targetYearId;
+                }
+                if (isset($gtkCols['qr_token']) && empty($payload['qr_token'])) {
+                    $payload['qr_token'] = Str::random(24);
+                }
+                $gtk = Gtk::create($payload);
+                $stats['created']++;
+            }
+
+            // Optionally pull F-PTK detail history for this teacher
+            if ($syncDetails && !empty($t['id'])) {
+                try {
+                    $detailRes = $client->get('/teachers/' . (int) $t['id'], ['mode' => 'full']);
+                    if ($detailRes->successful()) {
+                        $detailRecords = $detailRes->json('data.detail_records') ?? [];
+                        if (is_array($detailRecords) && $detailRecords !== []) {
+                            $historySynced += $this->syncGtkDetailRecords((int) $gtk->id, $detailRecords);
+                        }
+                    }
+                } catch (\Throwable) {
+                }
+            }
+        }
+
+        if ($historySynced > 0) {
+            $stats['note'] = "{$historySynced} baris riwayat F-PTK disinkronkan aman.";
+        }
+
+        return $stats;
+    }
+
+    private function syncGtkDetailRecords(int $gtkId, array $detailRecords): int
+    {
+        $sectionTableMap = [
+            'anak'               => 'gtk_anak',
+            'beasiswa'           => 'gtk_beasiswa',
+            'buku'               => 'gtk_buku',
+            'diklat'             => 'gtk_diklat',
+            'karya_tulis'        => 'gtk_karya_tulis',
+            'tunjangan'          => 'gtk_tunjangan',
+            'penghargaan'        => 'gtk_penghargaan',
+            'gaji_berkala'       => 'gtk_gaji_berkala',
+            'jabatan_struktural' => 'gtk_jabatan_struktural',
+            'kepangkatan'        => 'gtk_kepangkatan',
+            'pendidikan'         => 'gtk_pendidikan',
+            'sertifikasi'        => 'gtk_sertifikasi',
+            'jabatan_fungsional' => 'gtk_jabatan_fungsional',
+            'karir_guru'         => 'gtk_riwayat_karir',
+        ];
+
+        $affected = 0;
+        foreach ($detailRecords as $rec) {
+            $sec = strtolower(trim((string) ($rec['section_type'] ?? '')));
+            if (!isset($sectionTableMap[$sec])) {
+                continue;
+            }
+            $table = $sectionTableMap[$sec];
+            if (!Schema::hasTable($table)) {
+                continue;
+            }
+
+            $details = is_array($rec['details_json'] ?? null)
+                ? $rec['details_json']
+                : (json_decode((string) ($rec['details_json'] ?? '{}'), true) ?: []);
+            $tableCols = array_flip(Schema::getColumnListing($table));
+
+            $entry = ['gtk_id' => $gtkId];
+            $normalizedDetails = [];
+            foreach ($details as $dk => $dv) {
+                $nk = preg_replace('/[^a-z0-9]+/', '_', strtolower((string) $dk));
+                $normalizedDetails[trim((string) $nk, '_')] = $this->cleanStr($dv);
+            }
+
+            // Direct & fuzzy map keys into smanben history table columns
+            foreach ($tableCols as $col => $_) {
+                if (in_array($col, ['id', 'gtk_id', 'created_at', 'updated_at'], true)) {
+                    continue;
+                }
+                if (isset($normalizedDetails[$col]) && $normalizedDetails[$col] !== null) {
+                    $entry[$col] = $normalizedDetails[$col];
+                }
+            }
+
+            // Fill primary title/year/ref if not yet matched
+            $titleVal = $this->cleanStr($rec['title'] ?? null);
+            $refVal = $this->cleanStr($rec['reference_no'] ?? null);
+            $yearVal = $this->cleanStr($rec['year_info'] ?? null);
+            foreach (['nama_diklat', 'judul', 'nama_tunjangan', 'nama_penghargaan', 'jabatan', 'jabatan_fungsional', 'pangkat_golongan', 'bidang_studi', 'jenis_sertifikasi', 'tempat_kerja', 'nama'] as $titleCol) {
+                if (isset($tableCols[$titleCol]) && empty($entry[$titleCol]) && $titleVal !== null) {
+                    $entry[$titleCol] = $titleVal;
+                    break;
+                }
+            }
+            foreach (['nomor_sk', 'nomor_sertifikat', 'sk_struktural', 'sk_jabatan_fungsional', 'no_sk_kerja'] as $refCol) {
+                if (isset($tableCols[$refCol]) && empty($entry[$refCol]) && $refVal !== null) {
+                    $entry[$refCol] = $refVal;
+                    break;
+                }
+            }
+            foreach (['tahun', 'tahun_sertifikasi', 'tahun_lulus'] as $yCol) {
+                if (isset($tableCols[$yCol]) && empty($entry[$yCol]) && $yearVal !== null && preg_match('/\b(19|20)\d{2}\b/', $yearVal, $ym)) {
+                    $entry[$yCol] = $ym[0];
+                    break;
+                }
+            }
+
+            if (count($entry) <= 1) {
+                continue;
+            }
+
+            // Non-destructive existence check on first 2 populated fields
+            $q = DB::table($table)->where('gtk_id', $gtkId);
+            $checked = 0;
+            foreach ($entry as $k => $v) {
+                if ($k === 'gtk_id' || $v === null || $v === '') {
+                    continue;
+                }
+                $q->where($k, $v);
+                $checked++;
+                if ($checked >= 2) {
+                    break;
+                }
+            }
+            if ($checked > 0 && !$q->exists()) {
+                if (isset($tableCols['created_at'])) {
+                    $entry['created_at'] = now();
+                }
+                if (isset($tableCols['updated_at'])) {
+                    $entry['updated_at'] = now();
+                }
+                DB::table($table)->insert($entry);
+                $affected++;
+            }
+        }
+
+        return $affected;
+    }
+
+    private function syncRombels(PendingRequest $client, ?int $targetYearId): array
+    {
+        $stats = $this->initEntityStats('Rombongan Belajar / Kelas');
+        if (!$targetYearId) {
+            throw new \RuntimeException('Tahun Ajaran aktif belum ditentukan di aplikasi sekolah.');
+        }
+
+        // Pull active semester ID from BDC so we only sync current active rombels into active school_year_id
+        $semQuery = ['per_page' => 100];
+        try {
+            $semRes = $client->get('/semesters', ['active_only' => 1]);
+            if ($semRes->successful()) {
+                $activeSems = $semRes->json('data') ?? [];
+                if (!empty($activeSems[0]['id'])) {
+                    $semQuery['semester_id'] = (int) $activeSems[0]['id'];
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        $items = $this->fetchAllPages($client, '/rombel', $semQuery);
+        $stats['fetched'] = count($items);
+
+        $gtkByName = Gtk::select('id', 'nama')->get()
+            ->mapWithKeys(fn ($g) => [mb_strtolower(trim((string) $g->nama)) => (int) $g->id])
+            ->all();
+
+        foreach ($items as $r) {
+            $rombelName = $this->cleanStr($r['name'] ?? null);
+            if (!$rombelName) {
+                $stats['skipped']++;
+                continue;
+            }
+            // Only sync regular homeroom classes (skip Ekstrakurikuler & Matapelajaran Pilihan)
+            $rombelType = mb_strtolower(trim((string) ($r['rombel_type'] ?? '')));
+            if ($rombelType !== '' && !in_array($rombelType, ['kelas', 'reguler'], true)) {
+                $stats['skipped']++;
+                continue;
+            }
+
+            $tingkat = $this->normalizeTingkat($r['grade_code'] ?? ($r['grade_name'] ?? $rombelName));
+            $waliName = $this->cleanStr($r['homeroom_teacher_name'] ?? null);
+            $waliId = $waliName ? ($gtkByName[mb_strtolower($waliName)] ?? null) : null;
+            $roomName = $this->cleanStr($r['room_name'] ?? null);
+            $keterangan = $roomName ? ('Ruang: ' . $roomName) : null;
+
+            $existing = Kelas::where('tahun_ajaran_id', $targetYearId)
+                ->whereRaw('LOWER(nama) = ?', [mb_strtolower($rombelName)])
+                ->first();
+
+            $payload = [
+                'tahun_ajaran_id' => $targetYearId,
+                'kode'            => strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $rombelName)),
+                'nama'            => $rombelName,
+                'tingkat'         => $tingkat,
+                'status'          => 'aktif',
+            ];
+            if ($waliId) {
+                $payload['wali_kelas_id'] = $waliId;
+            }
+            if ($keterangan) {
+                $payload['keterangan'] = $keterangan;
+            }
+
+            if ($existing) {
+                $changed = [];
+                foreach ($payload as $k => $v) {
+                    if ((string) ($existing->{$k} ?? '') !== (string) $v) {
+                        $changed[$k] = $v;
+                    }
+                }
+                if ($changed !== []) {
+                    $existing->update($changed);
+                    $stats['updated']++;
+                } else {
+                    $stats['unchanged']++;
+                }
+            } else {
+                Kelas::create($payload);
+                $stats['created']++;
+            }
+        }
+
+        return $stats;
+    }
+
+    private function syncActiveStudents(PendingRequest $client, ?int $targetYearId): array
+    {
+        $stats = $this->initEntityStats('Peserta Didik Aktif');
+        $siswaCols = array_flip(Schema::getColumnListing('siswa'));
+
+        $items = $this->fetchAllPages($client, '/students', ['mode' => 'full', 'status' => 'aktif', 'per_page' => 200]);
+        $stats['fetched'] = count($items);
+
+        $kelasCache = Kelas::query()
+            ->when($targetYearId, fn ($q) => $q->where('tahun_ajaran_id', $targetYearId))
+            ->get()
+            ->mapWithKeys(fn ($k) => [mb_strtolower(trim((string) $k->nama)) => $k])
+            ->all();
+
+        // Preload existing siswa lookup maps for fast matching
+        $byNisn = [];
+        $byNipd = [];
+        $byNik = [];
+        $byNama = [];
+        $existingRows = Siswa::query()
+            ->when($targetYearId, fn ($q) => $q->where(fn ($sub) => $sub->where('school_year_id', $targetYearId)->orWhereNull('school_year_id')))
+            ->get();
+        foreach ($existingRows as $s) {
+            if (!empty($s->nisn)) $byNisn[trim((string) $s->nisn)] = $s;
+            if (!empty($s->nipd)) $byNipd[trim((string) $s->nipd)] = $s;
+            if (!empty($s->nik)) $byNik[trim((string) $s->nik)] = $s;
+            if (!empty($s->nama)) $byNama[mb_strtolower(trim((string) $s->nama))] = $s;
+        }
+
+        foreach ($items as $st) {
+            $nama = $this->cleanStr($st['full_name'] ?? null);
+            if (!$nama) {
+                $stats['skipped']++;
+                continue;
+            }
+
+            $nisn = $this->cleanId($st['nisn'] ?? null);
+            $nipd = $this->cleanId($st['nis'] ?? null);
+            $nik = $this->cleanId($st['nik'] ?? null);
+            $rombel = $this->cleanStr($st['active_rombel'] ?? null);
+
+            $kelasObj = null;
+            if ($rombel) {
+                $rk = mb_strtolower($rombel);
+                if (isset($kelasCache[$rk])) {
+                    $kelasObj = $kelasCache[$rk];
+                } elseif ($targetYearId) {
+                    $kelasObj = Kelas::create([
+                        'tahun_ajaran_id' => $targetYearId,
+                        'kode'            => strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $rombel)),
+                        'nama'            => $rombel,
+                        'tingkat'         => $this->normalizeTingkat($rombel),
+                        'status'          => 'aktif',
+                    ]);
+                    $kelasCache[$rk] = $kelasObj;
+                }
+            }
+
+            $raw = [
+                'nama'                       => $nama,
+                'nipd'                       => $nipd,
+                'nisn'                       => $nisn,
+                'nik'                        => $nik,
+                'no_kk'                      => $this->cleanId($st['no_kk'] ?? null),
+                'jk'                         => $this->normalizeJk($st['gender'] ?? null),
+                'tempat_lahir'               => $this->cleanStr($st['birth_place'] ?? null),
+                'tanggal_lahir'              => $this->normalizeDate($st['birth_date'] ?? null),
+                'agama'                      => $this->cleanStr($st['religion'] ?? null),
+                'kebutuhan_khusus'           => $this->cleanStr($st['special_needs'] ?? null),
+                'sekolah_asal'               => $this->cleanStr($st['previous_school'] ?? null),
+                'tanggal_masuk'              => $this->normalizeDate($st['entry_date'] ?? null),
+                'alamat'                     => $this->cleanStr($st['address'] ?? null),
+                'alamat_jalan'               => $this->cleanStr($st['address'] ?? null),
+                'rt'                         => $this->cleanStr($st['rt'] ?? null),
+                'rw'                         => $this->cleanStr($st['rw'] ?? null),
+                'dusun'                      => $this->cleanStr($st['dusun'] ?? null),
+                'kelurahan'                  => $this->cleanStr($st['village'] ?? null),
+                'kecamatan'                  => $this->cleanStr($st['district'] ?? null),
+                'kabupaten'                  => $this->cleanStr($st['regency'] ?? null),
+                'provinsi'                   => $this->cleanStr($st['province'] ?? null),
+                'kode_pos'                   => $this->cleanStr($st['postal_code'] ?? null),
+                'jenis_tinggal'              => $this->cleanStr($st['residence_type'] ?? null),
+                'alat_transportasi'          => $this->cleanStr($st['transportation'] ?? null),
+                'lintang'                    => $this->cleanStr($st['latitude'] ?? null),
+                'bujur'                      => $this->cleanStr($st['longitude'] ?? null),
+                'jarak_rumah_ke_sekolah_km'  => $st['distance_km'] ?? null,
+                'telepon'                    => $this->cleanStr($st['home_phone'] ?? null),
+                'hp'                         => $this->cleanStr($st['phone'] ?? null),
+                'email'                      => $this->cleanStr($st['email'] ?? null),
+                'skhun'                      => $this->cleanStr($st['skhun'] ?? null),
+                'no_peserta_ujian_nasional'  => $this->cleanStr($st['un_participant_no'] ?? null),
+                'no_seri_ijazah'             => $this->cleanStr($st['diploma_serial_no'] ?? null),
+                'no_registrasi_akta_lahir'   => $this->cleanStr($st['birth_cert_reg_no'] ?? null),
+                'penerima_kps'               => $this->boolToYaTidak($st['is_kps_recipient'] ?? null),
+                'no_kps'                     => $this->cleanStr($st['kps_number'] ?? null),
+                'penerima_kip'               => $this->boolToYaTidak($st['is_kip_recipient'] ?? null),
+                'nomor_kip'                  => $this->cleanStr($st['kip_number'] ?? null),
+                'nama_di_kip'                => $this->cleanStr($st['kip_name'] ?? null),
+                'nomor_kks'                  => $this->cleanStr($st['kks_number'] ?? null),
+                'layak_pip'                  => $this->boolToYaTidak($st['is_pip_eligible'] ?? null),
+                'alasan_layak_pip'           => $this->cleanStr($st['pip_eligible_reason'] ?? null),
+                'bank'                       => $this->cleanStr($st['bank_name'] ?? null),
+                'nomor_rekening_bank'        => $this->cleanStr($st['bank_account_no'] ?? null),
+                'rekening_atas_nama'         => $this->cleanStr($st['bank_account_holder'] ?? null),
+                'ayah_nama'                  => $this->cleanStr($st['father_name'] ?? null),
+                'ayah_tahun_lahir'           => $this->cleanStr($st['father_birth_year'] ?? null),
+                'ayah_jenjang_pendidikan'    => $this->cleanStr($st['father_education'] ?? null),
+                'ayah_pekerjaan'             => $this->cleanStr($st['father_occupation'] ?? null),
+                'ayah_penghasilan'           => $this->cleanStr($st['father_income'] ?? null),
+                'ayah_nik'                   => $this->cleanId($st['father_nik'] ?? null),
+                'ibu_nama'                   => $this->cleanStr($st['mother_name'] ?? null),
+                'ibu_tahun_lahir'            => $this->cleanStr($st['mother_birth_year'] ?? null),
+                'ibu_jenjang_pendidikan'     => $this->cleanStr($st['mother_education'] ?? null),
+                'ibu_pekerjaan'              => $this->cleanStr($st['mother_occupation'] ?? null),
+                'ibu_penghasilan'            => $this->cleanStr($st['mother_income'] ?? null),
+                'ibu_nik'                    => $this->cleanId($st['mother_nik'] ?? null),
+                'wali_nama'                  => $this->cleanStr($st['guardian_name'] ?? null),
+                'wali_tahun_lahir'           => $this->cleanStr($st['guardian_birth_year'] ?? null),
+                'wali_jenjang_pendidikan'    => $this->cleanStr($st['guardian_education'] ?? null),
+                'wali_pekerjaan'             => $this->cleanStr($st['guardian_occupation'] ?? null),
+                'wali_penghasilan'           => $this->cleanStr($st['guardian_income'] ?? null),
+                'wali_nik'                   => $this->cleanId($st['guardian_nik'] ?? null),
+                'tinggi_badan'               => $st['height_cm'] ?? null,
+                'berat_badan'                => $st['weight_kg'] ?? null,
+                'lingkar_kepala'             => $st['head_circumference_cm'] ?? null,
+                'anak_ke'                    => $st['child_order'] ?? null,
+                'jml_saudara_kandung'        => $st['siblings_count'] ?? null,
+                'rombel_saat_ini'            => $rombel,
+                'class_id'                   => $kelasObj?->id,
+                'id_kelas'                   => $kelasObj?->id,
+                'tingkat'                    => $kelasObj?->tingkat ?: ($rombel ? $this->normalizeTingkat($rombel) : null),
+            ];
+
+            $payload = [];
+            foreach ($raw as $col => $val) {
+                if (isset($siswaCols[$col]) && $val !== null && $val !== '') {
+                    $payload[$col] = $val;
+                }
+            }
+
+            $existing = ($nisn ? ($byNisn[$nisn] ?? null) : null)
+                ?? ($nipd ? ($byNipd[$nipd] ?? null) : null)
+                ?? ($nik ? ($byNik[$nik] ?? null) : null)
+                ?? ($byNama[mb_strtolower($nama)] ?? null);
+
+            if ($existing) {
+                if ($targetYearId && isset($siswaCols['school_year_id'])) {
+                    $payload['school_year_id'] = $targetYearId;
+                }
+                if (empty($existing->status)) {
+                    $payload['status'] = 'Aktif';
+                }
+                $changed = [];
+                foreach ($payload as $k => $v) {
+                    if ((string) ($existing->{$k} ?? '') !== (string) $v) {
+                        $changed[$k] = $v;
+                    }
+                }
+                if ($changed !== []) {
+                    $existing->fill($changed);
+                    $existing->save();
+                    $stats['updated']++;
+                } else {
+                    $stats['unchanged']++;
+                }
+            } else {
+                $payload['status'] = 'Aktif';
+                if ($targetYearId && isset($siswaCols['school_year_id'])) {
+                    $payload['school_year_id'] = $targetYearId;
+                }
+                if (isset($siswaCols['qr_token']) && empty($payload['qr_token'])) {
+                    $payload['qr_token'] = Str::random(24);
+                }
+                $created = Siswa::create($payload);
+                if ($nisn) $byNisn[$nisn] = $created;
+                if ($nipd) $byNipd[$nipd] = $created;
+                if ($nik) $byNik[$nik] = $created;
+                $byNama[mb_strtolower($nama)] = $created;
+                $stats['created']++;
+            }
+        }
+
+        return $stats;
+    }
+
+    private function syncAlumniStudents(PendingRequest $client): array
+    {
+        $stats = $this->initEntityStats('Arsip Alumni / PD Keluar');
+        if (!Schema::hasTable('alumni')) {
+            $stats['skipped']++;
+            return $stats;
+        }
+
+        $alumniCols = array_flip(Schema::getColumnListing('alumni'));
+        $items = $this->fetchAllPages($client, '/students', ['mode' => 'full', 'status' => 'alumni', 'per_page' => 200]);
+        $stats['fetched'] = count($items);
+
+        $byNisn = [];
+        $byNipd = [];
+        $byNik = [];
+        $byNama = [];
+        foreach (DB::table('alumni')->select('id', 'nisn', 'nipd', 'nik', 'nama')->get() as $a) {
+            if (!empty($a->nisn)) $byNisn[trim((string) $a->nisn)] = (int) $a->id;
+            if (!empty($a->nipd)) $byNipd[trim((string) $a->nipd)] = (int) $a->id;
+            if (!empty($a->nik)) $byNik[trim((string) $a->nik)] = (int) $a->id;
+            if (!empty($a->nama)) $byNama[mb_strtolower(trim((string) $a->nama))] = (int) $a->id;
+        }
+
+        foreach ($items as $st) {
+            $nama = $this->cleanStr($st['full_name'] ?? null);
+            if (!$nama) {
+                $stats['skipped']++;
+                continue;
+            }
+
+            $nisn = $this->cleanId($st['nisn'] ?? null);
+            $nipd = $this->cleanId($st['nis'] ?? null);
+            $nik = $this->cleanId($st['nik'] ?? null);
+            $exitDate = $this->normalizeDate($st['exit_date'] ?? null);
+            $tahunLulus = !empty($st['graduation_year'])
+                ? (string) $st['graduation_year']
+                : ($exitDate ? substr($exitDate, 0, 4) : null);
+
+            $exitType = strtolower(trim((string) ($st['exit_type'] ?? '')));
+            $keluarKarena = match ($exitType) {
+                'lulus' => 'Lulus',
+                'mutasi_keluar' => 'Mutasi / Pindah',
+                'mengundurkan_diri' => 'Mengundurkan Diri',
+                'putus_sekolah' => 'Putus Sekolah',
+                'wafat' => 'Wafat',
+                default => ($this->cleanStr($st['exit_notes'] ?? null) ?: 'Lulus'),
+            };
+
+            $raw = [
+                'nipd'                    => $nipd,
+                'nama'                    => $nama,
+                'jk'                      => $this->normalizeJk($st['gender'] ?? null),
+                'nisn'                    => $nisn,
+                'tempat_lahir'            => $this->cleanStr($st['birth_place'] ?? null),
+                'tanggal_lahir'           => $this->normalizeDate($st['birth_date'] ?? null),
+                'nik'                     => $nik,
+                'agama'                   => $this->cleanStr($st['religion'] ?? null),
+                'kebutuhan_khusus'        => $this->cleanStr($st['special_needs'] ?? null),
+                'alamat'                  => $this->cleanStr($st['address'] ?? null),
+                'rt'                      => $this->cleanStr($st['rt'] ?? null),
+                'rw'                      => $this->cleanStr($st['rw'] ?? null),
+                'dusun'                   => $this->cleanStr($st['dusun'] ?? null),
+                'kelurahan'               => $this->cleanStr($st['village'] ?? null),
+                'kecamatan'               => $this->cleanStr($st['district'] ?? null),
+                'kode_pos'                => $this->cleanStr($st['postal_code'] ?? null),
+                'jenis_tinggal'           => $this->cleanStr($st['residence_type'] ?? null),
+                'alat_transportasi'       => $this->cleanStr($st['transportation'] ?? null),
+                'telepon'                 => $this->cleanStr($st['home_phone'] ?? null),
+                'hp'                      => $this->cleanStr($st['phone'] ?? null),
+                'email'                   => $this->cleanStr($st['email'] ?? null),
+                'skhun'                   => $this->cleanStr($st['skhun'] ?? null),
+                'penerima_kps'            => $this->boolToYaTidak($st['is_kps_recipient'] ?? null),
+                'no_kps'                  => $this->cleanStr($st['kps_number'] ?? null),
+                'ayah_nama'               => $this->cleanStr($st['father_name'] ?? null),
+                'ayah_tahun_lahir'        => $this->cleanStr($st['father_birth_year'] ?? null),
+                'ayah_jenjang_pendidikan' => $this->cleanStr($st['father_education'] ?? null),
+                'ayah_pekerjaan'          => $this->cleanStr($st['father_occupation'] ?? null),
+                'ayah_penghasilan'        => $this->cleanStr($st['father_income'] ?? null),
+                'ibu_nama'                => $this->cleanStr($st['mother_name'] ?? null),
+                'ibu_tahun_lahir'         => $this->cleanStr($st['mother_birth_year'] ?? null),
+                'ibu_jenjang_pendidikan'  => $this->cleanStr($st['mother_education'] ?? null),
+                'ibu_pekerjaan'           => $this->cleanStr($st['mother_occupation'] ?? null),
+                'ibu_penghasilan'         => $this->cleanStr($st['mother_income'] ?? null),
+                'wali_nama'               => $this->cleanStr($st['guardian_name'] ?? null),
+                'wali_tahun_lahir'        => $this->cleanStr($st['guardian_birth_year'] ?? null),
+                'wali_jenjang_pendidikan' => $this->cleanStr($st['guardian_education'] ?? null),
+                'wali_pekerjaan'          => $this->cleanStr($st['guardian_occupation'] ?? null),
+                'wali_penghasilan'        => $this->cleanStr($st['guardian_income'] ?? null),
+                'keluar_karena'           => $keluarKarena,
+                'tanggal_keluar'          => $exitDate,
+                'tahun_lulus'             => $tahunLulus,
+                'no_ijazah'               => $this->cleanStr($st['diploma_serial_no'] ?? null),
+            ];
+
+            $payload = [];
+            foreach ($raw as $col => $val) {
+                if (isset($alumniCols[$col]) && $val !== null && $val !== '') {
+                    $payload[$col] = $val;
+                }
+            }
+
+            $matchId = ($nisn ? ($byNisn[$nisn] ?? null) : null)
+                ?? ($nipd ? ($byNipd[$nipd] ?? null) : null)
+                ?? ($nik ? ($byNik[$nik] ?? null) : null)
+                ?? ($byNama[mb_strtolower($nama)] ?? null);
+
+            if ($matchId) {
+                if (isset($alumniCols['updated_at'])) {
+                    $payload['updated_at'] = now();
+                }
+                DB::table('alumni')->where('id', $matchId)->update($payload);
+                $stats['updated']++;
+            } else {
+                if (isset($alumniCols['created_at'])) {
+                    $payload['created_at'] = now();
+                }
+                if (isset($alumniCols['updated_at'])) {
+                    $payload['updated_at'] = now();
+                }
+                $newId = DB::table('alumni')->insertGetId($payload);
+                if ($nisn) $byNisn[$nisn] = $newId;
+                if ($nipd) $byNipd[$nipd] = $newId;
+                if ($nik) $byNik[$nik] = $newId;
+                $byNama[mb_strtolower($nama)] = $newId;
+                $stats['created']++;
+            }
+        }
+
+        return $stats;
+    }
+
+    private function syncSarpras(PendingRequest $client): array
+    {
+        $stats = $this->initEntityStats('Sarana & Prasarana (Ruang + Alat)');
+        $ruangMap = [];
+
+        // 1. Prasarana -> sarpras_ruang
+        if (Schema::hasTable('sarpras_ruang')) {
+            $ruangCols = array_flip(Schema::getColumnListing('sarpras_ruang'));
+            $facilities = $this->fetchAllPages($client, '/sarpras/facilities', ['per_page' => 500]);
+            $stats['fetched'] += count($facilities);
+
+            // Track duplicate room names in source cleanly using occurrence index
+            $existingRuang = DB::table('sarpras_ruang')->get();
+            $existingByKey = [];
+            foreach ($existingRuang as $er) {
+                $k = mb_strtolower(trim((string) $er->nama)) . '|' . mb_strtolower(trim((string) ($er->kode_ruang ?? '')));
+                $existingByKey[$k] = $er;
+                $ruangMap[mb_strtolower(trim((string) $er->nama))] = (int) $er->id;
+            }
+
+            foreach ($facilities as $f) {
+                $nama = $this->cleanStr($f['name'] ?? null);
+                if (!$nama) {
+                    $stats['skipped']++;
+                    continue;
+                }
+                $kode = $this->cleanStr($f['code_or_note'] ?? null) ?: Str::slug($nama);
+                $luas = isset($f['area_m2']) && is_numeric($f['area_m2']) ? round((float) $f['area_m2'], 2) : null;
+                $lower = mb_strtolower($nama);
+                $jenis = str_contains($lower, 'lab') ? 'Laboratorium'
+                    : (str_contains($lower, 'perpus') ? 'Perpustakaan'
+                    : (str_contains($lower, 'km') || str_contains($lower, 'wc') || str_contains($lower, 'toilet') ? 'Toilet / Sanitasi'
+                    : (str_contains($lower, 'guru') || str_contains($lower, 'tu') || str_contains($lower, 'kepsek') || str_contains($lower, 'kepala') ? 'Ruang Pimpinan & GTK'
+                    : (str_contains($lower, 'kelas') || preg_match('/\b(x|xi|xii)\b/i', $nama) ? 'Ruang Kelas' : 'Ruang Penunjang'))));
+
+                $key = $lower . '|' . mb_strtolower($kode);
+                $exists = $existingByKey[$key] ?? null;
+
+                if ($exists) {
+                    $upd = [];
+                    if ($luas !== null && isset($ruangCols['luas']) && (float) ($exists->luas ?? 0) !== $luas) {
+                        $upd['luas'] = $luas;
+                    }
+                    if ($upd !== []) {
+                        if (isset($ruangCols['updated_at'])) $upd['updated_at'] = now();
+                        DB::table('sarpras_ruang')->where('id', $exists->id)->update($upd);
+                        $stats['updated']++;
+                    } else {
+                        $stats['unchanged']++;
+                    }
+                    $ruangMap[$lower] = (int) $exists->id;
+                } else {
+                    $ins = [
+                        'nama'        => $nama,
+                        'kode_ruang'  => $kode,
+                        'jenis_ruang' => $jenis,
+                        'luas'        => $luas,
+                        'kondisi'     => 'Baik',
+                    ];
+                    $ins = array_intersect_key($ins, $ruangCols);
+                    if (isset($ruangCols['created_at'])) $ins['created_at'] = now();
+                    if (isset($ruangCols['updated_at'])) $ins['updated_at'] = now();
+                    $newId = DB::table('sarpras_ruang')->insertGetId($ins);
+                    $existingByKey[$key] = (object) array_merge($ins, ['id' => $newId]);
+                    $ruangMap[$lower] = (int) $newId;
+                    $stats['created']++;
+                }
+            }
+        }
+
+        // 2. Sarana -> sarpras_alat (aggregated cleanly by room + item + spec to avoid duplicates)
+        if (Schema::hasTable('sarpras_alat')) {
+            $alatCols = array_flip(Schema::getColumnListing('sarpras_alat'));
+            $equipment = $this->fetchAllPages($client, '/sarpras/equipment', ['per_page' => 500]);
+            $stats['fetched'] += count($equipment);
+
+            // Group identical equipment lines in the same room so `sarpras_alat` stays clean & idempotent
+            $grouped = [];
+            foreach ($equipment as $eq) {
+                $itemName = $this->cleanStr($eq['item_type'] ?? null);
+                if (!$itemName) {
+                    $stats['skipped']++;
+                    continue;
+                }
+                $locName = $this->cleanStr($eq['location_name'] ?? ($eq['facility_name'] ?? null));
+                $ruangId = $locName ? ($ruangMap[mb_strtolower($locName)] ?? null) : null;
+                $spec = $this->cleanStr($eq['specification'] ?? null);
+                $ownership = $this->cleanStr($eq['ownership_status'] ?? null) ?: 'Milik Sekolah';
+                $specFull = trim(implode(' | ', array_filter([$spec, $locName && !$ruangId ? ('Lokasi: ' . $locName) : null])));
+
+                $gKey = ($ruangId ?: 0) . '|' . mb_strtolower($itemName) . '|' . mb_strtolower($specFull);
+                if (!isset($grouped[$gKey])) {
+                    $grouped[$gKey] = [
+                        'nama_alat'   => $itemName,
+                        'kategori'    => $ownership,
+                        'spesifikasi' => $specFull !== '' ? $specFull : null,
+                        'jumlah'      => 0,
+                        'good'        => 0,
+                        'damaged'     => 0,
+                        'ruang_id'    => $ruangId,
+                    ];
+                }
+                $grouped[$gKey]['jumlah'] += (int) ($eq['quantity'] ?? 0);
+                $grouped[$gKey]['good'] += (int) ($eq['good_condition_qty'] ?? 0);
+                $grouped[$gKey]['damaged'] += (int) ($eq['damaged_qty'] ?? 0);
+            }
+
+            $existingAlat = [];
+            foreach (DB::table('sarpras_alat')->get() as $ea) {
+                $k = ((int) ($ea->ruang_id ?? 0)) . '|' . mb_strtolower(trim((string) $ea->nama_alat)) . '|' . mb_strtolower(trim((string) ($ea->spesifikasi ?? '')));
+                $existingAlat[$k] = $ea;
+            }
+
+            foreach ($grouped as $gKey => $g) {
+                $kondisi = $g['damaged'] > 0
+                    ? ($g['good'] === 0 ? 'Rusak Berat' : 'Rusak Ringan')
+                    : 'Baik';
+
+                $exists = $existingAlat[$gKey] ?? null;
+                if ($exists) {
+                    $upd = [];
+                    if ((int) ($exists->jumlah ?? 0) !== (int) $g['jumlah']) $upd['jumlah'] = $g['jumlah'];
+                    if ((string) ($exists->kondisi ?? '') !== $kondisi) $upd['kondisi'] = $kondisi;
+                    if ($upd !== []) {
+                        if (isset($alatCols['updated_at'])) $upd['updated_at'] = now();
+                        DB::table('sarpras_alat')->where('id', $exists->id)->update($upd);
+                        $stats['updated']++;
+                    } else {
+                        $stats['unchanged']++;
+                    }
+                } else {
+                    $ins = [
+                        'nama_alat'   => $g['nama_alat'],
+                        'kategori'    => $g['kategori'],
+                        'spesifikasi' => $g['spesifikasi'],
+                        'jumlah'      => $g['jumlah'],
+                        'kondisi'     => $kondisi,
+                        'ruang_id'    => $g['ruang_id'],
+                    ];
+                    $ins = array_intersect_key($ins, $alatCols);
+                    if (isset($alatCols['created_at'])) $ins['created_at'] = now();
+                    if (isset($alatCols['updated_at'])) $ins['updated_at'] = now();
+                    DB::table('sarpras_alat')->insert($ins);
+                    $stats['created']++;
+                }
+            }
+        }
+
+        return $stats;
+    }
+
+    private function httpClient(string $baseUrl, string $token, int $timeout, bool $verifySsl): PendingRequest
+    {
+        $req = Http::baseUrl(rtrim($baseUrl, '/'))
+            ->withToken($token)
+            ->acceptJson()
+            ->timeout($timeout)
+            ->retry(2, 300, throw: false);
+
+        if (!$verifySsl) {
+            $req = $req->withoutVerifying();
+        }
+
+        return $req;
+    }
+
+    private function getJsonOrFail(PendingRequest $client, string $endpoint, array $query = []): array
+    {
+        $res = $client->get($endpoint, $query);
+        if (!$res->successful()) {
+            $body = $res->json();
+            $msg = is_array($body) && !empty($body['message']) ? (string) $body['message'] : ('HTTP ' . $res->status());
+            throw new \RuntimeException("Endpoint {$endpoint} gagal ({$res->status()}): {$msg}");
+        }
+        $json = $res->json();
+        return is_array($json) ? $json : [];
+    }
+
+    private function fetchAllPages(PendingRequest $client, string $endpoint, array $query = []): array
+    {
+        $all = [];
+        $page = 1;
+        do {
+            $json = $this->getJsonOrFail($client, $endpoint, array_merge($query, ['page' => $page]));
+            $chunk = $json['data'] ?? [];
+            if (is_array($chunk)) {
+                foreach ($chunk as $row) {
+                    $all[] = $row;
+                }
+            }
+            $lastPage = (int) ($json['meta']['last_page'] ?? 1);
+            $page++;
+        } while ($page <= $lastPage && $page <= 100);
+
+        return $all;
+    }
+
+    private function findExistingGtk(?string $nip, ?string $nuptk, ?string $nik, string $nama): ?Gtk
+    {
+        if ($nip) {
+            $g = Gtk::where('nip', $nip)->first();
+            if ($g) return $g;
+        }
+        if ($nuptk) {
+            $g = Gtk::where('nuptk', $nuptk)->first();
+            if ($g) return $g;
+        }
+        if ($nik) {
+            $g = Gtk::where('nik', $nik)->first();
+            if ($g) return $g;
+        }
+        return Gtk::whereRaw('LOWER(TRIM(nama)) = ?', [mb_strtolower(trim($nama))])->first();
+    }
+
+    private function upsertSetting(string $key, string $value): void
+    {
+        if (!Schema::hasTable('settings')) {
+            return;
+        }
+        $exists = DB::table('settings')->where('setting_key', $key)->exists();
+        if ($exists) {
+            DB::table('settings')->where('setting_key', $key)->update(['value' => $value]);
+        } else {
+            DB::table('settings')->insert(['setting_key' => $key, 'value' => $value]);
+        }
+    }
+
+    private function initEntityStats(string $label): array
+    {
+        return [
+            'label'     => $label,
+            'fetched'   => 0,
+            'created'   => 0,
+            'updated'   => 0,
+            'unchanged' => 0,
+            'skipped'   => 0,
+        ];
+    }
+
+    private function cleanStr(mixed $val): ?string
+    {
+        if ($val === null || is_array($val) || is_object($val)) {
+            return null;
+        }
+        $s = trim((string) $val);
+        return ($s === '' || $s === '-' || $s === 'null') ? null : $s;
+    }
+
+    private function cleanId(mixed $val): ?string
+    {
+        $s = $this->cleanStr($val);
+        if ($s === null) {
+            return null;
+        }
+        $s = preg_replace('/\s+/', '', $s);
+        return $s !== '' ? $s : null;
+    }
+
+    private function normalizeJk(mixed $val): ?string
+    {
+        $s = strtoupper(trim((string) ($val ?? '')));
+        if ($s === 'L' || str_starts_with($s, 'LAKI')) return 'L';
+        if ($s === 'P' || str_starts_with($s, 'PEREMPUAN')) return 'P';
+        return null;
+    }
+
+    private function normalizeDate(mixed $val): ?string
+    {
+        $s = $this->cleanStr($val);
+        if ($s === null) return null;
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})/', $s, $m)) {
+            return $m[1];
+        }
+        $ts = strtotime($s);
+        return $ts ? date('Y-m-d', $ts) : null;
+    }
+
+    private function boolToYaTidak(mixed $val): ?string
+    {
+        if ($val === null) return null;
+        if (is_bool($val)) return $val ? 'Ya' : 'Tidak';
+        $s = strtolower(trim((string) $val));
+        if (in_array($s, ['1', 'true', 'ya', 'yes'], true)) return 'Ya';
+        if (in_array($s, ['0', 'false', 'tidak', 'no'], true)) return 'Tidak';
+        return null;
+    }
+
+    private function normalizeTingkat(?string $raw): string
+    {
+        $s = strtoupper(trim((string) $raw));
+        if (preg_match('/\b(12|XII)\b/', $s) || str_starts_with($s, 'XII')) return '12';
+        if (preg_match('/\b(11|XI)\b/', $s) || str_starts_with($s, 'XI')) return '11';
+        if (preg_match('/\b(10|X)\b/', $s) || str_starts_with($s, 'X')) return '10';
+        return '10';
+    }
+}
