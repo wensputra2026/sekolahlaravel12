@@ -123,11 +123,23 @@
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">
                         Bearer Token (Preset: Lengkap — Website Sekolah)
-                        @if(!empty($bdcConfig['token_masked']))
-                            <span class="font-mono text-[11px] text-gray-400">({{ $bdcConfig['token_masked'] }})</span>
-                        @endif
                     </label>
-                    <input type="password" name="bdc_api_token" autocomplete="off" placeholder="{{ !empty($bdcConfig['has_token']) ? 'Kosongkan jika tidak ingin mengganti token tersimpan' : 'Tempel token bdc_... dari BENLUTU DATA CENTER' }}" class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                    @if(!empty($bdcConfig['has_token']))
+                        <div id="bdc-token-saved-box" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                            <div class="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
+                                <span class="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
+                                <span>Tersimpan permanen &amp; terenkripsi: <code class="font-mono font-semibold">{{ $bdcConfig['token_masked'] }}</code></span>
+                            </div>
+                            <button type="button" onclick="document.getElementById('bdc-token-input-wrap').classList.toggle('hidden'); document.getElementById('bdc-token-input').focus();" class="rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/40 dark:bg-gray-900 dark:text-emerald-300">
+                                Ganti Token
+                            </button>
+                        </div>
+                        <div id="bdc-token-input-wrap" class="mt-2 hidden">
+                            <input id="bdc-token-input" type="password" name="bdc_api_token" autocomplete="new-password" placeholder="Tempel token baru bdc_... (biarkan kosong jika tetap pakai token tersimpan)" class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                        </div>
+                    @else
+                        <input type="password" name="bdc_api_token" autocomplete="new-password" placeholder="Tempel token bdc_... dari BENLUTU DATA CENTER" class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                    @endif
                 </div>
                 <div class="flex flex-wrap items-center gap-4 text-xs text-gray-600 dark:text-gray-400">
                     <label class="flex items-center gap-2">
@@ -153,6 +165,7 @@
                     <label class="mb-1.5 block text-xs font-medium text-gray-700 dark:text-gray-300">Pilih Data yang Ditarik:</label>
                     <div class="grid grid-cols-2 gap-2 text-xs text-gray-700 dark:text-gray-300">
                         <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="school" checked> Profil Sekolah</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="subjects" checked> Mata Pelajaran</label>
                         <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="gtk" checked> Data GTK + Riwayat F-PTK</label>
                         <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="rombels" checked> Rombel / Kelas &amp; Wali</label>
                         <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="siswa" checked> Peserta Didik Aktif</label>
@@ -185,39 +198,52 @@
         </div>
     </div>
 
-    <x-main.utility.dapodik-import-card :actionUrl="route('admin.utility.dapodik.sync')" :years="$years" :activeYear="$activeYear" />
+    {{-- Optional Fallback: Manual Excel Upload & Rombel Sync (collapsed by default since API handles everything) --}}
+    <details class="group rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-4 text-sm font-semibold text-gray-700 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white">
+            <div>
+                <span>Opsi Cadangan (Offline): Upload Excel Export Dapodik Manual &amp; Sinkron Rombel</span>
+                <p class="mt-0.5 text-xs font-normal text-gray-500 dark:text-gray-400">Tidak perlu digunakan jika Anda sudah menarik data otomatis lewat BENLUTU DATA CENTER di atas. Klik untuk membuka hanya jika diperlukan.</p>
+            </div>
+            <span class="shrink-0 rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-500 group-open:hidden dark:border-gray-700">Tampilkan</span>
+            <span class="hidden shrink-0 rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-500 group-open:inline dark:border-gray-700">Sembunyikan</span>
+        </summary>
+        <div class="space-y-6 border-t border-gray-100 p-6 dark:border-gray-800">
+            <x-main.utility.dapodik-import-card :actionUrl="route('admin.utility.dapodik.sync')" :years="$years" :activeYear="$activeYear" />
 
-    {{-- Secondary Utilities: Auto-Link Rombel + Mapping Guide --}}
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div class="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
-            <h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Sinkronisasi Otomatis Kelas / Rombel</h3>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                Memindai kolom <code>rombel_saat_ini</code> pada data siswa aktif ({{ $stats['unlinked_siswa'] }} siswa belum tertaut kelas/tahun ajaran), membuatkan master Kelas jika belum ada, dan menautkan relasi <code>id_kelas</code> & <code>school_year_id</code>.
-            </p>
-            <form action="{{ route('admin.utility.sync_classes') }}" method="POST" class="mt-4 flex flex-wrap items-center gap-3">
-                @csrf
-                <select name="school_year_id" class="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                    @foreach($years as $y)
-                        <option value="{{ $y->id }}" @selected(($activeYear?->id ?? null) == $y->id)>{{ $y->year }} ({{ $y->semester }})</option>
-                    @endforeach
-                </select>
-                <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
-                    <x-svg.check-circle class="size-4" />
-                    <span>Sinkronkan Rombel & Siswa</span>
-                </button>
-            </form>
-        </div>
+            {{-- Secondary Utilities: Auto-Link Rombel + Mapping Guide --}}
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div class="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
+                    <h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Sinkronisasi Otomatis Kelas / Rombel</h3>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        Memindai kolom <code>rombel_saat_ini</code> pada data siswa aktif ({{ $stats['unlinked_siswa'] }} siswa belum tertaut kelas/tahun ajaran), membuatkan master Kelas jika belum ada, dan menautkan relasi <code>id_kelas</code> &amp; <code>school_year_id</code>.
+                    </p>
+                    <form action="{{ route('admin.utility.sync_classes') }}" method="POST" class="mt-4 flex flex-wrap items-center gap-3">
+                        @csrf
+                        <select name="school_year_id" class="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                            @foreach($years as $y)
+                                <option value="{{ $y->id }}" @selected(($activeYear?->id ?? null) == $y->id)>{{ $y->year }} ({{ $y->semester }})</option>
+                            @endforeach
+                        </select>
+                        <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+                            <x-svg.check-circle class="size-4" />
+                            <span>Sinkronkan Rombel &amp; Siswa</span>
+                        </button>
+                    </form>
+                </div>
 
-        <div class="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
-            <h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Aturan Pencocokan (Update / Upsert)</h3>
-            <ul class="mt-2 space-y-1.5 text-xs text-gray-600 dark:text-gray-400">
-                <li><strong>GTK / PTK (<code>daftar-guru-*.xlsx</code>):</strong> Mencocokkan NIP → NUPTK → NIK → Nama persis. Memperbarui 50+ atribut Dapodik tanpa menghapus foto, dokumen PDF, atau password akun.</li>
-                <li><strong>Formulir PTK (<code>formulir_ptk_*.xlsx</code>):</strong> Mengimpor biodata individu F-PTK beserta 14 tabel riwayat Dapodik (Pendidikan, Sertifikasi, Kepangkatan, Diklat, Gaji Berkala, Anak, Karir, dll.).</li>
-                <li><strong>Peserta Didik (<code>daftar_pd-*.xlsx</code>):</strong> Mencocokkan NISN → NIPD → NIK → Nama dalam Tahun Ajaran target. Mendukung header 2 baris (<code>Data Ayah</code>, <code>Data Ibu</code>, <code>Data Wali</code>) dan pemetaan otomatis <code>Rombel Saat Ini</code>.</li>
-                <li><strong>Profil Sekolah (<code>profil-*.xlsx</code>):</strong> Memperkaya kualifikasi PTK, memperbarui Wali Kelas pada sheet <code>Rombongan Belajar</code>, dan menyinkronkan ruang dari sheet <code>Prasarana</code>.</li>
-                <li><strong>Peserta Didik Keluar (<code>*.xls</code> / <code>.xlsx</code>):</strong> Membaca SpreadsheetML 2003 XML maupun XLSX, menandai siswa sebagai <em>Alumni/Keluar</em> dan melakukan upsert ke tabel Alumni.</li>
-            </ul>
+                <div class="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
+                    <h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Aturan Pencocokan (Update / Upsert)</h3>
+                    <ul class="mt-2 space-y-1.5 text-xs text-gray-600 dark:text-gray-400">
+                        <li><strong>GTK / PTK (<code>daftar-guru-*.xlsx</code>):</strong> Mencocokkan NIP &rarr; NUPTK &rarr; NIK &rarr; Nama persis. Memperbarui 50+ atribut Dapodik tanpa menghapus foto, dokumen PDF, atau password akun.</li>
+                        <li><strong>Formulir PTK (<code>formulir_ptk_*.xlsx</code>):</strong> Mengimpor biodata individu F-PTK beserta 14 tabel riwayat Dapodik (Pendidikan, Sertifikasi, Kepangkatan, Diklat, Gaji Berkala, Anak, Karir, dll.).</li>
+                        <li><strong>Peserta Didik (<code>daftar_pd-*.xlsx</code>):</strong> Mencocokkan NISN &rarr; NIPD &rarr; NIK &rarr; Nama dalam Tahun Ajaran target. Mendukung header 2 baris (<code>Data Ayah</code>, <code>Data Ibu</code>, <code>Data Wali</code>) dan pemetaan otomatis <code>Rombel Saat Ini</code>.</li>
+                        <li><strong>Profil Sekolah (<code>profil-*.xlsx</code>):</strong> Memperkaya kualifikasi PTK, memperbarui Wali Kelas pada sheet <code>Rombongan Belajar</code>, dan menyinkronkan ruang dari sheet <code>Prasarana</code>.</li>
+                        <li><strong>Peserta Didik Keluar (<code>*.xls</code> / <code>.xlsx</code>):</strong> Membaca SpreadsheetML 2003 XML maupun XLSX, menandai siswa sebagai <em>Alumni/Keluar</em> dan melakukan upsert ke tabel Alumni.</li>
+                    </ul>
+                </div>
+            </div>
         </div>
-    </div>
+    </details>
 </div>
 @endsection

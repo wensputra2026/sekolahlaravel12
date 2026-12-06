@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 class SyncBenlutuDataCenter extends Command
 {
     protected $signature = 'bdc:sync
-                            {--only= : Daftar entitas dipisah koma (school,gtk,rombels,siswa,alumni,sarpras)}
+                            {--only= : Daftar entitas dipisah koma (school,subjects,gtk,rombels,siswa,alumni,sarpras)}
                             {--school-year= : ID Tahun Ajaran target (kosongkan untuk TA aktif)}
                             {--dry-run : Simulasi tanpa menyimpan perubahan ke database}
                             {--skip-gtk-details : Lewati sinkronisasi riwayat detail F-PTK per guru}

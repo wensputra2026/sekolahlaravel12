@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
  */
 class BenlutuDataCenterSyncService
 {
-    public const VALID_ENTITIES = ['school', 'gtk', 'rombels', 'siswa', 'alumni', 'sarpras'];
+    public const VALID_ENTITIES = ['school', 'subjects', 'gtk', 'rombels', 'siswa', 'alumni', 'sarpras'];
 
     /**
      * Resolve effective BDC API configuration (DB `settings` overrides `.env` / `config/services.php`).
@@ -244,12 +244,13 @@ class BenlutuDataCenterSyncService
 
                 try {
                     $stats = match ($entity) {
-                        'school'  => $this->syncSchoolProfile($client),
-                        'gtk'     => $this->syncTeachers($client, $targetYearId, $syncGtkDetails),
-                        'rombels' => $this->syncRombels($client, $targetYearId),
-                        'siswa'   => $this->syncActiveStudents($client, $targetYearId),
-                        'alumni'  => $this->syncAlumniStudents($client),
-                        'sarpras' => $this->syncSarpras($client),
+                        'school'   => $this->syncSchoolProfile($client),
+                        'subjects' => $this->syncSubjects($client),
+                        'gtk'      => $this->syncTeachers($client, $targetYearId, $syncGtkDetails),
+                        'rombels'  => $this->syncRombels($client, $targetYearId),
+                        'siswa'    => $this->syncActiveStudents($client, $targetYearId),
+                        'alumni'   => $this->syncAlumniStudents($client),
+                        'sarpras'  => $this->syncSarpras($client),
                     };
 
                     $report['entities'][$entity] = $stats;
@@ -369,6 +370,94 @@ class BenlutuDataCenterSyncService
             }
             DB::table('school_identity')->insert($payload);
             $stats['created'] = 1;
+        }
+
+        return $stats;
+    }
+
+    private function syncSubjects(PendingRequest $client): array
+    {
+        $stats = $this->initEntityStats('Mata Pelajaran');
+        if (!Schema::hasTable('mata_pelajaran')) {
+            $stats['skipped']++;
+            return $stats;
+        }
+
+        $cols = array_flip(Schema::getColumnListing('mata_pelajaran'));
+        $json = $this->getJsonOrFail($client, '/subjects');
+        $items = is_array($json['data'] ?? null) ? $json['data'] : [];
+        $stats['fetched'] = count($items);
+
+        $existingByKode = [];
+        $existingByNama = [];
+        $rowsQuery = DB::table('mata_pelajaran');
+        if (isset($cols['deleted_at'])) {
+            $rowsQuery->whereNull('deleted_at');
+        }
+        foreach ($rowsQuery->get() as $m) {
+            if (!empty($m->kode)) $existingByKode[strtoupper(trim((string) $m->kode))] = $m;
+            if (!empty($m->nama)) $existingByNama[mb_strtolower(trim((string) $m->nama))] = $m;
+        }
+
+        $orderCounter = 1;
+        foreach ($items as $s) {
+            $rawName = $this->cleanStr($s['name'] ?? null);
+            if (!$rawName) {
+                $stats['skipped']++;
+                continue;
+            }
+
+            // Clean class suffixes on Tingkat Lanjut subjects (e.g. "Matematika TL XI-M-1" -> "Matematika Tingkat Lanjut")
+            $cleanName = trim((string) preg_replace('/\s+TL\s+(X|XI|XII)[-\sA-Z0-9]*$/i', ' Tingkat Lanjut', $rawName));
+            $kode = $this->cleanStr($s['code'] ?? null) ?: ('MP-' . str_pad((string) $orderCounter, 3, '0', STR_PAD_LEFT));
+            $rawGroup = mb_strtolower((string) ($s['subject_group'] ?? ''));
+            $kelompok = str_contains($rawGroup, 'pilihan') ? 'Pilihan'
+                : (str_contains($rawGroup, 'lokal') || str_contains(mb_strtolower($cleanName), 'muatan lokal') ? 'Muatan Lokal'
+                : (str_contains($rawGroup, 'lainnya') || str_contains($rawGroup, 'tambahan') ? 'Tambahan' : 'Umum'));
+            $fase = str_contains(mb_strtolower($cleanName), 'tingkat lanjut') ? 'F' : 'E/F';
+            $ket = $this->cleanStr($s['subject_group'] ?? null);
+            if (!empty($s['curriculum_name'])) {
+                $ket = trim(($ket ? $ket . ' · ' : '') . (string) $s['curriculum_name']);
+            }
+
+            $existing = $existingByKode[strtoupper($kode)]
+                ?? $existingByNama[mb_strtolower($cleanName)]
+                ?? null;
+
+            $payload = array_intersect_key([
+                'kode'       => $kode,
+                'nama'       => $cleanName,
+                'fase'       => $fase,
+                'kelompok'   => $kelompok,
+                'keterangan' => $ket,
+                'status'     => 'aktif',
+            ], $cols);
+
+            if ($existing) {
+                $changes = [];
+                foreach ($payload as $k => $v) {
+                    if ($v !== null && $v !== '' && (string) ($existing->{$k} ?? '') !== (string) $v) {
+                        $changes[$k] = $v;
+                    }
+                }
+                if ($changes !== []) {
+                    if (isset($cols['updated_at'])) $changes['updated_at'] = now();
+                    DB::table('mata_pelajaran')->where('id', $existing->id)->update($changes);
+                    $stats['updated']++;
+                } else {
+                    $stats['unchanged']++;
+                }
+            } else {
+                if (isset($cols['urutan'])) $payload['urutan'] = $orderCounter;
+                if (isset($cols['created_at'])) $payload['created_at'] = now();
+                if (isset($cols['updated_at'])) $payload['updated_at'] = now();
+                $newId = DB::table('mata_pelajaran')->insertGetId($payload);
+                $obj = (object) array_merge($payload, ['id' => $newId]);
+                $existingByKode[strtoupper($kode)] = $obj;
+                $existingByNama[mb_strtolower($cleanName)] = $obj;
+                $stats['created']++;
+            }
+            $orderCounter++;
         }
 
         return $stats;
