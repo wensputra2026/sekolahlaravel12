@@ -147,6 +147,7 @@
                         <input type="number" name="bdc_api_timeout" min="5" max="180" value="{{ (int) ($bdcConfig['timeout'] ?? 30) }}" class="h-8 w-20 rounded-lg border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:bg-gray-900">
                     </label>
                     <label class="flex items-center gap-2">
+                        <input type="hidden" name="bdc_api_verify_ssl" value="0">
                         <input type="checkbox" name="bdc_api_verify_ssl" value="1" @checked($bdcConfig['verify_ssl'] ?? true)>
                         <span>Verifikasi Sertifikat SSL (HTTPS)</span>
                     </label>
@@ -158,8 +159,12 @@
             </form>
 
             {{-- Pull Execution Form --}}
-            <form action="{{ route('admin.utility.dapodik.bdc_pull') }}" method="POST" class="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+            <form action="{{ route('admin.utility.dapodik.bdc_pull') }}" method="POST"
+                x-data="{ running: false, mode: 'commit' }"
+                @submit="if (running) { $event.preventDefault(); return; } running = true;"
+                class="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
                 @csrf
+                <input type="hidden" name="action_mode" :value="mode">
                 <h4 class="text-sm font-semibold text-gray-800 dark:text-white/90">2. Eksekusi Penarikan Data</h4>
                 <div>
                     <label class="mb-1.5 block text-xs font-medium text-gray-700 dark:text-gray-300">Pilih Data yang Ditarik:</label>
@@ -184,14 +189,26 @@
                     </div>
                     <div class="flex items-end pb-1.5">
                         <label class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
+                            <input type="hidden" name="sync_gtk_details" value="0">
                             <input type="checkbox" name="sync_gtk_details" value="1" checked>
                             <span>Sertakan 14 riwayat F-PTK GTK</span>
                         </label>
                     </div>
                 </div>
-                <div class="flex flex-wrap gap-2 pt-1">
-                    <button type="submit" name="action_mode" value="preview" class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">Simulasi Preview (Aman)</button>
-                    <button type="submit" name="action_mode" value="commit" onclick="return confirm('Tarik & sinkronkan data dari BENLUTU DATA CENTER ke database? Data lama, foto, PDF, dan akun user TIDAK akan dihapus.')" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">Tarik &amp; Sinkronkan Sekarang</button>
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <button type="submit" @click="mode = 'preview'" :class="running ? 'opacity-50 pointer-events-none' : ''"
+                        class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300 cursor-pointer">
+                        Simulasi Preview (Aman)
+                    </button>
+                    <button type="submit" @click="mode = 'commit'" :class="running ? 'opacity-50 pointer-events-none' : ''"
+                        onclick="if (!confirm('Tarik & sinkronkan data dari BENLUTU DATA CENTER ke database? Data lama, foto, PDF, dan akun user TIDAK akan dihapus.')) { return false; }"
+                        class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 cursor-pointer">
+                        Tarik &amp; Sinkronkan Sekarang
+                    </button>
+                </div>
+                <div x-show="running" x-cloak class="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
+                    <svg class="size-4 animate-spin shrink-0" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/></svg>
+                    <span>Sedang menarik &amp; memproses data dari BENLUTU DATA CENTER... Mohon tunggu beberapa detik.</span>
                 </div>
                 <p class="text-[11px] text-gray-400">Tip produksi (VPS): bisa juga dijadwalkan via CLI <code>php artisan bdc:sync --dry-run</code> atau <code>php artisan bdc:sync</code>.</p>
             </form>

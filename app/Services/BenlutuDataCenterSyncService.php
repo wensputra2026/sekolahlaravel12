@@ -1464,14 +1464,13 @@ class BenlutuDataCenterSyncService
         $byNipd = [];
         $byNik = [];
         $byNama = [];
-        foreach (DB::table('alumni')->select('id', 'nisn', 'nipd', 'nik', 'nama')->get() as $a) {
-            if (!empty($a->nisn)) $byNisn[trim((string) $a->nisn)] = (int) $a->id;
-            if (!empty($a->nipd)) $byNipd[trim((string) $a->nipd)] = (int) $a->id;
-            if (!empty($a->nik)) $byNik[trim((string) $a->nik)] = (int) $a->id;
-            if (!empty($a->nama)) $byNama[mb_strtolower(trim((string) $a->nama))] = (int) $a->id;
+        foreach (DB::table('alumni')->get() as $a) {
+            if (!empty($a->nisn)) $byNisn[trim((string) $a->nisn)] = $a;
+            if (!empty($a->nipd)) $byNipd[trim((string) $a->nipd)] = $a;
+            if (!empty($a->nik)) $byNik[trim((string) $a->nik)] = $a;
+            if (!empty($a->nama)) $byNama[mb_strtolower(trim((string) $a->nama))] = $a;
         }
 
-        $syncedSiswaIds = [];
         foreach ($items as $st) {
             $nama = $this->cleanStr($st['full_name'] ?? null);
             if (!$nama) {
@@ -1550,17 +1549,30 @@ class BenlutuDataCenterSyncService
                 }
             }
 
-            $matchId = ($nisn ? ($byNisn[$nisn] ?? null) : null)
+            $existing = ($nisn ? ($byNisn[$nisn] ?? null) : null)
                 ?? ($nipd ? ($byNipd[$nipd] ?? null) : null)
                 ?? ($nik ? ($byNik[$nik] ?? null) : null)
                 ?? ($byNama[mb_strtolower($nama)] ?? null);
 
-            if ($matchId) {
-                if (isset($alumniCols['updated_at'])) {
-                    $payload['updated_at'] = now();
+            if ($existing) {
+                $changes = [];
+                foreach ($payload as $k => $v) {
+                    if ((string) ($existing->{$k} ?? '') !== (string) $v) {
+                        $changes[$k] = $v;
+                    }
                 }
-                DB::table('alumni')->where('id', $matchId)->update($payload);
-                $stats['updated']++;
+                if ($changes !== []) {
+                    if (isset($alumniCols['updated_at'])) {
+                        $changes['updated_at'] = now();
+                    }
+                    DB::table('alumni')->where('id', (int) $existing->id)->update($changes);
+                    foreach ($changes as $ck => $cv) {
+                        $existing->{$ck} = $cv;
+                    }
+                    $stats['updated']++;
+                } else {
+                    $stats['unchanged']++;
+                }
             } else {
                 if (isset($alumniCols['created_at'])) {
                     $payload['created_at'] = now();
@@ -1569,10 +1581,11 @@ class BenlutuDataCenterSyncService
                     $payload['updated_at'] = now();
                 }
                 $newId = DB::table('alumni')->insertGetId($payload);
-                if ($nisn) $byNisn[$nisn] = $newId;
-                if ($nipd) $byNipd[$nipd] = $newId;
-                if ($nik) $byNik[$nik] = $newId;
-                $byNama[mb_strtolower($nama)] = $newId;
+                $newObj = (object) array_merge($payload, ['id' => $newId]);
+                if ($nisn) $byNisn[$nisn] = $newObj;
+                if ($nipd) $byNipd[$nipd] = $newObj;
+                if ($nik) $byNik[$nik] = $newObj;
+                $byNama[mb_strtolower($nama)] = $newObj;
                 $stats['created']++;
             }
 
