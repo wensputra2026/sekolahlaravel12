@@ -131,17 +131,27 @@ class BkController extends Controller
     {
         $request->validate(['siswa_id' => 'required|integer', 'tanggal' => 'required|date', 'jenis_pelanggaran' => 'required']);
         $ref = DB::table('bk_ref_pelanggaran')->where('jenis', $request->jenis_pelanggaran)->first();
-        DB::table('bk_pelanggaran')->insert([
+        $poin = $request->filled('poin') ? (int) $request->poin : ($ref->poin ?? 5);
+        $id = DB::table('bk_pelanggaran')->insertGetId([
             'siswa_id' => $request->siswa_id,
             'tanggal' => $request->tanggal,
             'jenis_pelanggaran' => $request->jenis_pelanggaran,
-            'poin' => $request->filled('poin') ? (int) $request->poin : ($ref->poin ?? 5),
+            'poin' => $poin,
             'keterangan' => $request->keterangan,
             'penanganan' => $request->penanganan,
             'status' => in_array($request->status, ['Baru', 'Proses', 'Selesai'], true) ? $request->status : 'Proses',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        \App\Services\PortalNotificationService::notifyStudentBySiswaId(
+            (int) $request->siswa_id,
+            'bk_pelanggaran_' . $id,
+            'warning',
+            'BK',
+            'Catatan Tata Tertib (BK): ' . \Illuminate\Support\Str::limit((string) $request->jenis_pelanggaran, 60) . " (+{$poin} poin)",
+            'Tanggal ' . format_tanggal_indo($request->tanggal) . ($request->penanganan ? ' • Penanganan: ' . \Illuminate\Support\Str::limit((string) $request->penanganan, 90) : ''),
+            url('siswa/bimbingan?tab=bk')
+        );
         return redirect()->back()->with('success', 'Catatan pelanggaran berhasil disimpan.');
     }
 
@@ -191,7 +201,7 @@ class BkController extends Controller
     public function storeKonseling(Request $request)
     {
         $request->validate(['siswa_id' => 'required|integer', 'tanggal' => 'required|date', 'permasalahan' => 'required']);
-        DB::table('bk_konseling')->insert([
+        $id = DB::table('bk_konseling')->insertGetId([
             'siswa_id' => $request->siswa_id,
             'gtk_id' => auth()->user()->id_gtk ?? null,
             'tanggal' => $request->tanggal,
@@ -202,6 +212,15 @@ class BkController extends Controller
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        \App\Services\PortalNotificationService::notifyStudentBySiswaId(
+            (int) $request->siswa_id,
+            'bk_konseling_' . $id,
+            'info',
+            'BK',
+            'Layanan Konseling BK: ' . ($request->jenis_layanan ?? 'Konseling Individu'),
+            \Illuminate\Support\Str::limit((string) ($request->hasil ?: $request->permasalahan), 110),
+            url('siswa/bimbingan?tab=bk')
+        );
         return redirect()->back()->with('success', 'Data konseling berhasil disimpan.');
     }
 
@@ -250,7 +269,7 @@ class BkController extends Controller
     public function storeHomeVisit(Request $request)
     {
         $request->validate(['siswa_id' => 'required|integer', 'tanggal' => 'required|date', 'petugas' => 'required']);
-        DB::table('bk_home_visit')->insert([
+        $id = DB::table('bk_home_visit')->insertGetId([
             'siswa_id' => $request->siswa_id,
             'tanggal' => $request->tanggal,
             'petugas' => $request->petugas,
@@ -259,6 +278,15 @@ class BkController extends Controller
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        \App\Services\PortalNotificationService::notifyStudentBySiswaId(
+            (int) $request->siswa_id,
+            'bk_homevisit_' . $id,
+            'info',
+            'BK',
+            'Catatan Home Visit BK (' . format_tanggal_indo($request->tanggal) . ')',
+            \Illuminate\Support\Str::limit((string) ($request->hasil ?: $request->alasan), 110),
+            url('siswa/bimbingan?tab=bk')
+        );
         return redirect()->back()->with('success', 'Data home visit disimpan.');
     }
 

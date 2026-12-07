@@ -156,6 +156,17 @@ trait HandlesGtkGuruWali
 
         $this->logGtkActivity('catatan_guru_wali', 'Menambah catatan pendampingan untuk ' . $student->nama);
 
+        // Immediately notify student in Web Portal & Android APK
+        \App\Services\PortalNotificationService::notifyStudentBySiswaId(
+            (int) $v['siswa_id'],
+            'gw_catatan_' . $id,
+            'info',
+            'Guru Wali',
+            'Bimbingan Guru Wali: ' . Str::limit($v['topik'], 70),
+            'Arahan baru dari ' . ($gtk->nama ?? 'Guru Wali') . ' (' . format_tanggal_indo($v['tanggal']) . '). Klik untuk membaca selengkapnya.',
+            url('siswa/bimbingan?tab=guru_wali')
+        );
+
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
                 'status' => 'ok',

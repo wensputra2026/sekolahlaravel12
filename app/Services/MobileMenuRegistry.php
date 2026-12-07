@@ -32,16 +32,16 @@ class MobileMenuRegistry
             $items = [
                 ['label' => 'Absensi Saya', 'href' => route('siswa.absensi'), 'icon' => 'check-circle', 'tone' => 'emerald'],
                 ['label' => 'Jadwal Pelajaran', 'href' => route('siswa.jadwal'), 'icon' => 'calendar', 'tone' => 'blue'],
-                ['label' => 'Mata Pelajaran', 'href' => route('siswa.mata_pelajaran'), 'icon' => 'grade', 'tone' => 'purple'],
+                ['label' => 'Nilai & Asesmen', 'href' => route('siswa.nilai'), 'icon' => 'grade', 'tone' => 'purple'],
                 ['label' => 'Materi Belajar', 'href' => route('siswa.materi'), 'icon' => 'layers', 'tone' => 'teal'],
-                ['label' => 'Wali Kelas', 'href' => route('siswa.wali_kelas'), 'icon' => 'users', 'tone' => 'indigo'],
-                ['label' => 'Publikasi Blog', 'href' => url('/siswa/blog'), 'icon' => 'book', 'tone' => 'sky'],
+                ['label' => 'Bimbingan & BK', 'href' => route('siswa.bimbingan'), 'icon' => 'shield', 'tone' => 'rose'],
+                ['label' => 'Ekstrakurikuler', 'href' => route('siswa.ekstrakurikuler'), 'icon' => 'trophy', 'tone' => 'orange'],
             ];
 
             if ($flags['kelulusan']) {
                 $items[] = ['label' => 'Info Kelulusan', 'href' => route('siswa.kelulusan'), 'icon' => 'trophy', 'tone' => 'gold'];
             } else {
-                $items[] = ['label' => 'Pusat Unduhan', 'href' => route('public.downloads'), 'icon' => 'document', 'tone' => 'amber'];
+                $items[] = ['label' => 'Wali Kelas', 'href' => route('siswa.wali_kelas'), 'icon' => 'users', 'tone' => 'indigo'];
             }
 
             if ($flags['skl']) {
@@ -49,7 +49,7 @@ class MobileMenuRegistry
             } elseif ($flags['e_ijazah']) {
                 $items[] = ['label' => 'e-Ijazah', 'href' => route('siswa.e_ijazah'), 'icon' => 'document', 'tone' => 'navy'];
             } else {
-                $items[] = ['label' => 'Pengumuman', 'href' => route('mobile.informasi', ['tab' => 'pengumuman']), 'icon' => 'megaphone', 'tone' => 'rose'];
+                $items[] = ['label' => 'Pengumuman', 'href' => route('mobile.informasi', ['tab' => 'pengumuman']), 'icon' => 'megaphone', 'tone' => 'amber'];
             }
 
             $items[] = ['label' => 'Menu Siswa', 'href' => route('mobile.menu'), 'icon' => 'grid', 'tone' => 'brand'];
@@ -133,9 +133,16 @@ class MobileMenuRegistry
             $akademik = [
                 ['label' => 'Absensi Saya', 'href' => route('siswa.absensi'), 'icon' => 'check-circle', 'tone' => 'emerald'],
                 ['label' => 'Jadwal Pelajaran', 'href' => route('siswa.jadwal'), 'icon' => 'calendar', 'tone' => 'blue'],
-                ['label' => 'Mata Pelajaran', 'href' => route('siswa.mata_pelajaran'), 'icon' => 'grade', 'tone' => 'purple'],
+                ['label' => 'Nilai & Asesmen', 'href' => route('siswa.nilai'), 'icon' => 'grade', 'tone' => 'purple'],
+                ['label' => 'Mata Pelajaran', 'href' => route('siswa.mata_pelajaran'), 'icon' => 'book', 'tone' => 'sky'],
                 ['label' => 'Materi Belajar', 'href' => route('siswa.materi'), 'icon' => 'layers', 'tone' => 'teal'],
-                ['label' => 'Wali Kelas', 'href' => route('siswa.wali_kelas'), 'icon' => 'users', 'tone' => 'indigo'],
+            ];
+
+            $bimbinganItems = [
+                ['label' => 'Guru Wali', 'href' => route('siswa.bimbingan', ['tab' => 'guru_wali']), 'icon' => 'users', 'tone' => 'indigo'],
+                ['label' => 'Pelanggaran & BK', 'href' => route('siswa.bimbingan', ['tab' => 'bk']), 'icon' => 'shield', 'tone' => 'rose'],
+                ['label' => 'Ekstrakurikuler', 'href' => route('siswa.ekstrakurikuler'), 'icon' => 'trophy', 'tone' => 'orange'],
+                ['label' => 'Wali Kelas', 'href' => route('siswa.wali_kelas'), 'icon' => 'user', 'tone' => 'blue'],
             ];
 
             $kelulusanItems = [];
@@ -151,6 +158,7 @@ class MobileMenuRegistry
 
             $sections = [
                 ['heading' => 'Akademik & Kehadiran', 'items' => $akademik],
+                ['heading' => 'Bimbingan, BK & Ekstrakurikuler', 'items' => $bimbinganItems],
             ];
 
             if (!empty($kelulusanItems)) {
@@ -164,7 +172,6 @@ class MobileMenuRegistry
                     ['label' => 'Agenda Saya', 'href' => url('/siswa/agenda'), 'icon' => 'calendar', 'tone' => 'amber'],
                     ['label' => 'Komentar', 'href' => url('/siswa/komentar'), 'icon' => 'mail', 'tone' => 'indigo'],
                     ['label' => 'Pusat Unduhan', 'href' => route('public.downloads'), 'icon' => 'document', 'tone' => 'emerald'],
-                    ['label' => 'Ekstrakurikuler', 'href' => route('public.extracurricular'), 'icon' => 'trophy', 'tone' => 'orange'],
                     ['label' => 'Pengumuman', 'href' => route('mobile.informasi', ['tab' => 'pengumuman']), 'icon' => 'megaphone', 'tone' => 'rose'],
                     ['label' => 'Profil Saya', 'href' => route('mobile.profil'), 'icon' => 'user', 'tone' => 'navy'],
                 ],

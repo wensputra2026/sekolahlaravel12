@@ -276,7 +276,14 @@ class PortalNotificationService
 
             // 4. Siswa notifications
             if ($isSiswa) {
-                $siswaId = session('siswa_id') ?: ($user->siswa_id ?? null);
+                $activeSiswa = \App\Services\PhotoSyncService::resolveActiveSiswaForUser($user);
+                $siswaId = $activeSiswa?->id ?: (session('siswa_id') ?: ($user->id_siswa ?? ($user->siswa_id ?? null)));
+                $candidateSiswaIds = $siswaId ? [(int) $siswaId] : [];
+                if ($activeSiswa && !empty($activeSiswa->nisn) && Schema::hasTable('siswa')) {
+                    $sameIds = DB::table('siswa')->where('nisn', $activeSiswa->nisn)->pluck('id')->map(fn ($v) => (int) $v)->all();
+                    $candidateSiswaIds = array_values(array_unique(array_merge($candidateSiswaIds, $sameIds)));
+                }
+
                 if ($siswaId && Schema::hasTable('absensi') && !in_array($hariIni, ['Sabtu', 'Minggu'], true)) {
                     $hasMasuk = DB::table('absensi')->where('id_siswa', $siswaId)->where('tanggal', $today)->where('jenis', 'Masuk')->exists();
                     if (!$hasMasuk) {
@@ -292,6 +299,76 @@ class PortalNotificationService
                         ];
                     }
                 }
+
+                // 4b. Catatan Pendampingan Guru Wali (30 hari terakhir)
+                if (!empty($candidateSiswaIds) && Schema::hasTable('catatan_pendampingan')) {
+                    $gwNotes = DB::table('catatan_pendampingan')
+                        ->leftJoin('gtk', 'gtk.id', '=', 'catatan_pendampingan.guru_wali_id')
+                        ->whereIn('catatan_pendampingan.siswa_id', $candidateSiswaIds)
+                        ->where('catatan_pendampingan.created_at', '>=', now()->subDays(30))
+                        ->select('catatan_pendampingan.id', 'catatan_pendampingan.topik', 'catatan_pendampingan.tanggal', 'gtk.nama as nama_guru')
+                        ->orderByDesc('catatan_pendampingan.id')
+                        ->limit(5)
+                        ->get();
+                    foreach ($gwNotes as $gn) {
+                        $items[] = [
+                            'notif_key' => 'gw_catatan_' . $gn->id,
+                            'type' => 'info',
+                            'title' => 'Bimbingan Guru Wali: ' . \Illuminate\Support\Str::limit((string) $gn->topik, 70),
+                            'desc' => 'Arahan baru dari ' . ($gn->nama_guru ?: 'Guru Wali') . ' (' . format_tanggal_indo($gn->tanggal) . '). Klik untuk membaca selengkapnya.',
+                            'tag' => 'Guru Wali',
+                            'badge' => 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
+                            'url' => url('siswa/bimbingan?tab=guru_wali'),
+                            'action_label' => 'Lihat Bimbingan',
+                            'time' => format_tanggal_indo($gn->tanggal),
+                        ];
+                    }
+                }
+
+                // 4c. Catatan Pelanggaran & Konseling BK (30 hari terakhir)
+                if (!empty($candidateSiswaIds) && Schema::hasTable('bk_pelanggaran')) {
+                    $bkPel = DB::table('bk_pelanggaran')
+                        ->whereIn('siswa_id', $candidateSiswaIds)
+                        ->where('created_at', '>=', now()->subDays(30))
+                        ->orderByDesc('id')
+                        ->limit(5)
+                        ->get();
+                    foreach ($bkPel as $bp) {
+                        $items[] = [
+                            'notif_key' => 'bk_pelanggaran_' . $bp->id,
+                            'type' => 'warning',
+                            'title' => 'Catatan Tata Tertib (BK): ' . \Illuminate\Support\Str::limit((string) $bp->jenis_pelanggaran, 60) . ' (+' . (int) $bp->poin . ' poin)',
+                            'desc' => 'Tanggal ' . format_tanggal_indo($bp->tanggal) . ($bp->penanganan ? ' • Penanganan: ' . \Illuminate\Support\Str::limit((string) $bp->penanganan, 90) : ''),
+                            'tag' => 'BK',
+                            'badge' => 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300',
+                            'url' => url('siswa/bimbingan?tab=bk'),
+                            'action_label' => 'Lihat Catatan BK',
+                            'time' => format_tanggal_indo($bp->tanggal),
+                        ];
+                    }
+                }
+                if (!empty($candidateSiswaIds) && Schema::hasTable('bk_konseling')) {
+                    $bkKon = DB::table('bk_konseling')
+                        ->whereIn('siswa_id', $candidateSiswaIds)
+                        ->where('created_at', '>=', now()->subDays(30))
+                        ->orderByDesc('id')
+                        ->limit(5)
+                        ->get();
+                    foreach ($bkKon as $bk) {
+                        $items[] = [
+                            'notif_key' => 'bk_konseling_' . $bk->id,
+                            'type' => 'info',
+                            'title' => 'Layanan Konseling BK: ' . ($bk->jenis_layanan ?: 'Bimbingan Konseling'),
+                            'desc' => \Illuminate\Support\Str::limit((string) ($bk->hasil ?: $bk->permasalahan), 110),
+                            'tag' => 'BK',
+                            'badge' => 'bg-blue-light-50 text-blue-light-700 dark:bg-blue-light-500/15 dark:text-blue-light-300',
+                            'url' => url('siswa/bimbingan?tab=bk'),
+                            'action_label' => 'Lihat Konseling',
+                            'time' => format_tanggal_indo($bk->tanggal),
+                        ];
+                    }
+                }
+
                 if (Schema::hasTable('materi_belajar')) {
                     $cnt = DB::table('materi_belajar')->where('created_at', '>=', now()->subDays(7))->count();
                     if ($cnt > 0) {
@@ -319,6 +396,66 @@ class PortalNotificationService
      * Persist active notifications into central `user_notifications` table
      * so read/unread status is synchronized across Web Portal and Mobile APK.
      */
+    /**
+     * Immediately push a notification directly into `user_notifications` for a student
+     * (resolving by `users.id_siswa` or matching NISN) so APK polling delivers it right away.
+     */
+    public static function notifyStudentBySiswaId(
+        int $siswaId,
+        string $notifKey,
+        string $type,
+        string $tag,
+        string $title,
+        string $body,
+        string $url
+    ): void {
+        try {
+            if ($siswaId <= 0 || !Schema::hasTable('user_notifications') || !Schema::hasTable('users')) {
+                return;
+            }
+
+            $userIds = DB::table('users')->where('id_siswa', $siswaId)->pluck('id')->map(fn ($v) => (int) $v)->all();
+            if ($userIds === [] && Schema::hasTable('siswa')) {
+                $nisn = trim((string) DB::table('siswa')->where('id', $siswaId)->value('nisn'));
+                if ($nisn !== '') {
+                    $sameIds = DB::table('siswa')->where('nisn', $nisn)->pluck('id')->all();
+                    $userIds = DB::table('users')
+                        ->whereIn('id_siswa', $sameIds)
+                        ->orWhere('username', $nisn)
+                        ->pluck('id')
+                        ->map(fn ($v) => (int) $v)
+                        ->unique()
+                        ->values()
+                        ->all();
+                }
+            }
+
+            if ($userIds === []) {
+                return;
+            }
+
+            $now = now();
+            $rows = [];
+            foreach ($userIds as $uid) {
+                $rows[] = [
+                    'user_id' => $uid,
+                    'notif_key' => mb_substr($notifKey, 0, 100),
+                    'type' => $type,
+                    'tag' => mb_substr($tag, 0, 60),
+                    'title' => mb_substr($title, 0, 255),
+                    'body' => $body,
+                    'url' => $url,
+                    'is_read' => false,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+            DB::table('user_notifications')->insertOrIgnore($rows);
+        } catch (\Throwable) {
+            // Never block teacher/BK save on notification failure
+        }
+    }
+
     public function syncWithCentralTable(int $userId, array $items, ?string $dateScope = null): array
     {
         $scope = $dateScope ?: now()->toDateString();

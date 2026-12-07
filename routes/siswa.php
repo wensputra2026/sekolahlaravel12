@@ -63,6 +63,12 @@ Route::prefix('siswa')->group(function () {
     Route::get('/mata-pelajaran', [SiswaPortalController::class, 'mataPelajaran']);
     Route::get('/wali_kelas', [SiswaPortalController::class, 'waliKelas'])->name('siswa.wali_kelas');
     Route::get('/wali-kelas', [SiswaPortalController::class, 'waliKelas']);
+    Route::get('/bimbingan', [SiswaPortalController::class, 'bimbingan'])->name('siswa.bimbingan');
+    Route::get('/guru-wali', [SiswaPortalController::class, 'bimbingan']);
+    Route::get('/bk', [SiswaPortalController::class, 'bimbingan']);
+    Route::get('/ekstrakurikuler', [SiswaPortalController::class, 'ekstrakurikuler'])->name('siswa.ekstrakurikuler');
+    Route::get('/ekskul', [SiswaPortalController::class, 'ekstrakurikuler']);
+    Route::get('/nilai', [SiswaPortalController::class, 'nilai'])->name('siswa.nilai');
     Route::get('/jadwal', [SiswaPortalController::class, 'jadwal'])->name('siswa.jadwal');
     Route::get('/absensi', [SiswaPortalController::class, 'absensi'])->name('siswa.absensi');
     Route::get('/absensi/export/excel', [SiswaPortalController::class, 'absensiExportExcel'])->name('siswa.absensi.export.excel');

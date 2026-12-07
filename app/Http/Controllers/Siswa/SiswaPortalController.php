@@ -577,6 +577,291 @@ class SiswaPortalController extends Controller
         ]);
     }
 
+    /**
+     * Transparan untuk Siswa & Orang Tua:
+     * Tab 1: Profil Guru Wali + Riwayat Catatan Pendampingan (`catatan_pendampingan`).
+     * Tab 2: Bimbingan Konseling (BK) — Total Poin, Pelanggaran, Konseling, & Home Visit.
+     */
+    public function bimbingan(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $activeYear = $this->activeYear();
+        $tab = (string) $request->query('tab', $request->is('siswa/bk') ? 'bk' : 'guru_wali');
+        if (!in_array($tab, ['guru_wali', 'bk'], true)) {
+            $tab = 'guru_wali';
+        }
+
+        $kelas = $siswa && $siswa->id_kelas ? DB::table('kelas')->where('id', $siswa->id_kelas)->first() : null;
+        $wali = $kelas && $kelas->wali_kelas_id ? DB::table('gtk')->where('id', $kelas->wali_kelas_id)->first() : null;
+        $guruWali = $siswa && !empty($siswa->guru_wali_id) ? DB::table('gtk')->where('id', $siswa->guru_wali_id)->first() : null;
+
+        // Collect all siswa IDs sharing same NISN so historical guidance/BK records stay visible
+        $candidateIds = $siswa ? [(int) $siswa->id] : [];
+        if ($siswa && !empty($siswa->nisn) && Schema::hasTable('siswa')) {
+            $sameIds = DB::table('siswa')->where('nisn', $siswa->nisn)->pluck('id')->map(fn ($v) => (int) $v)->all();
+            $candidateIds = array_values(array_unique(array_merge($candidateIds, $sameIds)));
+        }
+
+        $catatanWali = collect();
+        if (!empty($candidateIds) && Schema::hasTable('catatan_pendampingan')) {
+            $catatanWali = DB::table('catatan_pendampingan')
+                ->leftJoin('gtk', 'gtk.id', '=', 'catatan_pendampingan.guru_wali_id')
+                ->whereIn('catatan_pendampingan.siswa_id', $candidateIds)
+                ->select('catatan_pendampingan.*', 'gtk.nama as nama_guru_wali')
+                ->orderByDesc('catatan_pendampingan.tanggal')
+                ->orderByDesc('catatan_pendampingan.id')
+                ->get();
+        }
+
+        $pelanggaran = collect();
+        $totalPoin = 0;
+        if (!empty($candidateIds) && Schema::hasTable('bk_pelanggaran')) {
+            $pelanggaran = DB::table('bk_pelanggaran')
+                ->whereIn('siswa_id', $candidateIds)
+                ->orderByDesc('tanggal')
+                ->orderByDesc('id')
+                ->get();
+            $totalPoin = (int) $pelanggaran->sum('poin');
+        }
+
+        $konseling = collect();
+        if (!empty($candidateIds) && Schema::hasTable('bk_konseling')) {
+            $konseling = DB::table('bk_konseling')
+                ->leftJoin('gtk', 'gtk.id', '=', 'bk_konseling.gtk_id')
+                ->whereIn('bk_konseling.siswa_id', $candidateIds)
+                ->select('bk_konseling.*', 'gtk.nama as nama_konselor')
+                ->orderByDesc('bk_konseling.tanggal')
+                ->orderByDesc('bk_konseling.id')
+                ->get();
+        }
+
+        $homeVisits = collect();
+        if (!empty($candidateIds) && Schema::hasTable('bk_home_visit')) {
+            $homeVisits = DB::table('bk_home_visit')
+                ->whereIn('siswa_id', $candidateIds)
+                ->orderByDesc('tanggal')
+                ->orderByDesc('id')
+                ->get();
+        }
+
+        return view('pages.siswa.bimbingan', [
+            'title' => 'Bimbingan Guru Wali & BK',
+            'tab' => $tab,
+            'siswa' => $siswa,
+            'kelas' => $kelas,
+            'wali' => $wali,
+            'guruWali' => $guruWali,
+            'activeYear' => $activeYear,
+            'catatanWali' => $catatanWali,
+            'pelanggaran' => $pelanggaran,
+            'totalPoin' => $totalPoin,
+            'konseling' => $konseling,
+            'homeVisits' => $homeVisits,
+        ]);
+    }
+
+    /**
+     * Ekstrakurikuler Saya — otomatis mencocokkan NISN / Nama siswa pada data
+     * `ekskul_bdc_members_map` yang disinkronkan dari BENLUTU DATA CENTER.
+     */
+    public function ekstrakurikuler(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $activeYear = $this->activeYear();
+
+        $bdcMap = [];
+        if (Schema::hasTable('settings')) {
+            $raw = DB::table('settings')->where('setting_key', 'ekskul_bdc_members_map')->value('value');
+            if ($raw) {
+                $dec = json_decode((string) $raw, true);
+                if (is_array($dec)) {
+                    $bdcMap = $dec;
+                }
+            }
+        }
+
+        $ekskulTable = Schema::hasTable('extracurriculars')
+            ? DB::table('extracurriculars')->orderBy('name')->get()->keyBy(fn ($e) => mb_strtolower(trim((string) $e->name)))
+            : collect();
+
+        $myNisn = preg_replace('/[^0-9]/', '', (string) ($siswa->nisn ?? '')) ?? '';
+        $myNisnTrim = ltrim($myNisn, '0');
+        $myNameNorm = trim(preg_replace('/\s+/u', ' ', mb_strtolower((string) ($siswa->nama ?? ''))) ?? '');
+
+        $myEkskul = [];
+        $allEkskul = [];
+
+        foreach ($bdcMap as $key => $info) {
+            $members = is_array($info['members'] ?? null) ? $info['members'] : [];
+            $isMember = false;
+            foreach ($members as $m) {
+                $mNisn = preg_replace('/[^0-9]/', '', (string) ($m['nisn'] ?? '')) ?? '';
+                $mNisnTrim = ltrim($mNisn, '0');
+                $mName = trim(preg_replace('/\s+/u', ' ', mb_strtolower((string) ($m['nama'] ?? ''))) ?? '');
+
+                if (($myNisn !== '' && $mNisn === $myNisn)
+                    || ($myNisnTrim !== '' && $mNisnTrim === $myNisnTrim)
+                    || ($myNameNorm !== '' && $mName === $myNameNorm)) {
+                    $isMember = true;
+                    break;
+                }
+            }
+
+            $dbRec = $ekskulTable->get($key);
+            $entry = [
+                'name' => (string) ($info['name'] ?? ($dbRec->name ?? '')),
+                'pembina_name' => (string) ($info['pembina_name'] ?? '-'),
+                'semester_name' => (string) ($info['semester_name'] ?? ''),
+                'member_count' => count($members),
+                'description' => $dbRec?->description ?? null,
+                'cover_image' => $dbRec?->cover_image ?? null,
+                'is_member' => $isMember,
+                'members' => $members,
+            ];
+
+            $allEkskul[] = $entry;
+            if ($isMember) {
+                $myEkskul[] = $entry;
+            }
+        }
+
+        // Also include any manually created extracurriculars not in BDC map
+        foreach ($ekskulTable as $k => $dbRec) {
+            if (!isset($bdcMap[$k])) {
+                $allEkskul[] = [
+                    'name' => (string) $dbRec->name,
+                    'pembina_name' => '-',
+                    'semester_name' => '',
+                    'member_count' => 0,
+                    'description' => $dbRec->description,
+                    'cover_image' => $dbRec->cover_image,
+                    'is_member' => false,
+                    'members' => [],
+                ];
+            }
+        }
+
+        usort($allEkskul, static fn ($a, $b) => strcasecmp($a['name'], $b['name']));
+
+        return view('pages.siswa.ekstrakurikuler', [
+            'title' => 'Ekstrakurikuler Saya',
+            'siswa' => $siswa,
+            'activeYear' => $activeYear,
+            'myEkskul' => $myEkskul,
+            'allEkskul' => $allEkskul,
+        ]);
+    }
+
+    /**
+     * Rekap Nilai Asesmen Harian, Status Susulan, dan Remedial untuk Siswa & Orang Tua.
+     */
+    public function nilai(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+        $activeYear = $this->activeYear();
+        $selectedMapelId = (int) $request->query('mapel_id', 0);
+
+        $rows = collect();
+        $mapelList = collect();
+        $mapelSummary = [];
+        $stats = [
+            'total_asesmen' => 0,
+            'rata_rata' => null,
+            'belum_ikut' => 0,
+            'remedial' => 0,
+        ];
+
+        if ($siswa && Schema::hasTable('penilaian_siswa')) {
+            $baseQuery = DB::table('penilaian_siswa')
+                ->leftJoin('guru_mapel', 'guru_mapel.id', '=', 'penilaian_siswa.guru_mapel_id')
+                ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
+                ->leftJoin('gtk', 'gtk.id', '=', 'penilaian_siswa.gtk_id')
+                ->leftJoin('tujuan_pembelajaran', 'tujuan_pembelajaran.id', '=', 'penilaian_siswa.tujuan_pembelajaran_id')
+                ->where('penilaian_siswa.siswa_id', $siswa->id)
+                ->when($activeYear, fn ($q) => $q->where(function ($w) use ($activeYear) {
+                    $w->where('guru_mapel.tahun_ajaran_id', $activeYear->id)
+                        ->orWhereNull('guru_mapel.tahun_ajaran_id');
+                }))
+                ->select(
+                    'penilaian_siswa.*',
+                    'mata_pelajaran.id as mapel_id',
+                    'mata_pelajaran.nama as nama_mapel',
+                    'gtk.nama as nama_guru',
+                    'tujuan_pembelajaran.kode_tp',
+                    'tujuan_pembelajaran.deskripsi as deskripsi_tp'
+                );
+
+            $allRows = (clone $baseQuery)
+                ->orderByDesc('penilaian_siswa.tanggal_asesmen')
+                ->orderByDesc('penilaian_siswa.id')
+                ->get();
+
+            $stats['total_asesmen'] = $allRows->count();
+            $numericScores = [];
+            foreach ($allRows as $r) {
+                $eff = $r->nilai_final ?? $r->nilai_remedial ?? $r->nilai;
+                if (($r->status_peserta ?? '') === 'belum_ikut' || $eff === null) {
+                    $stats['belum_ikut']++;
+                } elseif (is_numeric($eff)) {
+                    $numericScores[] = (float) $eff;
+                }
+                if ($r->nilai_remedial !== null) {
+                    $stats['remedial']++;
+                }
+
+                $mid = (int) ($r->mapel_id ?? 0);
+                $mName = (string) ($r->nama_mapel ?: 'Mata Pelajaran Lainnya');
+                if (!isset($mapelSummary[$mid])) {
+                    $mapelSummary[$mid] = [
+                        'mapel_id' => $mid,
+                        'nama_mapel' => $mName,
+                        'nama_guru' => (string) ($r->nama_guru ?: '-'),
+                        'count' => 0,
+                        'scores' => [],
+                        'belum_ikut' => 0,
+                        'remedial' => 0,
+                    ];
+                }
+                $mapelSummary[$mid]['count']++;
+                if (($r->status_peserta ?? '') === 'belum_ikut' || $eff === null) {
+                    $mapelSummary[$mid]['belum_ikut']++;
+                } elseif (is_numeric($eff)) {
+                    $mapelSummary[$mid]['scores'][] = (float) $eff;
+                }
+                if ($r->nilai_remedial !== null) {
+                    $mapelSummary[$mid]['remedial']++;
+                }
+            }
+
+            if ($numericScores !== []) {
+                $stats['rata_rata'] = round(array_sum($numericScores) / count($numericScores), 1);
+            }
+
+            foreach ($mapelSummary as &$ms) {
+                $ms['avg'] = $ms['scores'] !== [] ? round(array_sum($ms['scores']) / count($ms['scores']), 1) : null;
+                unset($ms['scores']);
+            }
+            unset($ms);
+            usort($mapelSummary, static fn ($a, $b) => strcasecmp($a['nama_mapel'], $b['nama_mapel']));
+
+            $mapelList = collect($mapelSummary)->pluck('nama_mapel', 'mapel_id');
+            $rows = $selectedMapelId > 0
+                ? $allRows->filter(fn ($r) => (int) ($r->mapel_id ?? 0) === $selectedMapelId)->values()
+                : $allRows;
+        }
+
+        return view('pages.siswa.nilai', [
+            'title' => 'Nilai Asesmen & Progres Belajar',
+            'siswa' => $siswa,
+            'activeYear' => $activeYear,
+            'stats' => $stats,
+            'mapelSummary' => $mapelSummary,
+            'mapelList' => $mapelList,
+            'selectedMapelId' => $selectedMapelId,
+            'rows' => $rows,
+        ]);
+    }
+
     public function jadwal(Request $request)
     {
         $siswa = $this->resolveSiswa($request);
