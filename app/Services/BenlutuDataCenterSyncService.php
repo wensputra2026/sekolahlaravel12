@@ -680,6 +680,7 @@ class BenlutuDataCenterSyncService
         $rankRaw = $detailData['rank_histories_json'] ?? null;
         $rankRows = is_array($rankRaw) ? $rankRaw : (is_string($rankRaw) && $rankRaw !== '' ? (json_decode($rankRaw, true) ?: []) : []);
         if (is_array($rankRows) && $rankRows !== [] && Schema::hasTable('gtk_kepangkatan')) {
+            $this->purgeCorruptedShiftedRows('gtk_kepangkatan', $gtkId);
             $affected += $this->syncGtkRankHistories($gtkId, $rankRows);
         }
 
@@ -688,6 +689,16 @@ class BenlutuDataCenterSyncService
         if (is_array($detailRecords) && $detailRecords !== []) {
             $flatRecords = $this->flattenDetailRecords($detailRecords);
             if ($flatRecords !== []) {
+                $presentSections = array_unique(array_map(
+                    static fn ($r) => strtolower(trim((string) ($r['section_type'] ?? ''))),
+                    $flatRecords
+                ));
+                if (in_array('gaji_berkala', $presentSections, true)) {
+                    $this->purgeCorruptedShiftedRows('gtk_gaji_berkala', $gtkId);
+                }
+                if (in_array('sertifikasi', $presentSections, true)) {
+                    $this->purgeCorruptedShiftedRows('gtk_sertifikasi', $gtkId);
+                }
                 $affected += $this->syncGtkDetailRecords($gtkId, $flatRecords, $gtkSummaryUpdates, $gtkCols);
             }
         }
@@ -1077,6 +1088,44 @@ class BenlutuDataCenterSyncService
         }
 
         return false;
+    }
+
+    /**
+     * Safely remove unmistakably corrupted shifted-column rows from legacy Excel imports
+     * (empty primary key + '0000-00-00' dates + no uploaded documents) once valid BDC data arrives.
+     */
+    private function purgeCorruptedShiftedRows(string $table, int $gtkId): void
+    {
+        try {
+            if (!Schema::hasTable($table)) {
+                return;
+            }
+            if ($table === 'gtk_gaji_berkala') {
+                DB::table('gtk_gaji_berkala')
+                    ->where('gtk_id', $gtkId)
+                    ->whereRaw("(pangkat_golongan IS NULL OR pangkat_golongan = '')")
+                    ->whereRaw("(tanggal_sk IS NULL OR CAST(tanggal_sk AS CHAR) = '0000-00-00')")
+                    ->whereRaw("(tmt_kgb IS NULL OR CAST(tmt_kgb AS CHAR) = '0000-00-00')")
+                    ->delete();
+            } elseif ($table === 'gtk_kepangkatan') {
+                DB::table('gtk_kepangkatan')
+                    ->where('gtk_id', $gtkId)
+                    ->whereRaw("(pangkat_golongan IS NULL OR pangkat_golongan = '')")
+                    ->whereRaw("(tanggal_sk IS NULL OR CAST(tanggal_sk AS CHAR) = '0000-00-00')")
+                    ->whereRaw("(tmt_pangkat IS NULL OR CAST(tmt_pangkat AS CHAR) = '0000-00-00')")
+                    ->whereRaw("(file_sk IS NULL OR file_sk = '')")
+                    ->delete();
+            } elseif ($table === 'gtk_sertifikasi') {
+                DB::table('gtk_sertifikasi')
+                    ->where('gtk_id', $gtkId)
+                    ->whereRaw("(jenis_sertifikasi IS NULL OR jenis_sertifikasi = '')")
+                    ->whereRaw('(tahun_sertifikasi IS NULL OR tahun_sertifikasi = 0)')
+                    ->whereRaw("(nrg IS NULL OR nrg = '')")
+                    ->whereRaw("(file_sertifikat IS NULL OR file_sertifikat = '')")
+                    ->delete();
+            }
+        } catch (\Throwable) {
+        }
     }
 
     private function syncRombels(PendingRequest $client, ?int $targetYearId): array
