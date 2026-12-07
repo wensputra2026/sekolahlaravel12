@@ -1025,16 +1025,43 @@ class BenlutuDataCenterSyncService
             return false;
         }
 
+        // Table-specific identity keys so siblings/records sharing generic first columns (e.g. status_anak + jenjang) are never skipped
+        $identityKeyMap = [
+            'gtk_anak'               => ['nama', 'tanggal_lahir'],
+            'gtk_beasiswa'           => ['jenis_beasiswa', 'tahun_mulai', 'tahun_selesai'],
+            'gtk_buku'               => ['judul', 'tahun', 'isbn'],
+            'gtk_diklat'             => ['jenis_diklat', 'nama_diklat', 'tahun', 'penyelenggara'],
+            'gtk_gaji_berkala'       => ['pangkat_golongan', 'nomor_sk', 'tmt_kgb'],
+            'gtk_jabatan_fungsional' => ['jabatan_fungsional', 'sk_jabatan_fungsional', 'tmt_jabatan'],
+            'gtk_jabatan_struktural' => ['jabatan', 'sk_struktural', 'tmt_jabatan'],
+            'gtk_karya_tulis'        => ['judul', 'tahun'],
+            'gtk_kepangkatan'        => ['pangkat_golongan', 'nomor_sk', 'tanggal_sk', 'tmt_pangkat'],
+            'gtk_pendidikan'         => ['jenjang_pendidikan', 'satuan_pendidikan', 'bidang_studi', 'tahun_lulus'],
+            'gtk_penghargaan'        => ['nama_penghargaan', 'tahun', 'instansi'],
+            'gtk_riwayat_karir'      => ['no_sk_kerja', 'tmt_kerja', 'tempat_kerja', 'status_kepegawaian'],
+            'gtk_sertifikasi'        => ['nomor_sertifikat', 'nrg', 'bidang_studi'],
+            'gtk_tunjangan'          => ['jenis_tunjangan', 'nama_tunjangan', 'instansi'],
+        ];
+
         $q = DB::table($table)->where('gtk_id', $gtkId);
         $checked = 0;
-        foreach ($entry as $k => $v) {
-            if ($k === 'gtk_id' || $v === null || $v === '') {
-                continue;
+
+        $preferredKeys = $identityKeyMap[$table] ?? [];
+        foreach ($preferredKeys as $k) {
+            if (array_key_exists($k, $entry) && $entry[$k] !== null && $entry[$k] !== '') {
+                $q->where($k, $entry[$k]);
+                $checked++;
             }
-            $q->where($k, $v);
-            $checked++;
-            if ($checked >= 2) {
-                break;
+        }
+
+        // Fallback: match across ALL populated non-system fields
+        if ($checked === 0) {
+            foreach ($entry as $k => $v) {
+                if ($k === 'gtk_id' || $v === null || $v === '') {
+                    continue;
+                }
+                $q->where($k, $v);
+                $checked++;
             }
         }
 
