@@ -44,7 +44,11 @@ trait HandlesGtkProfileDashboard
                 ->where('gtk_id', $gtkId)
                 ->when($activeYear, fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id)->orWhereNull('tahun_ajaran_id')))
                 ->count(),
-            'bimbingan' => DB::table('siswa')->where('guru_wali_id', $gtkId)->where('status', 'Aktif')->count(),
+            'bimbingan' => DB::table('siswa')
+                ->where('guru_wali_id', $gtkId)
+                ->where('status', 'Aktif')
+                ->when($activeYear, fn ($q) => $q->where('school_year_id', $activeYear->id))
+                ->count(),
             'absensi_bulan' => DB::table('absensi')->where('id_gtk', $gtkId)->whereMonth('tanggal', now()->month)->whereYear('tanggal', now()->year)->count(),
         ];
 

@@ -24,7 +24,9 @@ trait HandlesGtkGuruWali
             ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
             ->where('siswa.guru_wali_id', $gtk->id ?? 0)
             ->where('siswa.status', 'Aktif')
+            ->when($activeYear, fn ($q) => $q->where('siswa.school_year_id', $activeYear->id))
             ->select('siswa.*', 'kelas.nama as nama_kelas')
+            ->orderBy('kelas.nama')
             ->orderBy('siswa.nama')
             ->get();
 
