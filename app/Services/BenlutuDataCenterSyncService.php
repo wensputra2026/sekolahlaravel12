@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
  */
 class BenlutuDataCenterSyncService
 {
-    public const VALID_ENTITIES = ['school', 'subjects', 'gtk', 'rombels', 'siswa', 'alumni', 'sarpras'];
+    public const VALID_ENTITIES = ['school', 'subjects', 'gtk', 'rombels', 'siswa', 'guru_wali', 'alumni', 'sarpras'];
 
     /** @var array<int, array<int, array<string, mixed>>> Buffered teaching_assignments keyed by local gtk_id */
     private array $pendingTeachingAssignments = [];
@@ -266,7 +266,7 @@ class BenlutuDataCenterSyncService
         $client = $this->httpClient($cfg['url'], $cfg['token'], $cfg['timeout'], $cfg['verify_ssl']);
 
         // Strict academic year & semester guard: never pull active rombel/siswa/plotting into a mismatched semester
-        $needsPeriodMatch = array_intersect($selected, ['rombels', 'siswa', 'gtk']) !== [];
+        $needsPeriodMatch = array_intersect($selected, ['rombels', 'siswa', 'gtk', 'guru_wali']) !== [];
         if ($needsPeriodMatch && $activeYear) {
             try {
                 $semRes = $this->getJsonOrFail($client, '/semesters', ['active_only' => 1]);
@@ -310,10 +310,11 @@ class BenlutuDataCenterSyncService
                         'school'   => $this->syncSchoolProfile($client),
                         'subjects' => $this->syncSubjects($client),
                         'gtk'      => $this->syncTeachers($client, $targetYearId, $syncGtkDetails),
-                        'rombels'  => $this->syncRombels($client, $targetYearId),
-                        'siswa'    => $this->syncActiveStudents($client, $targetYearId),
-                        'alumni'   => $this->syncAlumniStudents($client, $targetYearId),
-                        'sarpras'  => $this->syncSarpras($client),
+                        'rombels'   => $this->syncRombels($client, $targetYearId),
+                        'siswa'     => $this->syncActiveStudents($client, $targetYearId),
+                        'guru_wali' => $this->syncGuruWali($client, $targetYearId),
+                        'alumni'    => $this->syncAlumniStudents($client, $targetYearId),
+                        'sarpras'   => $this->syncSarpras($client),
                     };
 
                     $report['entities'][$entity] = $stats;
@@ -2101,6 +2102,180 @@ class BenlutuDataCenterSyncService
         if ($s === null) return null;
         $digits = preg_replace('/[^0-9-]/', '', $s);
         return ($digits !== '' && is_numeric($digits)) ? (int) $digits : null;
+    }
+
+    /**
+     * Pull Guru Wali groups (Jenis Rombel 18) and their assigned student members from BDC `/api/v1/guru-wali`
+     * and populate `siswa.guru_wali_id` for the active academic year.
+     */
+    private function syncGuruWali(PendingRequest $client, ?int $targetYearId): array
+    {
+        $stats = [
+            'label'     => 'Anggota Guru Wali',
+            'fetched'   => 0,
+            'created'   => 0,
+            'updated'   => 0,
+            'unchanged' => 0,
+            'skipped'   => 0,
+            'note'      => '',
+        ];
+
+        if (!Schema::hasColumn('siswa', 'guru_wali_id')) {
+            $stats['note'] = 'Kolom siswa.guru_wali_id belum tersedia.';
+            return $stats;
+        }
+
+        $semQuery = [];
+        try {
+            $semRes = $client->get('/semesters', ['active_only' => 1]);
+            if ($semRes->successful()) {
+                $activeSems = $semRes->json('data') ?? [];
+                if (!empty($activeSems[0]['id'])) {
+                    $semQuery['semester_id'] = (int) $activeSems[0]['id'];
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        $res = $client->get('/guru-wali', $semQuery);
+        if ($res->status() === 404) {
+            $stats['note'] = 'Endpoint /api/v1/guru-wali belum tersedia di server BENLUTU DATA CENTER.';
+            return $stats;
+        }
+        if (!$res->successful()) {
+            throw new \RuntimeException('Gagal mengambil data /guru-wali dari BDC (HTTP ' . $res->status() . ').');
+        }
+
+        $groups = $res->json('data') ?? [];
+        if (!is_array($groups) || $groups === []) {
+            $stats['note'] = 'Belum ada kelompok Guru Wali (Jenis Rombel 18) pada semester aktif di BDC. Impor file Absensi Dapodik (.xls) di BDC terlebih dahulu.';
+            return $stats;
+        }
+
+        // Index GTK by NUPTK, NIP, NIK, and normalized nama
+        $gtkByNuptk = [];
+        $gtkByNip = [];
+        $gtkByNik = [];
+        $gtkByName = [];
+        foreach (Gtk::select('id', 'nama', 'nip', 'nuptk', 'nik')->get() as $g) {
+            $gid = (int) $g->id;
+            $nuptk = preg_replace('/[^0-9]/', '', (string) ($g->nuptk ?? '')) ?? '';
+            if ($nuptk !== '') $gtkByNuptk[$nuptk] = $gid;
+            $nip = preg_replace('/[^0-9]/', '', (string) ($g->nip ?? '')) ?? '';
+            if ($nip !== '') $gtkByNip[$nip] = $gid;
+            $nik = preg_replace('/[^0-9]/', '', (string) ($g->nik ?? '')) ?? '';
+            if ($nik !== '') $gtkByNik[$nik] = $gid;
+            $norm = $this->normalizeLooseName((string) ($g->nama ?? ''));
+            if ($norm !== '') $gtkByName[$norm] = $gid;
+        }
+
+        // Index active students in target school year by NISN (exact & trimmed), NIPD, and normalized nama
+        $students = Siswa::where('status', 'Aktif')
+            ->when($targetYearId, fn ($q) => $q->where('school_year_id', $targetYearId))
+            ->get(['id', 'nisn', 'nipd', 'nama', 'guru_wali_id']);
+
+        $stByNisn = [];
+        $stByNisnTrim = [];
+        $stByNipd = [];
+        $stByName = [];
+        foreach ($students as $st) {
+            $nisn = preg_replace('/[^0-9]/', '', (string) ($st->nisn ?? '')) ?? '';
+            if ($nisn !== '') {
+                $stByNisn[$nisn] = $st;
+                $trim = ltrim($nisn, '0');
+                if ($trim !== '') $stByNisnTrim[$trim] = $st;
+            }
+            $nipd = preg_replace('/[^0-9]/', '', (string) ($st->nipd ?? '')) ?? '';
+            if ($nipd !== '') $stByNipd[$nipd] = $st;
+            $norm = $this->normalizeLooseName((string) ($st->nama ?? ''));
+            if ($norm !== '') $stByName[$norm] = $st;
+        }
+
+        $matchedGroups = 0;
+        $unmatchedTeachers = [];
+
+        foreach ($groups as $grp) {
+            $members = is_array($grp['members'] ?? null) ? $grp['members'] : [];
+            $stats['fetched'] += count($members);
+
+            $nuptk = preg_replace('/[^0-9]/', '', (string) ($grp['guru_wali_nuptk'] ?? '')) ?? '';
+            $nip = preg_replace('/[^0-9]/', '', (string) ($grp['guru_wali_nip'] ?? '')) ?? '';
+            $nik = preg_replace('/[^0-9]/', '', (string) ($grp['guru_wali_nik'] ?? '')) ?? '';
+            $gwName = trim((string) ($grp['guru_wali_name'] ?? ''));
+            $gwNorm = $this->normalizeLooseName($gwName);
+
+            $gtkId = null;
+            if ($nuptk !== '' && isset($gtkByNuptk[$nuptk])) {
+                $gtkId = $gtkByNuptk[$nuptk];
+            } elseif ($nip !== '' && isset($gtkByNip[$nip])) {
+                $gtkId = $gtkByNip[$nip];
+            } elseif ($nik !== '' && isset($gtkByNik[$nik])) {
+                $gtkId = $gtkByNik[$nik];
+            } elseif ($gwNorm !== '' && isset($gtkByName[$gwNorm])) {
+                $gtkId = $gtkByName[$gwNorm];
+            }
+
+            if ($gtkId === null) {
+                if ($gwName !== '') {
+                    $unmatchedTeachers[] = $gwName;
+                }
+                $stats['skipped'] += count($members);
+                continue;
+            }
+
+            $matchedGroups++;
+
+            foreach ($members as $m) {
+                $mNisn = preg_replace('/[^0-9]/', '', (string) ($m['nisn'] ?? '')) ?? '';
+                $mNisnTrim = ltrim($mNisn, '0');
+                $mNis = preg_replace('/[^0-9]/', '', (string) ($m['nis'] ?? '')) ?? '';
+                $mNorm = $this->normalizeLooseName((string) ($m['full_name'] ?? ''));
+
+                $student = null;
+                if ($mNisn !== '' && isset($stByNisn[$mNisn])) {
+                    $student = $stByNisn[$mNisn];
+                } elseif ($mNisnTrim !== '' && isset($stByNisnTrim[$mNisnTrim])) {
+                    $student = $stByNisnTrim[$mNisnTrim];
+                } elseif ($mNis !== '' && isset($stByNipd[$mNis])) {
+                    $student = $stByNipd[$mNis];
+                } elseif ($mNorm !== '' && isset($stByName[$mNorm])) {
+                    $student = $stByName[$mNorm];
+                }
+
+                if ($student === null) {
+                    $stats['skipped']++;
+                    continue;
+                }
+
+                if ((int) ($student->guru_wali_id ?? 0) === $gtkId) {
+                    $stats['unchanged']++;
+                    continue;
+                }
+
+                DB::table('siswa')->where('id', $student->id)->update([
+                    'guru_wali_id' => $gtkId,
+                    'updated_at' => now(),
+                ]);
+                $student->guru_wali_id = $gtkId;
+                $stats['updated']++;
+            }
+        }
+
+        $stats['note'] = sprintf(
+            '%d/%d kelompok Guru Wali cocok%s.',
+            $matchedGroups,
+            count($groups),
+            $unmatchedTeachers !== [] ? (' (belum cocok: ' . implode(', ', array_slice(array_unique($unmatchedTeachers), 0, 5)) . ')') : ''
+        );
+
+        return $stats;
+    }
+
+    private function normalizeLooseName(string $name): string
+    {
+        $clean = mb_strtolower(trim($name));
+        $clean = preg_replace('/[^a-z0-9\s]/u', ' ', $clean) ?? $clean;
+        return trim(preg_replace('/\s+/u', ' ', $clean) ?? $clean);
     }
 
     private function cleanDecimal(mixed $val): ?float

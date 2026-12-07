@@ -258,6 +258,7 @@
                         <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="gtk" checked> Data GTK + Riwayat F-PTK</label>
                         <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="rombels" checked> Rombel / Kelas &amp; Wali</label>
                         <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="siswa" checked> Peserta Didik Aktif</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="guru_wali" checked> Anggota Guru Wali (Bimbingan)</label>
                         <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="alumni" checked> Arsip Alumni / Keluar</label>
                         <label class="flex items-center gap-2"><input type="checkbox" name="entities[]" value="sarpras" checked> Sarpras (Ruang &amp; Alat)</label>
                     </div>
