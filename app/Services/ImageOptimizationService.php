@@ -153,7 +153,7 @@ class ImageOptimizationService
 
         $mtime = @filemtime($absSource) ?: 0;
         $fsize = @filesize($absSource) ?: 0;
-        $hash = md5($absSource . '|' . $mtime . '|' . $fsize . '|v1');
+        $hash = md5($absSource . '|' . $mtime . '|' . $fsize . '|v2');
         $cacheFile = 'og_' . $hash . '.jpg';
         $cacheAbs = $cacheDir . DIRECTORY_SEPARATOR . $cacheFile;
         $cacheUrl = asset('uploads/og-cache/' . $cacheFile);
@@ -216,14 +216,15 @@ class ImageOptimizationService
         }
 
         imagedestroy($src);
-        imageinterlace($canvas, true);
+        // Use BASELINE JPEG (interlace = false): WhatsApp Web & Android link preview crawlers
+        // often skip Progressive JPEGs and enforce tight size/timeout limits (< 120 KB ideal).
+        imageinterlace($canvas, false);
 
-        // Save progressively, stepping down quality if needed to stay under 180 KB for WhatsApp
         $saved = false;
-        foreach ([82, 74, 66, 58] as $q) {
+        foreach ([78, 70, 62, 54, 46] as $q) {
             if (@imagejpeg($canvas, $cacheAbs, $q) && is_file($cacheAbs)) {
                 $saved = true;
-                if (filesize($cacheAbs) <= 184320) {
+                if (filesize($cacheAbs) <= 122880) {
                     break;
                 }
             }
