@@ -25,13 +25,29 @@ import java.util.concurrent.Executors
  * Checks Laravel endpoint `/api/mobile/version` on app launch.
  * Verifies HTTPS host & SHA-256 checksum of downloaded APK before invoking installer.
  */
-class AppUpdateManager(private val activity: Activity) {
+class AppUpdateManager(
+    private val activity: Activity,
+    private val onUpdateAvailable: ((UpdateInfo) -> Unit)? = null
+) {
+
+    data class UpdateInfo(
+        val versionName: String,
+        val versionCode: Int,
+        val apkUrl: String,
+        val sha256: String,
+        val sizeHuman: String,
+        val changelog: String,
+        val forceUpdate: Boolean
+    )
 
     private val executor = Executors.newSingleThreadExecutor()
     private var activeDownloadId: Long = -1L
     private var pendingApkFile: File? = null
     private var expectedSha256: String = ""
     private var receiverRegistered = false
+    private var activeDialog: AlertDialog? = null
+    @Volatile
+    private var latestUpdateInfo: UpdateInfo? = null
 
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -65,7 +81,7 @@ class AppUpdateManager(private val activity: Activity) {
         }
     }
 
-    fun checkForUpdate() {
+    fun checkForUpdate(manual: Boolean = false) {
         executor.execute {
             try {
                 val url = URL("${BuildConfig.BASE_URL}/api/mobile/version")
@@ -79,6 +95,11 @@ class AppUpdateManager(private val activity: Activity) {
 
                 if (conn.responseCode != HttpURLConnection.HTTP_OK) {
                     conn.disconnect()
+                    if (manual) {
+                        activity.runOnUiThread {
+                            Toast.makeText(activity, "Gagal mengecek pembaruan. Coba lagi nanti.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     return@execute
                 }
 
@@ -96,15 +117,46 @@ class AppUpdateManager(private val activity: Activity) {
                 val forceUpdate = json.optBoolean("force_update", false)
 
                 if (hasApk && isTrustedApkUrl(apkUrl) && serverCode > BuildConfig.VERSION_CODE) {
+                    val info = UpdateInfo(versionName, serverCode, apkUrl, sha256, sizeHuman, changelog, forceUpdate)
+                    latestUpdateInfo = info
+                    NotificationHelper.notifyAppUpdateIfNew(activity.applicationContext, versionName, serverCode)
                     activity.runOnUiThread {
                         if (!activity.isFinishing && !activity.isDestroyed) {
-                            showUpdateDialog(versionName, serverCode, apkUrl, sha256, sizeHuman, changelog, forceUpdate)
+                            onUpdateAvailable?.invoke(info)
+                            showUpdateDialog(info)
+                        }
+                    }
+                } else if (manual) {
+                    activity.runOnUiThread {
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            Toast.makeText(
+                                activity,
+                                "Aplikasi sudah versi terbaru (v${BuildConfig.VERSION_NAME} Build ${BuildConfig.VERSION_CODE}).",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
             } catch (_: Exception) {
-                // Silent failure when offline or endpoint unreachable
+                if (manual) {
+                    activity.runOnUiThread {
+                        Toast.makeText(activity, "Tidak dapat terhubung ke server untuk cek pembaruan.", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
+        }
+    }
+
+    fun promptLatestUpdateIfAvailable() {
+        val info = latestUpdateInfo
+        if (info != null) {
+            activity.runOnUiThread {
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    showUpdateDialog(info)
+                }
+            }
+        } else {
+            checkForUpdate(manual = true)
         }
     }
 
@@ -116,29 +168,30 @@ class AppUpdateManager(private val activity: Activity) {
             parsed.host.equals(baseHost, ignoreCase = true)
     }
 
-    private fun showUpdateDialog(
-        versionName: String,
-        versionCode: Int,
-        apkUrl: String,
-        sha256: String,
-        sizeHuman: String,
-        changelog: String,
-        forceUpdate: Boolean
-    ) {
-        val sizeSuffix = if (sizeHuman.isNotBlank()) " ($sizeHuman)" else ""
+    private fun showUpdateDialog(info: UpdateInfo) {
+        if (activeDialog?.isShowing == true) return
+        val sizeSuffix = if (info.sizeHuman.isNotBlank()) " (${info.sizeHuman})" else ""
+        val message = buildString {
+            append("Versi terpasang : v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})\n")
+            append("Versi terbaru   : v${info.versionName} (Build ${info.versionCode})$sizeSuffix\n\n")
+            append("Catatan pembaruan:\n${info.changelog}")
+        }
         val builder = AlertDialog.Builder(activity)
-            .setTitle("Pembaruan Tersedia v$versionName")
-            .setMessage("Versi terbaru SMAN BENLUTU MOBILE$sizeSuffix sudah tersedia.\n\nCatatan pembaruan:\n$changelog")
-            .setCancelable(!forceUpdate)
+            .setTitle("Pembaruan Tersedia v${info.versionName}")
+            .setMessage(message)
+            .setCancelable(!info.forceUpdate)
             .setPositiveButton("Perbarui Sekarang") { _, _ ->
-                startDownloadAndInstall(apkUrl, versionName, versionCode, sha256)
+                startDownloadAndInstall(info.apkUrl, info.versionName, info.versionCode, info.sha256)
             }
 
-        if (!forceUpdate) {
+        if (!info.forceUpdate) {
             builder.setNegativeButton("Nanti", null)
         }
 
-        builder.show()
+        activeDialog = builder.create().also { dlg ->
+            dlg.setOnDismissListener { activeDialog = null }
+            dlg.show()
+        }
     }
 
     private fun startDownloadAndInstall(apkUrl: String, versionName: String, versionCode: Int, sha256: String) {

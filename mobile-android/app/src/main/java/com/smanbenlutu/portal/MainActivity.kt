@@ -60,6 +60,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var offlineOverlay: View
     private lateinit var offlineTitle: TextView
     private lateinit var offlineDesc: TextView
+    private lateinit var updateBanner: View
+    private lateinit var updateBannerText: TextView
+    private lateinit var btnUpdateBanner: MaterialButton
     private lateinit var updateManager: AppUpdateManager
 
     private val baseHost: String by lazy { Uri.parse(BuildConfig.BASE_URL).host.orEmpty().lowercase() }
@@ -163,6 +166,14 @@ class MainActivity : AppCompatActivity() {
         offlineOverlay = findViewById(R.id.offlineOverlay)
         offlineTitle = findViewById(R.id.offlineTitle)
         offlineDesc = findViewById(R.id.offlineDesc)
+        updateBanner = findViewById(R.id.updateBanner)
+        updateBannerText = findViewById(R.id.updateBannerText)
+        btnUpdateBanner = findViewById(R.id.btnUpdateBanner)
+        val splashVersionText = findViewById<TextView>(R.id.splashVersionText)
+        val offlineVersionText = findViewById<TextView>(R.id.offlineVersionText)
+        val versionLabel = "Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+        splashVersionText.text = versionLabel
+        offlineVersionText.text = "SMAN BENLUTU MOBILE • $versionLabel"
         val btnRetry = findViewById<MaterialButton>(R.id.btnRetry)
         val btnGoHome = findViewById<MaterialButton>(R.id.btnGoHome)
 
@@ -176,6 +187,11 @@ class MainActivity : AppCompatActivity() {
                 showOfflineState(true)
             } else {
                 webView.reload()
+                val now = System.currentTimeMillis()
+                if (now - lastUpdateCheckMs > 60 * 1000L) {
+                    lastUpdateCheckMs = now
+                    updateManager.checkForUpdate(manual = false)
+                }
             }
         }
 
@@ -193,8 +209,17 @@ class MainActivity : AppCompatActivity() {
             webView.loadUrl("${BuildConfig.BASE_URL}${BuildConfig.START_PATH}")
         }
 
-        updateManager = AppUpdateManager(this)
-        updateManager.checkForUpdate()
+        updateManager = AppUpdateManager(this) { info ->
+            updateBannerText.text = "Pembaruan v${info.versionName} tersedia (Saat ini v${BuildConfig.VERSION_NAME})"
+            updateBanner.visibility = View.VISIBLE
+        }
+        btnUpdateBanner.setOnClickListener {
+            updateManager.promptLatestUpdateIfAvailable()
+        }
+        updateBanner.setOnClickListener {
+            updateManager.promptLatestUpdateIfAvailable()
+        }
+        updateManager.checkForUpdate(manual = false)
         lastUpdateCheckMs = System.currentTimeMillis()
 
         if (NotificationHelper.hasSavedSession(this)) {
@@ -456,6 +481,25 @@ class MainActivity : AppCompatActivity() {
                     startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                 } catch (_: Exception) {
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun getVersionName(): String {
+            return if (!currentWebHost.equals(baseHost, ignoreCase = true)) "" else BuildConfig.VERSION_NAME
+        }
+
+        @JavascriptInterface
+        fun getVersionCode(): Int {
+            return if (!currentWebHost.equals(baseHost, ignoreCase = true)) 0 else BuildConfig.VERSION_CODE
+        }
+
+        @JavascriptInterface
+        fun checkForUpdate() {
+            if (!currentWebHost.equals(baseHost, ignoreCase = true)) return
+            runOnUiThread {
+                Toast.makeText(this@MainActivity, "Mengecek pembaruan aplikasi...", Toast.LENGTH_SHORT).show()
+                updateManager.checkForUpdate(manual = true)
             }
         }
     }
@@ -770,9 +814,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val now = System.currentTimeMillis()
-        if (now - lastUpdateCheckMs > 15 * 60 * 1000L) {
+        if (now - lastUpdateCheckMs > 5 * 60 * 1000L) {
             lastUpdateCheckMs = now
-            updateManager.checkForUpdate()
+            updateManager.checkForUpdate(manual = false)
         }
     }
 

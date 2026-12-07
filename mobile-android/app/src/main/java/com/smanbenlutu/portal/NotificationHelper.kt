@@ -277,6 +277,58 @@ object NotificationHelper {
         return resolveCookies(context).isNotBlank()
     }
 
+    /**
+     * Fires a high-priority Android status-bar notification once per new APK version_code
+     * so users immediately know whenever Admin publishes an updated APK.
+     */
+    fun notifyAppUpdateIfNew(context: Context, versionName: String, versionCode: Int) {
+        if (versionCode <= BuildConfig.VERSION_CODE || versionName.isBlank()) return
+        val prefs = context.getSharedPreferences(PREF_NOTIFS, Context.MODE_PRIVATE)
+        val lastNotified = prefs.getInt("last_notified_apk_code", 0)
+        if (lastNotified >= versionCode) return
+
+        prefs.edit().putInt("last_notified_apk_code", versionCode).apply()
+        showNotification(
+            context,
+            "apk_update_v$versionCode",
+            "Pembaruan SMAN Benlutu Mobile v$versionName",
+            "Versi terpasang v${BuildConfig.VERSION_NAME}. Ketuk untuk memperbarui aplikasi sekarang.",
+            "/app",
+            false
+        )
+    }
+
+    /**
+     * Background check invoked by NotificationWorker so even when the app is closed,
+     * users are alerted immediately when a newer APK is uploaded on the server.
+     */
+    fun checkAppUpdateInBackground(context: Context) {
+        var conn: HttpURLConnection? = null
+        try {
+            val endpoint = URL("${BuildConfig.BASE_URL}/api/mobile/version")
+            conn = (endpoint.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Cache-Control", "no-cache")
+            }
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) return
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(body)
+            val hasApk = json.optBoolean("has_apk", false)
+            val serverCode = json.optInt("version_code", 0)
+            val versionName = json.optString("version_name", "").trim()
+            if (hasApk && serverCode > BuildConfig.VERSION_CODE && versionName.isNotBlank()) {
+                notifyAppUpdateIfNew(context, versionName, serverCode)
+            }
+        } catch (_: Exception) {
+            // Silent when offline
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     private fun resolveCookies(context: Context): String {
         val encryptedCached = SecurePrefs.getAuthCookies(context)
         val live = try {

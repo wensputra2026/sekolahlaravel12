@@ -21,6 +21,7 @@ class NotificationWorker(
 
     override fun doWork(): Result {
         NotificationHelper.pollAndNotify(applicationContext)
+        NotificationHelper.checkAppUpdateInBackground(applicationContext)
         return Result.success()
     }
 

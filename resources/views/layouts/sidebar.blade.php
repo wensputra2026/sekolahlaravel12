@@ -69,6 +69,54 @@
                 @include('layouts.partials.admin-sidebar-menu')
             </ul>
         </nav>
+
+        {{-- Native Android APK Version Card & Manual Update Check (only visible inside Android APK) --}}
+        <div x-cloak
+             x-data="{
+                isApk: false,
+                verLabel: '',
+                hasBridgeCheck: false,
+                init() {
+                    const ua = navigator.userAgent || '';
+                    const bridge = window.SMANBenApp;
+                    if (bridge && typeof bridge.getVersionName === 'function') {
+                        const vn = bridge.getVersionName();
+                        const vc = typeof bridge.getVersionCode === 'function' ? bridge.getVersionCode() : 0;
+                        if (vn) {
+                            this.isApk = true;
+                            this.verLabel = vc > 0 ? ('v' + vn + ' (Build ' + vc + ')') : ('v' + vn);
+                            this.hasBridgeCheck = typeof bridge.checkForUpdate === 'function';
+                            return;
+                        }
+                    }
+                    const m = ua.match(/SMANBenlutuApp\/([0-9A-Za-z._-]+)/i);
+                    if (m && m[1]) {
+                        this.isApk = true;
+                        this.verLabel = 'v' + m[1];
+                        this.hasBridgeCheck = !!(bridge && typeof bridge.checkForUpdate === 'function');
+                    }
+                },
+                checkUpdate() {
+                    if (window.SMANBenApp && typeof window.SMANBenApp.checkForUpdate === 'function') {
+                        window.SMANBenApp.checkForUpdate();
+                    } else {
+                        window.location.href = '{{ url('download-apk') }}';
+                    }
+                }
+             }"
+             x-show="isApk && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)"
+             class="mt-6 mb-4 rounded-xl border border-brand-200 bg-brand-50/70 p-3 dark:border-brand-500/20 dark:bg-brand-500/10">
+            <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <span class="block text-[10px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">SMAN Benlutu Mobile</span>
+                    <span class="block truncate text-xs font-extrabold text-gray-900 dark:text-white" x-text="verLabel"></span>
+                </div>
+                <button type="button" @click="checkUpdate()"
+                    class="shrink-0 rounded-lg bg-brand-500 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-brand-600 transition cursor-pointer">
+                    Cek Update
+                </button>
+            </div>
+        </div>
     </div>
     <script>
         (function () {
