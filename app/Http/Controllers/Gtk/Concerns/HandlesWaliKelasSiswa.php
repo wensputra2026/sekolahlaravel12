@@ -335,8 +335,7 @@ trait HandlesWaliKelasSiswa
             if ($request->hasFile($fld) && in_array($fld, $columns, true)) {
                 $file = $request->file($fld);
                 if ($file && $file->isValid()) {
-                    $newName = time() . '_' . $fld . '_' . Str::random(8) . '.' . strtolower($file->getClientOriginalExtension());
-                    $file->move($uploadDir, $newName);
+                    $newName = \App\Services\ImageOptimizationService::store($file, $uploadDir, time() . '_' . $fld . '_' . Str::random(8), 1600, 82);
                     $updatePayload[$fld] = $newName;
 
                     $oldFile = $siswa->{$fld} ?? null;
@@ -364,7 +363,7 @@ trait HandlesWaliKelasSiswa
 
         $v = $request->validate([
             'siswa_id' => 'required|integer',
-            'foto_kk' => 'required|file|mimes:jpg,jpeg,png,pdf|max:2048',
+            'foto_kk' => 'required|file|mimes:jpg,jpeg,png,webp,pdf|max:2048',
             'keterangan' => 'required|string|max:1000',
             'nama' => 'nullable|string|max:150',
             'tempat_lahir' => 'nullable|string|max:100',
@@ -404,8 +403,7 @@ trait HandlesWaliKelasSiswa
         }
 
         $fileKK = $request->file('foto_kk');
-        $kkName = time() . '_kk_' . Str::random(8) . '.' . strtolower($fileKK->getClientOriginalExtension());
-        $fileKK->move($uploadDir, $kkName);
+        $kkName = \App\Services\ImageOptimizationService::store($fileKK, $uploadDir, time() . '_kk_' . Str::random(8), 1600, 82);
 
         $insertData = [
             'siswa_id' => $siswa->id,

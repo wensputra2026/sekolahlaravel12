@@ -152,9 +152,7 @@ class PerpustakaanController extends Controller
         $coverName = null;
         if ($request->hasFile('cover') && $request->file('cover')->isValid()) {
             $dir = public_path('uploads/perpustakaan');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $coverName = time() . '_' . Str::random(8) . '.' . $request->file('cover')->getClientOriginalExtension();
-            $request->file('cover')->move($dir, $coverName);
+            $coverName = \App\Services\ImageOptimizationService::store($request->file('cover'), $dir, time() . '_' . Str::random(8), 900, 82);
         }
 
         DB::table('perpus_buku')->insert([
@@ -203,9 +201,7 @@ class PerpustakaanController extends Controller
 
         if ($request->hasFile('cover') && $request->file('cover')->isValid()) {
             $dir = public_path('uploads/perpustakaan');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $coverName = time() . '_' . Str::random(8) . '.' . $request->file('cover')->getClientOriginalExtension();
-            $request->file('cover')->move($dir, $coverName);
+            $coverName = \App\Services\ImageOptimizationService::store($request->file('cover'), $dir, time() . '_' . Str::random(8), 900, 82);
             $payload['cover'] = $coverName;
         }
 
@@ -814,8 +810,7 @@ class PerpustakaanController extends Controller
         foreach (['bg_kartu_depan', 'bg_kartu_belakang'] as $imgField) {
             if ($request->hasFile($imgField) && $request->file($imgField)->isValid()) {
                 $file = $request->file($imgField);
-                $name = $imgField . '_' . time() . '_' . Str::random(6) . '.' . $file->getClientOriginalExtension();
-                $file->move($dir, $name);
+                $name = \App\Services\ImageOptimizationService::store($file, $dir, $imgField . '_' . time() . '_' . Str::random(6), 1400, 84);
                 $payload[$imgField] = $name;
             }
         }

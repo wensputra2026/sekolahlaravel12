@@ -117,12 +117,7 @@ trait HandlesGtkAbsensi
             $lampiranName = null;
             if ($request->hasFile('lampiran') && $request->file('lampiran')->isValid()) {
                 $dir = public_path('uploads/absensi');
-                if (!is_dir($dir)) {
-                    mkdir($dir, 0755, true);
-                }
-                $ext = strtolower($request->file('lampiran')->getClientOriginalExtension());
-                $lampiranName = 'lampiran_gtk_' . $gtk->id . '_' . time() . '.' . $ext;
-                $request->file('lampiran')->move($dir, $lampiranName);
+                $lampiranName = \App\Services\ImageOptimizationService::store($request->file('lampiran'), $dir, 'lampiran_gtk_' . $gtk->id . '_' . time(), 1400, 82);
             }
 
             DB::table('absensi')->insert([
@@ -295,11 +290,7 @@ trait HandlesGtkAbsensi
             $imageName = $this->storeBase64AbsensiPhoto($fotoBase64, 'absensi_gtk_' . ($gtk->id) . '_' . time() . '.jpg') ?? '';
         } elseif ($request->hasFile('foto_file') && $request->file('foto_file')->isValid()) {
             $dir = public_path('uploads/absensi');
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
-            $imageName = 'absensi_gtk_' . ($gtk->id) . '_' . time() . '.' . $request->file('foto_file')->getClientOriginalExtension();
-            $request->file('foto_file')->move($dir, $imageName);
+            $imageName = \App\Services\ImageOptimizationService::store($request->file('foto_file'), $dir, 'absensi_gtk_' . ($gtk->id) . '_' . time(), 1000, 80);
         }
 
         $insertRow = [

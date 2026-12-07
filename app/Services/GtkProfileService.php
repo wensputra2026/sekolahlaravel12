@@ -204,11 +204,7 @@ class GtkProfileService
         // Handle photo upload
         if ($request->hasFile('foto') && $request->file('foto')->isValid()) {
             $dir = public_path('uploads/gtk');
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
-            $photoName = time() . '_' . Str::random(10) . '.' . $request->file('foto')->getClientOriginalExtension();
-            $request->file('foto')->move($dir, $photoName);
+            $photoName = \App\Services\ImageOptimizationService::store($request->file('foto'), $dir, time() . '_' . Str::random(10), 800, 82);
             if (in_array('foto', $gtkColumns, true)) {
                 $payload['foto'] = $photoName;
             }

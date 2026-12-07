@@ -74,13 +74,12 @@ class AlumniController extends Controller
             'bekerja_pekerjaan' => 'nullable|string|max:100',
             'kuliah_nama_perguruan_tinggi' => 'nullable|string|max:150',
             'kuliah_program_studi' => 'nullable|string|max:100',
-            'foto_ijazah' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
+            'foto_ijazah' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:2048',
         ]);
 
         if ($request->hasFile('foto_ijazah')) {
             $file = $request->file('foto_ijazah');
-            $fileName = time() . '_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads/alumni/ijazah'), $fileName);
+            $fileName = \App\Services\ImageOptimizationService::store($file, public_path('uploads/alumni/ijazah'), time() . '_' . Str::random(10), 1600, 82);
             $validated['foto_ijazah'] = $fileName;
         }
 
@@ -116,13 +115,12 @@ class AlumniController extends Controller
             'bekerja_pekerjaan' => 'nullable|string|max:100',
             'kuliah_nama_perguruan_tinggi' => 'nullable|string|max:150',
             'kuliah_program_studi' => 'nullable|string|max:100',
-            'foto_ijazah' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
+            'foto_ijazah' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:2048',
         ]);
 
         if ($request->hasFile('foto_ijazah')) {
             $file = $request->file('foto_ijazah');
-            $fileName = time() . '_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads/alumni/ijazah'), $fileName);
+            $fileName = \App\Services\ImageOptimizationService::store($file, public_path('uploads/alumni/ijazah'), time() . '_' . Str::random(10), 1600, 82);
             $validated['foto_ijazah'] = $fileName;
         }
 

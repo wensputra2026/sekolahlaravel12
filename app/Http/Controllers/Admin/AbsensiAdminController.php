@@ -235,12 +235,7 @@ class AbsensiAdminController extends Controller
         $lampiranName = null;
         if ($request->hasFile('lampiran')) {
             $dir = public_path('uploads/absensi');
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
-            $file = $request->file('lampiran');
-            $lampiranName = 'manual_' . time() . '_' . Str::random(6) . '.' . $file->getClientOriginalExtension();
-            $file->move($dir, $lampiranName);
+            $lampiranName = \App\Services\ImageOptimizationService::store($request->file('lampiran'), $dir, 'manual_' . time() . '_' . Str::random(6), 1400, 82);
         }
 
         $userId = 0;

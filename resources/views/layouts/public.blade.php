@@ -34,15 +34,27 @@
     } elseif (!str_starts_with((string) $ogImg, 'http')) {
         $ogImg = url(ltrim((string) $ogImg, '/'));
     }
+
+    // Auto-generate lightweight 1200x630 JPEG (< 180 KB) for WhatsApp / Facebook / Telegram sharing
+    $ogImgWidth = null;
+    $ogImgHeight = null;
+    $ogGenerated = \App\Services\ImageOptimizationService::generateOgMeta((string) $ogImg);
+    if ($ogGenerated && !empty($ogGenerated['url'])) {
+        $ogImg = $ogGenerated['url'];
+        $ogImgWidth = $ogGenerated['width'] ?? 1200;
+        $ogImgHeight = $ogGenerated['height'] ?? 630;
+        $mime = $ogGenerated['mime'] ?? 'image/jpeg';
+    } else {
+        $ext = strtolower(pathinfo(parse_url((string) $ogImg, PHP_URL_PATH), PATHINFO_EXTENSION));
+        $mime = match($ext) {
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            'svg' => 'image/svg+xml',
+            default => 'image/jpeg',
+        };
+    }
     $ogImgSecure = str_replace('http://', 'https://', $ogImg);
-    $ext = strtolower(pathinfo(parse_url((string) $ogImg, PHP_URL_PATH), PATHINFO_EXTENSION));
-    $mime = match($ext) {
-        'png' => 'image/png',
-        'gif' => 'image/gif',
-        'webp' => 'image/webp',
-        'svg' => 'image/svg+xml',
-        default => 'image/jpeg',
-    };
 
     // Build Google Rich Snippets JSON-LD (@graph) strictly for public frontend
     $orgSchema = [
@@ -171,6 +183,10 @@
     <meta property="og:image" content="{{ $ogImg }}">
     <meta property="og:image:secure_url" content="{{ $ogImgSecure }}">
     <meta property="og:image:type" content="{{ $mime }}">
+    @if($ogImgWidth && $ogImgHeight)
+    <meta property="og:image:width" content="{{ $ogImgWidth }}">
+    <meta property="og:image:height" content="{{ $ogImgHeight }}">
+    @endif
     <meta property="og:image:alt" content="{{ $pageTitle }}">
     @if($pubIso)<meta property="article:published_time" content="{{ $pubIso }}">@endif
     @if($modIso)<meta property="article:modified_time" content="{{ $modIso }}">@endif

@@ -151,12 +151,7 @@ class SiswaPortalController extends Controller
             $photoChanged = true;
         } elseif ($request->hasFile('foto')) {
             $dir = public_path('uploads/siswa');
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
-            $ext = strtolower($request->file('foto')->getClientOriginalExtension() ?: 'jpg');
-            $fname = 'siswa_' . $siswa->id . '_' . time() . '_' . Str::random(4) . '.' . $ext;
-            $request->file('foto')->move($dir, $fname);
+            $fname = \App\Services\ImageOptimizationService::store($request->file('foto'), $dir, 'siswa_' . $siswa->id . '_' . time() . '_' . Str::random(4), 800, 82);
             $newPhotoRel = 'uploads/siswa/' . $fname;
 
             $oldRel = \App\Services\PhotoSyncService::resolveExistingRelativePath($siswa->foto ?? null, 'siswa');
@@ -1087,10 +1082,7 @@ class SiswaPortalController extends Controller
         $lampiranPath = null;
         if ($request->hasFile('lampiran')) {
             $dir = public_path('uploads/absensi');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $fname = time() . '_lampiran_siswa_' . Str::random(6) . '.' . $request->file('lampiran')->getClientOriginalExtension();
-            $request->file('lampiran')->move($dir, $fname);
-            $lampiranPath = $fname;
+            $lampiranPath = \App\Services\ImageOptimizationService::store($request->file('lampiran'), $dir, time() . '_lampiran_siswa_' . Str::random(6), 1400, 82);
         }
 
         $faceVerified = false;

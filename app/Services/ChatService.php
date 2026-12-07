@@ -1030,14 +1030,12 @@ class ChatService
 
         if ($attachment && $attachment->isValid()) {
             $dir = public_path('uploads/chat');
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
-            $ext = strtolower($attachment->getClientOriginalExtension());
-            $safeName = time() . '_' . Str::random(8) . '.' . $ext;
             $attMime = (string) ($attachment->getMimeType() ?: 'application/octet-stream');
             $attName = Str::limit($attachment->getClientOriginalName(), 200, '');
-            $attachment->move($dir, $safeName);
+            $safeName = ImageOptimizationService::store($attachment, $dir, time() . '_' . Str::random(8), 1600, 82);
+            if (str_ends_with(strtolower($safeName), '.webp')) {
+                $attMime = 'image/webp';
+            }
             $attPath = 'uploads/chat/' . $safeName;
         }
 

@@ -87,8 +87,7 @@ class OrganizationStructureController extends Controller
             return ['ok' => false, 'error' => 'File foto gagal diunggah (ukuran melebihi batas server atau file rusak).'];
         }
 
-        $ext = strtolower($file->getClientOriginalExtension() ?: ($file->guessExtension() ?: 'jpg'));
-        $filename = time() . '_' . Str::random(8) . '.' . $ext;
+        $baseName = time() . '_' . Str::random(8);
 
         foreach (['uploads/organization', 'uploads/sambutan', 'uploads'] as $relDir) {
             $dir = public_path($relDir);
@@ -97,7 +96,7 @@ class OrganizationStructureController extends Controller
                     @mkdir($dir, 0775, true);
                 }
                 if (is_dir($dir) && is_writable($dir)) {
-                    $file->move($dir, $filename);
+                    $filename = \App\Services\ImageOptimizationService::store($file, $dir, $baseName, 900, 82);
                     return ['ok' => true, 'path' => $relDir . '/' . $filename];
                 }
             } catch (\Throwable) {

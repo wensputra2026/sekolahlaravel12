@@ -432,9 +432,7 @@ class TataUsahaController extends Controller
         $docPath = null;
         if ($request->hasFile('dokumentasi')) {
             $dir = public_path('uploads/tata_usaha/notulen');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $name = time() . '_notulen_' . Str::random(6) . '.' . $request->file('dokumentasi')->getClientOriginalExtension();
-            $request->file('dokumentasi')->move($dir, $name);
+            $name = \App\Services\ImageOptimizationService::store($request->file('dokumentasi'), $dir, time() . '_notulen_' . Str::random(6), 1600, 82);
             $docPath = 'uploads/tata_usaha/notulen/' . $name;
         }
         $peserta = $request->peserta_hadir;
@@ -484,9 +482,7 @@ class TataUsahaController extends Controller
         ];
         if ($request->hasFile('dokumentasi')) {
             $dir = public_path('uploads/tata_usaha/notulen');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $name = time() . '_notulen_' . Str::random(6) . '.' . $request->file('dokumentasi')->getClientOriginalExtension();
-            $request->file('dokumentasi')->move($dir, $name);
+            $name = \App\Services\ImageOptimizationService::store($request->file('dokumentasi'), $dir, time() . '_notulen_' . Str::random(6), 1600, 82);
             $data['dokumentasi'] = 'uploads/tata_usaha/notulen/' . $name;
         }
         DB::table('notulen_rapat')->where('id', $id)->update($data);

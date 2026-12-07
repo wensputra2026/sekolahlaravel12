@@ -45,9 +45,8 @@ class SchoolInfoController extends Controller
         foreach (['logo' => 'school', 'favicon' => 'school', 'ttd_kepsek' => 'school'] as $field => $sub) {
             if ($request->hasFile($field)) {
                 $dir = public_path('uploads/' . $sub);
-                if (!is_dir($dir)) mkdir($dir, 0755, true);
-                $name = time() . '_' . $field . '_' . Str::random(6) . '.' . $request->file($field)->getClientOriginalExtension();
-                $request->file($field)->move($dir, $name);
+                $maxW = $field === 'favicon' ? 256 : 800;
+                $name = \App\Services\ImageOptimizationService::store($request->file($field), $dir, time() . '_' . $field . '_' . Str::random(6), $maxW, 85);
                 $validated[$field] = $name;
             }
         }

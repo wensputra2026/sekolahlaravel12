@@ -23,8 +23,7 @@ trait HandlesPublikasiShowcase
 
         foreach ((array) $request->file('gallery_images') as $file) {
             if ($file && $file->isValid()) {
-                $name = time() . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
-                $file->move($dest, $name);
+                $name = \App\Services\ImageOptimizationService::store($file, $dest, time() . '_' . Str::random(8), 1600, 82);
                 DB::table($table)->insert([
                     $foreignKey => $parentId,
                     'image_path' => $name,

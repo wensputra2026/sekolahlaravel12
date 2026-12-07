@@ -433,11 +433,7 @@ trait HandlesGtkProfileDashboard
         $request->validate(['image' => 'required|image|max:5120']);
         $file = $request->file('image');
         $dir = public_path('uploads/materi_belajar/images');
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-        $name = time() . '_' . Str::random(8) . '.' . ($file->getClientOriginalExtension() ?: 'png');
-        $file->move($dir, $name);
+        $name = \App\Services\ImageOptimizationService::store($file, $dir, time() . '_' . Str::random(8), 1600, 82);
 
         return response(asset('uploads/materi_belajar/images/' . $name), 200, ['Content-Type' => 'text/plain']);
     }

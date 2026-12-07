@@ -17,12 +17,8 @@ trait HandlesPublikasiPosts
         }
         $file = $request->file($field);
         $dir = public_path('uploads/' . $subdir);
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-        $name = time() . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
-        $file->move($dir, $name);
-        return $name;
+        $baseName = time() . '_' . Str::random(8);
+        return \App\Services\ImageOptimizationService::store($file, $dir, $baseName, 1600, 82);
     }
 
     private function isAdminPortal(Request $request): bool

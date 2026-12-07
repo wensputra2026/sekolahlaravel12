@@ -224,11 +224,7 @@ trait HandlesGtkJurnal
         $namaFoto = null;
         if ($request->hasFile('foto_kegiatan') && $request->file('foto_kegiatan')->isValid()) {
             $dir = public_path('uploads/jurnal');
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
-            $namaFoto = time() . '_' . Str::random(8) . '.' . $request->file('foto_kegiatan')->getClientOriginalExtension();
-            $request->file('foto_kegiatan')->move($dir, $namaFoto);
+            $namaFoto = \App\Services\ImageOptimizationService::store($request->file('foto_kegiatan'), $dir, time() . '_' . Str::random(8), 1400, 82);
         }
 
         $kehadiran = $isKbm ? $request->input('kehadiran', []) : [];
@@ -321,11 +317,7 @@ trait HandlesGtkJurnal
 
         if ($request->hasFile('foto_kegiatan') && $request->file('foto_kegiatan')->isValid()) {
             $dir = public_path('uploads/jurnal');
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
-            $namaFoto = time() . '_' . Str::random(8) . '.' . $request->file('foto_kegiatan')->getClientOriginalExtension();
-            $request->file('foto_kegiatan')->move($dir, $namaFoto);
+            $namaFoto = \App\Services\ImageOptimizationService::store($request->file('foto_kegiatan'), $dir, time() . '_' . Str::random(8), 1400, 82);
             $update['foto_kegiatan'] = $namaFoto;
         }
 

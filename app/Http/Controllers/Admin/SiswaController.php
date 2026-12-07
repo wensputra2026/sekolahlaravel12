@@ -501,8 +501,8 @@ class SiswaController extends Controller
             if ($request->hasFile($field)) {
                 $file = $request->file($field);
                 if ($file && $file->isValid()) {
-                    $fileName = time() . '_' . $field . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
-                    $file->move($uploadDir, $fileName);
+                    $maxW = $field === 'foto' ? 800 : 1600;
+                    $fileName = \App\Services\ImageOptimizationService::store($file, $uploadDir, time() . '_' . $field . '_' . Str::random(8), $maxW, 82);
                     if (empty($columns) || in_array($field, $columns, true)) {
                         $payload[$field] = $fileName;
                     }

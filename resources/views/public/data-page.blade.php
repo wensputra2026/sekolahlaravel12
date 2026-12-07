@@ -195,6 +195,17 @@
                                         text-align: left !important;
                                     }
                                 }
+                                .public-article-prose iframe.iframe-tall {
+                                    aspect-ratio: auto !important;
+                                    height: 760px;
+                                    min-height: 620px;
+                                }
+                                @media (max-width: 767px) {
+                                    .public-article-prose iframe.iframe-tall {
+                                        height: 680px;
+                                        min-height: 540px;
+                                    }
+                                }
                             </style>
                             <!-- Rich Content Body (comfortable 16px mobile readability, left-aligned on small screens to avoid justify gaps) -->
                             <div class="public-article-prose mt-6 text-gray-800 font-normal leading-relaxed space-y-4 text-base break-words overflow-x-auto [&_p]:leading-relaxed [&_p]:mb-4 [&_p]:font-normal [&_b]:font-bold [&_strong]:font-bold [&_h2]:text-xl sm:[&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-gray-900 [&_h2]:mt-6 [&_h2]:mb-3 [&_h2_div]:text-base [&_h2_div]:font-normal [&_h2_p]:text-base [&_h2_p]:font-normal [&_h2_ol]:text-base [&_h2_ol]:font-normal [&_h2_ul]:text-base [&_h2_ul]:font-normal [&_h2_li]:font-normal [&_h3]:text-lg sm:[&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-gray-900 [&_h3]:mt-5 [&_h3]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1.5 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-4 [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl [&_blockquote]:border-l-4 [&_blockquote]:border-brand-500 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-gray-600 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-gray-200 [&_th]:p-2.5 [&_th]:bg-gray-50 [&_td]:border [&_td]:border-gray-200 [&_td]:p-2.5">

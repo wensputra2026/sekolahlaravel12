@@ -90,9 +90,7 @@ class MediaController extends Controller
         $cover = null;
         if ($request->hasFile('cover')) {
             $dir = public_path('uploads/albums');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $cover = time() . '_' . Str::random(8) . '.' . $request->file('cover')->getClientOriginalExtension();
-            $request->file('cover')->move($dir, $cover);
+            $cover = \App\Services\ImageOptimizationService::store($request->file('cover'), $dir, time() . '_' . Str::random(8), 1400, 82);
         }
 
         DB::table('albums')->insert([
@@ -125,9 +123,7 @@ class MediaController extends Controller
 
         if ($request->hasFile('cover')) {
             $dir = public_path('uploads/albums');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $cover = time() . '_' . Str::random(8) . '.' . $request->file('cover')->getClientOriginalExtension();
-            $request->file('cover')->move($dir, $cover);
+            $cover = \App\Services\ImageOptimizationService::store($request->file('cover'), $dir, time() . '_' . Str::random(8), 1400, 82);
             $payload['cover'] = $cover;
         }
 
@@ -170,9 +166,7 @@ class MediaController extends Controller
         $fileUrl = $v['file_url'] ?? null;
         if ($request->hasFile('file_upload')) {
             $dir = public_path('uploads/gallery');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $name = time() . '_' . Str::random(8) . '.' . $request->file('file_upload')->getClientOriginalExtension();
-            $request->file('file_upload')->move($dir, $name);
+            $name = \App\Services\ImageOptimizationService::store($request->file('file_upload'), $dir, time() . '_' . Str::random(8), 1600, 82);
             $fileUrl = 'uploads/gallery/' . $name;
         }
 
@@ -251,9 +245,8 @@ class MediaController extends Controller
 
         $img = '';
         if ($request->hasFile('image')) {
-            $ext = strtolower($request->file('image')->getClientOriginalExtension() ?: 'jpg');
-            $img = 'uploads/sliders/' . time() . '_' . Str::random(8) . '.' . $ext;
-            $request->file('image')->move($dir, basename($img));
+            $savedImg = \App\Services\ImageOptimizationService::store($request->file('image'), $dir, time() . '_' . Str::random(8), 1920, 84);
+            $img = 'uploads/sliders/' . $savedImg;
         }
 
         $videoFile = null;
@@ -342,9 +335,8 @@ class MediaController extends Controller
         ];
 
         if ($request->hasFile('image')) {
-            $ext = strtolower($request->file('image')->getClientOriginalExtension() ?: 'jpg');
-            $img = 'uploads/sliders/' . time() . '_' . Str::random(8) . '.' . $ext;
-            $request->file('image')->move($dir, basename($img));
+            $savedImg = \App\Services\ImageOptimizationService::store($request->file('image'), $dir, time() . '_' . Str::random(8), 1920, 84);
+            $img = 'uploads/sliders/' . $savedImg;
             $this->deleteLocalSliderFile($existing->image ?? null);
             $payload['image'] = $img;
         }
