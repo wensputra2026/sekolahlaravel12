@@ -311,6 +311,10 @@ class ActivityLogService
                 return ['atur_guru_wali', "{$actorName} [{$activeRole}] mengatur daftar siswa bimbingan Guru Wali via {$device} — {$outcome}"];
             }
 
+            if (str_starts_with($lower, 'gtk/sarpras/sync-bdc')) {
+                return ['sinkron_sarpras_bdc', "{$actorName} [{$activeRole}] menarik data Sarana, Prasarana & Profil Pelengkap dari BENLUTU DATA CENTER via {$device} — {$outcome}"];
+            }
+
             if (str_starts_with($lower, 'gtk/guru-wali')) {
                 return ['bimbingan_guru_wali', "{$actorName} [{$activeRole}] mencatat/memperbarui pembinaan Siswa Bimbingan (Guru Wali) via {$device} — {$outcome}"];
             }
@@ -401,6 +405,7 @@ class ActivityLogService
             'gtk/erapor-nilai' => ['buka_erapor_nilai', 'Membuka Pengolahan Nilai & e-Rapor (GTK)'],
             'gtk/remedial' => ['buka_remedial', 'Membuka Modul Remedial & Pengayaan'],
             'gtk/guru-wali' => ['buka_guru_wali_gtk', 'Membuka Daftar Siswa Bimbingan (Guru Wali)'],
+            'gtk/sarpras' => ['buka_sarpras_gtk', 'Membuka Dashboard Sarana, Prasarana & Data Pelengkap'],
             'admin/erapor-nilai' => ['buka_erapor_nilai', 'Membuka Pengolahan Nilai & e-Rapor (Admin)'],
             'admin/master/guru_wali' => ['buka_master_guru_wali', 'Membuka Manajemen Guru Wali'],
             'admin/utility/dapodik' => ['buka_sinkron_dapodik', 'Membuka Halaman Sinkronisasi Dapodik & BDC'],

@@ -340,7 +340,8 @@ Route::prefix('gtk')->group(function () {
 
     // Sarana & Prasarana
     Route::prefix('sarpras')->group(function () {
-        Route::get('/', [SarprasController::class, 'index']);
+        Route::get('/', [SarprasController::class, 'index'])->name('gtk.sarpras.index');
+        Route::post('/sync-bdc', [SarprasController::class, 'syncFromBdc'])->name('gtk.sarpras.sync_bdc');
         Route::post('/peminjaman/kembalikan/{id}', [SarprasController::class, 'kembalikanPeminjaman']);
         foreach (['tanah_bangunan', 'ruang', 'alat', 'angkutan', 'buku', 'komputer', 'inventaris', 'peminjaman', 'laporan_peminjaman'] as $sarType) {
             Route::get('/' . $sarType, [SarprasController::class, 'listResource'])->defaults('type', $sarType);

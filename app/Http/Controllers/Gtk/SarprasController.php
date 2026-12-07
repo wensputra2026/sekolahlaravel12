@@ -3,61 +3,184 @@
 namespace App\Http\Controllers\Gtk;
 
 use App\Http\Controllers\Controller;
+use App\Services\BenlutuDataCenterSyncService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class SarprasController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        return view('pages.gtk.shared.dashboard', [
-            'title' => 'Dashboard Sarana & Prasarana',
-            'subtitle' => 'Inventarisasi aset tanah, bangunan, ruang, peralatan, komputer, dan peminjaman sarpras.',
-            'cards' => [
-                ['label' => 'Tanah & Bangunan', 'value' => DB::table('sarpras_tanah_bangunan')->count(), 'url' => url('gtk/sarpras/tanah_bangunan'), 'hint' => 'Kelola'],
-                ['label' => 'Ruangan', 'value' => DB::table('sarpras_ruang')->count(), 'url' => url('gtk/sarpras/ruang'), 'hint' => 'Kelola'],
-                ['label' => 'Alat & Komputer', 'value' => DB::table('sarpras_alat')->count() + DB::table('sarpras_komputer')->count(), 'url' => url('gtk/sarpras/alat'), 'color' => 'text-brand-600'],
-                ['label' => 'Peminjaman Aktif', 'value' => DB::table('sarpras_peminjaman')->where('status', 'Dipinjam')->count(), 'url' => url('gtk/sarpras/peminjaman'), 'color' => 'text-amber-600'],
+        $tab = (string) $request->query('tab', 'prasarana');
+        if (!in_array($tab, ['prasarana', 'sarana', 'profil'], true)) {
+            $tab = 'prasarana';
+        }
+
+        // Load synced Data Pelengkap, Periodik, Sanitasi & Blockgrant from settings (populated via BDC sync)
+        $settingsMap = Schema::hasTable('settings')
+            ? DB::table('settings')
+                ->whereIn('setting_key', ['sarpras_bdc_summary', 'sarpras_extended_profile', 'sarpras_blockgrants', 'sarpras_last_synced_at'])
+                ->pluck('value', 'setting_key')
+                ->all()
+            : [];
+
+        $bdcSummary = !empty($settingsMap['sarpras_bdc_summary'])
+            ? (json_decode((string) $settingsMap['sarpras_bdc_summary'], true) ?: [])
+            : [];
+        $extendedProfile = !empty($settingsMap['sarpras_extended_profile'])
+            ? (json_decode((string) $settingsMap['sarpras_extended_profile'], true) ?: [])
+            : [];
+        $blockgrants = !empty($settingsMap['sarpras_blockgrants'])
+            ? (json_decode((string) $settingsMap['sarpras_blockgrants'], true) ?: [])
+            : [];
+        $lastSyncedAt = $settingsMap['sarpras_last_synced_at'] ?? null;
+
+        // Live counts from synced tables
+        $totalRuang = DB::table('sarpras_ruang')->count();
+        $totalLuas = (float) DB::table('sarpras_ruang')->sum('luas');
+        $totalAlatRows = DB::table('sarpras_alat')->count();
+        $totalAlatUnits = (int) DB::table('sarpras_alat')->sum('jumlah');
+        $totalKomputer = DB::table('sarpras_komputer')->count();
+        $totalTanahBangunan = DB::table('sarpras_tanah_bangunan')->count();
+        $peminjamanAktif = DB::table('sarpras_peminjaman')->where('status', 'Dipinjam')->count();
+
+        $goodUnits = isset($bdcSummary['good_units'])
+            ? (int) $bdcSummary['good_units']
+            : (int) DB::table('sarpras_alat')->where('kondisi', 'Baik')->sum('jumlah');
+        $damagedUnits = isset($bdcSummary['damaged_units'])
+            ? (int) $bdcSummary['damaged_units']
+            : (int) DB::table('sarpras_alat')->where('kondisi', '!=', 'Baik')->sum('jumlah');
+
+        // Tab 1: Prasarana (sarpras_ruang + aggregated sarana count per room)
+        $q = trim((string) $request->query('q', ''));
+        $locationFilter = trim((string) $request->query('location', ''));
+        $conditionFilter = trim((string) $request->query('condition', ''));
+
+        $ruangStats = DB::table('sarpras_alat')
+            ->whereNotNull('ruang_id')
+            ->select('ruang_id', DB::raw('COUNT(*) as jenis_cnt'), DB::raw('SUM(jumlah) as unit_cnt'))
+            ->groupBy('ruang_id')
+            ->get()
+            ->keyBy('ruang_id');
+
+        $prasaranaList = collect();
+        if ($tab === 'prasarana') {
+            $prasaranaList = DB::table('sarpras_ruang')
+                ->when($q !== '', fn ($qr) => $qr->where(function ($sub) use ($q) {
+                    $sub->where('nama', 'like', "%{$q}%")
+                        ->orWhere('kode_ruang', 'like', "%{$q}%")
+                        ->orWhere('jenis_ruang', 'like', "%{$q}%");
+                }))
+                ->orderBy('nama')
+                ->paginate(25)
+                ->withQueryString();
+        }
+
+        // Tab 2: Sarana / Inventaris (sarpras_alat joined with sarpras_ruang)
+        $saranaList = null;
+        $locations = [];
+        if ($tab === 'sarana') {
+            $locations = DB::table('sarpras_ruang')->orderBy('nama')->pluck('nama')->unique()->values()->all();
+            $saranaList = DB::table('sarpras_alat')
+                ->leftJoin('sarpras_ruang', 'sarpras_ruang.id', '=', 'sarpras_alat.ruang_id')
+                ->select('sarpras_alat.*', 'sarpras_ruang.nama as nama_ruang', 'sarpras_ruang.kode_ruang')
+                ->when($q !== '', fn ($qr) => $qr->where(function ($sub) use ($q) {
+                    $sub->where('sarpras_alat.nama_alat', 'like', "%{$q}%")
+                        ->orWhere('sarpras_alat.spesifikasi', 'like', "%{$q}%")
+                        ->orWhere('sarpras_alat.kategori', 'like', "%{$q}%")
+                        ->orWhere('sarpras_ruang.nama', 'like', "%{$q}%");
+                }))
+                ->when($locationFilter !== '', fn ($qr) => $qr->where('sarpras_ruang.nama', $locationFilter))
+                ->when($conditionFilter === 'good', fn ($qr) => $qr->where('sarpras_alat.kondisi', 'Baik'))
+                ->when($conditionFilter === 'damaged', fn ($qr) => $qr->where('sarpras_alat.kondisi', '!=', 'Baik'))
+                ->orderBy('sarpras_ruang.nama')
+                ->orderBy('sarpras_alat.nama_alat')
+                ->paginate(30)
+                ->withQueryString();
+        }
+
+        // Tab 3: Filtered extended_profile if search applied
+        $filteredProfile = $extendedProfile;
+        if ($tab === 'profil' && $q !== '') {
+            $ql = mb_strtolower($q);
+            $filteredProfile = array_filter(
+                $extendedProfile,
+                static fn ($v, $k) => str_contains(mb_strtolower((string) $k), $ql) || str_contains(mb_strtolower((string) $v), $ql),
+                ARRAY_FILTER_USE_BOTH
+            );
+        }
+
+        $activeLoans = DB::table('sarpras_peminjaman')
+            ->where('status', 'Dipinjam')
+            ->orderBy('tgl_pinjam', 'desc')
+            ->orderBy('id', 'desc')
+            ->limit(6)
+            ->get();
+
+        return view('pages.gtk.sarpras.index', [
+            'title' => 'Sarana, Prasarana & Data Pelengkap Sekolah',
+            'tab' => $tab,
+            'q' => $q,
+            'locationFilter' => $locationFilter,
+            'conditionFilter' => $conditionFilter,
+            'lastSyncedAt' => $lastSyncedAt,
+            'summary' => [
+                'total_ruang' => $totalRuang,
+                'total_luas' => $totalLuas > 0 ? $totalLuas : (float) ($bdcSummary['total_area_m2'] ?? 0),
+                'total_alat_rows' => $totalAlatRows,
+                'total_alat_units' => $totalAlatUnits,
+                'bdc_equipment_rows' => (int) ($bdcSummary['total_equipment_rows'] ?? $totalAlatRows),
+                'good_units' => $goodUnits,
+                'damaged_units' => $damagedUnits,
+                'profile_fields' => count($extendedProfile),
+                'grants_count' => count($blockgrants),
+                'tanah_bangunan' => $totalTanahBangunan,
+                'komputer' => $totalKomputer,
+                'peminjaman_aktif' => $peminjamanAktif,
             ],
-            'quickLinks' => [
-                ['label' => 'Tanah & Bangunan', 'url' => url('gtk/sarpras/tanah_bangunan')],
-                ['label' => 'Ruang Belajar & Lab', 'url' => url('gtk/sarpras/ruang')],
-                ['label' => 'Alat & Mesin', 'url' => url('gtk/sarpras/alat')],
-                ['label' => 'Angkutan', 'url' => url('gtk/sarpras/angkutan')],
-                ['label' => 'Inventaris Buku', 'url' => url('gtk/sarpras/buku')],
-                ['label' => 'Komputer & TIK', 'url' => url('gtk/sarpras/komputer')],
-                ['label' => 'Inventaris Barang', 'url' => url('gtk/sarpras/inventaris')],
-                ['label' => 'Peminjaman Sarpras', 'url' => url('gtk/sarpras/peminjaman')],
-            ],
-            'recentTable' => [
-                'title' => 'Peminjaman Sarpras Aktif',
-                'columns' => [
-                    ['key' => 'tgl_pinjam', 'label' => 'Tgl Pinjam', 'type' => 'date'],
-                    ['key' => 'peminjam_nama', 'label' => 'Peminjam', 'class' => 'font-semibold'],
-                    ['key' => 'item_tabel', 'label' => 'Barang / Ruang'],
-                    ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
-                ],
-                'rows' => DB::table('sarpras_peminjaman')
-                    ->where('status', 'Dipinjam')
-                    ->orderBy('tgl_pinjam', 'desc')
-                    ->orderBy('id', 'desc')
-                    ->limit(8)
-                    ->get(),
-            ],
-            'secondaryTable' => [
-                'title' => 'Inventaris Barang Terbaru',
-                'columns' => [
-                    ['key' => 'kode_barang', 'label' => 'Kode', 'class' => 'font-mono text-xs'],
-                    ['key' => 'nama_barang', 'label' => 'Nama Barang', 'class' => 'font-semibold'],
-                    ['key' => 'sumber_dana', 'label' => 'Sumber', 'type' => 'badge'],
-                    ['key' => 'harga', 'label' => 'Harga', 'type' => 'money'],
-                ],
-                'rows' => DB::table('sarpras_inventaris')
-                    ->orderBy('id', 'desc')
-                    ->limit(8)
-                    ->get(),
-            ],
+            'ruangStats' => $ruangStats,
+            'prasaranaList' => $prasaranaList,
+            'saranaList' => $saranaList,
+            'locations' => $locations,
+            'extendedProfile' => $filteredProfile,
+            'totalProfileCount' => count($extendedProfile),
+            'blockgrants' => $blockgrants,
+            'activeLoans' => $activeLoans,
         ]);
+    }
+
+    /**
+     * 1-Click pull of all 3 Sarpras tabs (Prasarana, Sarana, Data Pelengkap & Sanitasi, Blockgrant)
+     * directly from centralized BENLUTU DATA CENTER.
+     */
+    public function syncFromBdc(BenlutuDataCenterSyncService $bdc)
+    {
+        try {
+            $report = $bdc->syncAll(['sarpras'], [
+                'dry_run' => false,
+                'sync_gtk_details' => false,
+            ]);
+            $sp = $report['entities']['sarpras'] ?? [];
+
+            if (!empty($sp['error'])) {
+                return redirect()->route('gtk.sarpras.index')
+                    ->with('error', 'Gagal menarik Sarpras dari BENLUTU DATA CENTER: ' . $sp['error']);
+            }
+            if (!empty($report['errors'])) {
+                return redirect()->route('gtk.sarpras.index')
+                    ->with('error', 'Gagal sinkronisasi Sarpras: ' . implode(' | ', $report['errors']));
+            }
+
+            $note = trim((string) ($sp['note'] ?? ''));
+            $msg = 'Sinkronisasi Sarana, Prasarana & Profil Pelengkap dari BENLUTU DATA CENTER berhasil! '
+                . ($note !== '' ? $note : sprintf('%d baru, %d diperbarui.', (int) ($sp['created'] ?? 0), (int) ($sp['updated'] ?? 0)));
+
+            return redirect()->route('gtk.sarpras.index')->with('success', $msg);
+        } catch (\Throwable $e) {
+            return redirect()->route('gtk.sarpras.index')
+                ->with('error', 'Gagal menghubungi BENLUTU DATA CENTER: ' . $e->getMessage());
+        }
     }
 
     private function resourceConfig(string $type): array
@@ -67,11 +190,11 @@ class SarprasController extends Controller
                 'table' => 'sarpras_tanah_bangunan', 'title' => 'Aset Tanah & Bangunan',
                 'searchCols' => ['jenis', 'nama', 'lokasi', 'no_sertifikat', 'status_kepemilikan'],
                 'hasKondisi' => true,
-                'columns' => [['key' => 'jenis', 'label' => 'Jenis', 'type' => 'badge'], ['key' => 'nama', 'label' => 'Nama Aset', 'class' => 'font-semibold'], ['key' => 'luas', 'label' => 'Luas (mÂ²)'], ['key' => 'status_kepemilikan', 'label' => 'Kepemilikan'], ['key' => 'kondisi', 'label' => 'Kondisi', 'type' => 'badge']],
+                'columns' => [['key' => 'jenis', 'label' => 'Jenis', 'type' => 'badge'], ['key' => 'nama', 'label' => 'Nama Aset', 'class' => 'font-semibold'], ['key' => 'luas', 'label' => 'Luas (m²)'], ['key' => 'status_kepemilikan', 'label' => 'Kepemilikan'], ['key' => 'kondisi', 'label' => 'Kondisi', 'type' => 'badge']],
                 'fields' => [
                     ['name' => 'jenis', 'label' => 'Jenis', 'type' => 'select', 'options' => ['Tanah' => 'Tanah', 'Bangunan' => 'Bangunan']],
                     ['name' => 'nama', 'label' => 'Nama Tanah / Bangunan', 'required' => true],
-                    ['name' => 'luas', 'label' => 'Luas (mÂ²)', 'type' => 'number'],
+                    ['name' => 'luas', 'label' => 'Luas (m²)', 'type' => 'number'],
                     ['name' => 'lokasi', 'label' => 'Lokasi'],
                     ['name' => 'no_sertifikat', 'label' => 'No. Sertifikat'],
                     ['name' => 'status_kepemilikan', 'label' => 'Status Kepemilikan', 'default' => 'Milik Negara'],
@@ -88,15 +211,15 @@ class SarprasController extends Controller
                     ['name' => 'nama', 'label' => 'Nama Ruang', 'required' => true],
                     ['name' => 'jenis_ruang', 'label' => 'Jenis Ruang', 'default' => 'Ruang Kelas'],
                     ['name' => 'kapasitas', 'label' => 'Kapasitas', 'type' => 'number', 'default' => 36],
-                    ['name' => 'luas', 'label' => 'Luas (mÂ²)', 'type' => 'number'],
+                    ['name' => 'luas', 'label' => 'Luas (m²)', 'type' => 'number'],
                     ['name' => 'kondisi', 'label' => 'Kondisi', 'type' => 'select', 'options' => ['Baik' => 'Baik', 'Rusak Ringan' => 'Rusak Ringan', 'Rusak Berat' => 'Rusak Berat']],
                 ],
             ],
             'alat' => [
-                'table' => 'sarpras_alat', 'title' => 'Data Alat & Peralatan',
-                'searchCols' => ['nama_alat', 'kategori', 'spesifikasi'],
+                'table' => 'sarpras_alat', 'title' => 'Data Sarana / Alat & Peralatan',
+                'searchCols' => ['sarpras_alat.nama_alat', 'sarpras_alat.kategori', 'sarpras_alat.spesifikasi', 'sarpras_ruang.nama'],
                 'hasKondisi' => true,
-                'columns' => [['key' => 'nama_alat', 'label' => 'Nama Alat', 'class' => 'font-semibold'], ['key' => 'kategori', 'label' => 'Kategori', 'type' => 'badge'], ['key' => 'spesifikasi', 'label' => 'Spesifikasi'], ['key' => 'jumlah', 'label' => 'Jumlah', 'align' => 'text-center'], ['key' => 'kondisi', 'label' => 'Kondisi', 'type' => 'badge']],
+                'columns' => [['key' => 'nama_alat', 'label' => 'Jenis Sarana / Alat', 'class' => 'font-semibold'], ['key' => 'nama_ruang', 'label' => 'Letak / Ruang'], ['key' => 'kategori', 'label' => 'Kepemilikan', 'type' => 'badge'], ['key' => 'spesifikasi', 'label' => 'Spesifikasi'], ['key' => 'jumlah', 'label' => 'Jumlah', 'align' => 'text-center'], ['key' => 'kondisi', 'label' => 'Kondisi', 'type' => 'badge']],
                 'fields' => [
                     ['name' => 'nama_alat', 'label' => 'Nama Alat', 'required' => true],
                     ['name' => 'kategori', 'label' => 'Kategori', 'default' => 'Elektronik'],
@@ -183,6 +306,10 @@ class SarprasController extends Controller
         $isLoan = in_array($type, ['peminjaman', 'laporan_peminjaman'], true);
 
         $query = DB::table($cfg['table']);
+        if ($type === 'alat') {
+            $query->leftJoin('sarpras_ruang', 'sarpras_ruang.id', '=', 'sarpras_alat.ruang_id')
+                ->select('sarpras_alat.*', 'sarpras_ruang.nama as nama_ruang');
+        }
         if ($request->filled('keyword') && !empty($cfg['searchCols'])) {
             $kw = trim((string) $request->keyword);
             $cols = $cfg['searchCols'];
@@ -205,7 +332,7 @@ class SarprasController extends Controller
                 'options' => ['Baik' => 'Baik', 'Rusak Ringan' => 'Rusak Ringan', 'Rusak Berat' => 'Rusak Berat'],
             ];
             if ($request->filled('kondisi')) {
-                $query->where('kondisi', $request->kondisi);
+                $query->where($cfg['table'] . '.kondisi', $request->kondisi);
             }
         }
 
@@ -235,7 +362,7 @@ class SarprasController extends Controller
             'searchable' => true,
             'dateRangeFilter' => $isLoan,
             'filters' => $filters,
-            'rows' => $query->orderBy('id', 'desc')->paginate(10)->withQueryString(),
+            'rows' => $query->orderBy($cfg['table'] . '.id', 'desc')->paginate(15)->withQueryString(),
             'columns' => $cfg['columns'],
             'storeUrl' => $isLaporan ? null : url('gtk/sarpras/' . $type . '/store'),
             'updateUrlBase' => $isLaporan ? null : url('gtk/sarpras/' . $type . '/update'),

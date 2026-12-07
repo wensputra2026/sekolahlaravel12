@@ -147,7 +147,11 @@ class GuruWaliController extends Controller
     {
         try {
             $activeYear = TahunAjaran::current();
-            $report = $bdc->syncAll(['guru_wali'], $activeYear?->id, false, false);
+            $report = $bdc->syncAll(['guru_wali'], [
+                'school_year_id' => $activeYear?->id,
+                'dry_run' => false,
+                'sync_gtk_details' => false,
+            ]);
             $gw = $report['entities']['guru_wali'] ?? [];
 
             if (!empty($gw['error'])) {

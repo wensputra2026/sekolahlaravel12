@@ -1792,16 +1792,18 @@ class BenlutuDataCenterSyncService
 
     private function syncSarpras(PendingRequest $client): array
     {
-        $stats = $this->initEntityStats('Sarana & Prasarana (Ruang + Alat)');
+        $stats = $this->initEntityStats('Sarana, Prasarana & Profil Pelengkap');
         $ruangMap = [];
+        $facCount = 0;
+        $eqUnits = 0;
 
         // 1. Prasarana -> sarpras_ruang
         if (Schema::hasTable('sarpras_ruang')) {
             $ruangCols = array_flip(Schema::getColumnListing('sarpras_ruang'));
             $facilities = $this->fetchAllPages($client, '/sarpras/facilities', ['per_page' => 500]);
-            $stats['fetched'] += count($facilities);
+            $facCount = count($facilities);
+            $stats['fetched'] += $facCount;
 
-            // Track duplicate room names in source cleanly using occurrence index
             $existingRuang = DB::table('sarpras_ruang')->get();
             $existingByKey = [];
             foreach ($existingRuang as $er) {
@@ -1810,18 +1812,24 @@ class BenlutuDataCenterSyncService
                 $ruangMap[mb_strtolower(trim((string) $er->nama))] = (int) $er->id;
             }
 
+            // Track duplicate (name, code) occurrences in Dapodik so all rooms (e.g. 65/65) are preserved
+            $seenBaseKey = [];
+
             foreach ($facilities as $f) {
                 $nama = $this->cleanStr($f['name'] ?? null);
                 if (!$nama) {
                     $stats['skipped']++;
                     continue;
                 }
-                $kode = $this->cleanStr($f['code_or_note'] ?? null) ?: Str::slug($nama);
-                $luas = isset($f['area_m2']) && is_numeric($f['area_m2']) ? round((float) $f['area_m2'], 2) : null;
+                $baseKode = $this->cleanStr($f['code_or_note'] ?? null) ?: Str::slug($nama);
                 $lower = mb_strtolower($nama);
+                $baseKey = $lower . '|' . mb_strtolower($baseKode);
+                $seenBaseKey[$baseKey] = ($seenBaseKey[$baseKey] ?? 0) + 1;
+                $kode = $seenBaseKey[$baseKey] > 1 ? ($baseKode . '-' . $seenBaseKey[$baseKey]) : $baseKode;
+                $luas = isset($f['area_m2']) && is_numeric($f['area_m2']) ? round((float) $f['area_m2'], 2) : null;
                 $jenis = str_contains($lower, 'lab') ? 'Laboratorium'
                     : (str_contains($lower, 'perpus') ? 'Perpustakaan'
-                    : (str_contains($lower, 'km') || str_contains($lower, 'wc') || str_contains($lower, 'toilet') ? 'Toilet / Sanitasi'
+                    : (str_contains($lower, 'km') || str_contains($lower, 'wc') || str_contains($lower, 'toilet') || str_contains($lower, 'bilik') ? 'Toilet / Sanitasi'
                     : (str_contains($lower, 'guru') || str_contains($lower, 'tu') || str_contains($lower, 'kepsek') || str_contains($lower, 'kepala') ? 'Ruang Pimpinan & GTK'
                     : (str_contains($lower, 'kelas') || preg_match('/\b(x|xi|xii)\b/i', $nama) ? 'Ruang Kelas' : 'Ruang Penunjang'))));
 
@@ -1892,7 +1900,9 @@ class BenlutuDataCenterSyncService
                         'ruang_id'    => $ruangId,
                     ];
                 }
-                $grouped[$gKey]['jumlah'] += (int) ($eq['quantity'] ?? 0);
+                $qty = (int) ($eq['quantity'] ?? 0);
+                $eqUnits += $qty;
+                $grouped[$gKey]['jumlah'] += $qty;
                 $grouped[$gKey]['good'] += (int) ($eq['good_condition_qty'] ?? 0);
                 $grouped[$gKey]['damaged'] += (int) ($eq['damaged_qty'] ?? 0);
             }
@@ -1937,6 +1947,48 @@ class BenlutuDataCenterSyncService
                 }
             }
         }
+
+        // 3. Data Pelengkap, Periodik, Sanitasi & Blockgrant -> settings JSON (zero schema change)
+        $profileCount = 0;
+        $grantsCount = 0;
+        if (Schema::hasTable('settings')) {
+            try {
+                $ov = $this->getJsonOrFail($client, '/sarpras', ['per_page' => 1]);
+                $summary = is_array($ov['summary'] ?? null) ? $ov['summary'] : [];
+                $extProfile = is_array($ov['data']['extended_profile'] ?? null) ? $ov['data']['extended_profile'] : [];
+                $grants = is_array($ov['data']['grants'] ?? null) ? $ov['data']['grants'] : [];
+
+                // Fallback: if older BDC doesn't include extended_profile on /sarpras, read from /school?mode=full
+                if ($extProfile === []) {
+                    try {
+                        $sc = $this->getJsonOrFail($client, '/school', ['mode' => 'full']);
+                        $scExt = $sc['data']['sarpras_summary']['extended_profile'] ?? ($sc['data']['extended_profile'] ?? []);
+                        if (is_array($scExt)) {
+                            $extProfile = $scExt;
+                        }
+                    } catch (\Throwable) {
+                    }
+                }
+
+                $profileCount = count($extProfile);
+                $grantsCount = count($grants);
+
+                $this->upsertSetting('sarpras_bdc_summary', json_encode($summary, JSON_UNESCAPED_UNICODE));
+                $this->upsertSetting('sarpras_extended_profile', json_encode($extProfile, JSON_UNESCAPED_UNICODE));
+                $this->upsertSetting('sarpras_blockgrants', json_encode($grants, JSON_UNESCAPED_UNICODE));
+                $this->upsertSetting('sarpras_last_synced_at', now()->format('Y-m-d H:i:s'));
+                $stats['fetched'] += $profileCount + $grantsCount;
+            } catch (\Throwable) {
+            }
+        }
+
+        $stats['note'] = sprintf(
+            '%d Prasarana, %d unit Sarana, %d Data Pelengkap/Sanitasi, %d Blockgrant.',
+            $facCount,
+            $eqUnits,
+            $profileCount,
+            $grantsCount
+        );
 
         return $stats;
     }
