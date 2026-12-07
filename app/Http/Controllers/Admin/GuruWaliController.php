@@ -140,6 +140,45 @@ class GuruWaliController extends Controller
     }
 
     /**
+     * 1-Click pull of Guru Wali groups & student assignments directly from centralized
+     * BENLUTU DATA CENTER (https://server.smanben.sch.id/api/v1/guru-wali).
+     */
+    public function syncFromBdc(\App\Services\BenlutuDataCenterSyncService $bdc)
+    {
+        try {
+            $activeYear = TahunAjaran::current();
+            $report = $bdc->syncAll(['guru_wali'], $activeYear?->id, false, false);
+            $gw = $report['entities']['guru_wali'] ?? [];
+
+            if (!empty($gw['error'])) {
+                return redirect()->route('admin.master.guru_wali.index')
+                    ->with('error', 'Gagal menarik Guru Wali dari BENLUTU DATA CENTER: ' . $gw['error']);
+            }
+            if (!empty($report['errors'])) {
+                return redirect()->route('admin.master.guru_wali.index')
+                    ->with('error', 'Gagal sinkronisasi: ' . implode(' | ', $report['errors']));
+            }
+
+            $fetched = (int) ($gw['fetched'] ?? 0);
+            $updated = (int) ($gw['updated'] ?? 0);
+            $unchanged = (int) ($gw['unchanged'] ?? 0);
+            $note = trim((string) ($gw['note'] ?? ''));
+
+            if ($fetched === 0) {
+                return redirect()->route('admin.master.guru_wali.index')
+                    ->with('error', 'Data Guru Wali di BENLUTU DATA CENTER masih kosong. Pastikan file Absensi Dapodik sudah diunggah/push ke Data Center terlebih dahulu.');
+            }
+
+            $msg = "Sinkronisasi Guru Wali dari BENLUTU DATA CENTER berhasil! {$updated} siswa diperbarui, {$unchanged} sudah sesuai" . ($note !== '' ? " ({$note})" : '.');
+
+            return redirect()->route('admin.master.guru_wali.index')->with('success', $msg);
+        } catch (\Throwable $e) {
+            return redirect()->route('admin.master.guru_wali.index')
+                ->with('error', 'Gagal menghubungi BENLUTU DATA CENTER: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Direct import of Guru Wali (Jenis Rombel 18) groups & student assignments
      * from an official Dapodik `Absensi - <School>.xls/.xlsx` multi-sheet file.
      */

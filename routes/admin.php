@@ -107,6 +107,7 @@ Route::prefix('admin/master/guru_wali')->name('admin.master.guru_wali.')->group(
     Route::get('/json/{id}', [GuruWaliController::class, 'studentsJson'])->name('json');
     Route::get('/input/{id}', [GuruWaliController::class, 'input'])->name('input');
     Route::post('/save/{id}', [GuruWaliController::class, 'save'])->name('save');
+    Route::post('/sync-bdc', [GuruWaliController::class, 'syncFromBdc'])->name('sync_bdc');
     Route::post('/import-dapodik', [GuruWaliController::class, 'importAbsensiDapodik'])->name('import_dapodik');
 });
 

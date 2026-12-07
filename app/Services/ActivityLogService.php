@@ -302,6 +302,9 @@ class ActivityLogService
             }
 
             if (str_starts_with($lower, 'admin/master/guru_wali')) {
+                if (str_contains($lower, 'sync-bdc')) {
+                    return ['sinkron_guru_wali_bdc', "{$actorName} [{$activeRole}] menarik data Anggota Guru Wali langsung dari BENLUTU DATA CENTER via {$device} — {$outcome}"];
+                }
                 if (str_contains($lower, 'import-dapodik')) {
                     return ['import_guru_wali_dapodik', "{$actorName} [{$activeRole}] mengimpor Anggota Guru Wali (Jenis Rombel 18) dari Excel Absensi Dapodik via {$device} — {$outcome}"];
                 }

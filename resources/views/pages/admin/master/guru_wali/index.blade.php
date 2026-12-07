@@ -10,23 +10,24 @@
                 Manajemen Guru Wali
             </h2>
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                Pengelolaan dan penugasan siswa binaan (anak wali) kepada guru pendamping. Otomatis tersinkron saat menarik data dari <strong>BENLUTU DATA CENTER</strong> atau impor langsung file <code>Absensi*.xls</code> Dapodik.
+                Pengelolaan dan penugasan siswa binaan (anak wali) kepada guru pendamping. Terpusat dari <strong>BENLUTU DATA CENTER</strong> (cukup tarik 1 klik tanpa input dobel).
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ route('admin.utility.dapodik') }}"
-               class="inline-flex h-10 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 text-xs font-bold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 transition">
-                <span>Tarik dari BDC</span>
-            </a>
-            <form action="{{ route('admin.master.guru_wali.import_dapodik') }}" method="POST" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2">
+            <form action="{{ route('admin.master.guru_wali.sync_bdc') }}" method="POST" x-data="{ syncing: false }" @submit="if (syncing) { $event.preventDefault(); return; } syncing = true;">
                 @csrf
-                <input type="file" name="absensi_file" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required
-                    class="h-10 max-w-[230px] rounded-xl border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-700 file:me-2 file:rounded-lg file:border-0 file:bg-brand-50 file:px-2.5 file:py-1 file:text-[11px] file:font-bold file:text-brand-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
-                <button type="submit"
-                    class="inline-flex h-10 items-center gap-1.5 rounded-xl bg-success-600 px-4 text-xs font-bold text-white hover:bg-success-700 shadow-theme-xs transition cursor-pointer">
-                    <span>Import Absensi Dapodik</span>
+                <button type="submit" :disabled="syncing" :class="syncing ? 'opacity-60 cursor-wait' : ''"
+                    class="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-xs font-bold text-white hover:bg-brand-700 shadow-theme-xs transition cursor-pointer">
+                    <svg class="size-4" :class="syncing ? 'animate-spin' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    <span x-text="syncing ? 'Menarik dari Data Center...' : 'Tarik Guru Wali dari Data Center'"></span>
                 </button>
             </form>
+            <a href="{{ route('admin.utility.dapodik') }}"
+               class="inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800 transition">
+                <span>Pengaturan Data Center</span>
+            </a>
         </div>
     </div>
 
