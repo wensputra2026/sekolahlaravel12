@@ -82,15 +82,15 @@ class VideoGuideHelper
                 'badge' => 'Seri 5 • APK Android',
                 'title' => 'Panduan Khusus Aplikasi Android (APK) GTK & Siswa',
                 'desc' => 'Cara pasang APK, izin GPS/Kamera, cek versi & update otomatis, serta navigasi langsung dari HP.',
-                'url' => trim((string) ($stored['guide_video_apk_url'] ?? '')),
+                'url' => trim((string) ($stored['guide_video_apk_url'] ?? '')) ?: 'https://youtu.be/265Wy3KhXGI',
             ],
         ];
 
         $orderMap = match ($audience) {
-            'siswa' => ['siswa', 'apk'],
+            'siswa' => ['apk', 'siswa'],
             'pimpinan' => ['pimpinan', 'gtk', 'tugas', 'siswa', 'apk'],
-            'tugas-tambahan' => ['tugas', 'gtk', 'apk', 'pimpinan'],
-            default => ['gtk', 'tugas', 'apk', 'pimpinan'],
+            'tugas-tambahan' => ['tugas', 'apk', 'gtk', 'pimpinan'],
+            default => ['gtk', 'apk', 'tugas', 'pimpinan'],
         };
 
         $videos = [];

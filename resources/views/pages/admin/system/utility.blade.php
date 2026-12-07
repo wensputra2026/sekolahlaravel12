@@ -72,7 +72,7 @@
                     ['key' => 'guide_video_gtk_url', 'label' => 'Seri 2 — Panduan Lengkap Guru / GTK & e-Rapor', 'default' => 'https://youtu.be/shB2zfR2gsw'],
                     ['key' => 'guide_video_tugas_tambahan_url', 'label' => 'Seri 3 — Panduan Wali Kelas & 8 Tugas Tambahan', 'default' => 'https://youtu.be/WC46H6PavAM'],
                     ['key' => 'guide_video_siswa_url', 'label' => 'Seri 4 — Panduan Lengkap Siswa (Web & APK)', 'default' => 'https://youtu.be/eDLdLbWlUhY'],
-                    ['key' => 'guide_video_apk_url', 'label' => 'Seri 5 — Panduan Khusus Aplikasi Android (APK) GTK & Siswa (Opsional)', 'default' => ''],
+                    ['key' => 'guide_video_apk_url', 'label' => 'Seri 5 — Panduan Khusus Aplikasi Android (APK) GTK & Siswa', 'default' => 'https://youtu.be/265Wy3KhXGI'],
                 ] as $vf)
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">{{ $vf['label'] }}</label>
