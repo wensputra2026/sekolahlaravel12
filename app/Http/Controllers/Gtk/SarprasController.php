@@ -243,9 +243,9 @@ class SarprasController extends Controller
             ],
             'komputer' => [
                 'table' => 'sarpras_komputer', 'title' => 'Data Komputer & Perangkat TIK',
-                'searchCols' => ['nama_komputer', 'spesifikasi', 'os', 'ip_address'],
+                'searchCols' => ['sarpras_komputer.nama_komputer', 'sarpras_komputer.spesifikasi', 'sarpras_komputer.os', 'sarpras_komputer.ip_address', 'sarpras_ruang.nama'],
                 'hasKondisi' => true,
-                'columns' => [['key' => 'nama_komputer', 'label' => 'Nama Perangkat', 'class' => 'font-semibold'], ['key' => 'spesifikasi', 'label' => 'Spesifikasi'], ['key' => 'os', 'label' => 'OS'], ['key' => 'ip_address', 'label' => 'IP Address'], ['key' => 'kondisi', 'label' => 'Kondisi', 'type' => 'badge']],
+                'columns' => [['key' => 'nama_komputer', 'label' => 'Nama Perangkat', 'class' => 'font-semibold'], ['key' => 'nama_ruang', 'label' => 'Letak / Ruang'], ['key' => 'spesifikasi', 'label' => 'Spesifikasi & Jumlah'], ['key' => 'kondisi', 'label' => 'Kondisi', 'type' => 'badge']],
                 'fields' => [
                     ['name' => 'nama_komputer', 'label' => 'Nama Komputer / Laptop', 'required' => true],
                     ['name' => 'spesifikasi', 'label' => 'Spesifikasi'],
@@ -309,6 +309,9 @@ class SarprasController extends Controller
         if ($type === 'alat') {
             $query->leftJoin('sarpras_ruang', 'sarpras_ruang.id', '=', 'sarpras_alat.ruang_id')
                 ->select('sarpras_alat.*', 'sarpras_ruang.nama as nama_ruang');
+        } elseif ($type === 'komputer') {
+            $query->leftJoin('sarpras_ruang', 'sarpras_ruang.id', '=', 'sarpras_komputer.ruang_id')
+                ->select('sarpras_komputer.*', 'sarpras_ruang.nama as nama_ruang');
         }
         if ($request->filled('keyword') && !empty($cfg['searchCols'])) {
             $kw = trim((string) $request->keyword);

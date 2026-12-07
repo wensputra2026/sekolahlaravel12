@@ -1796,6 +1796,9 @@ class BenlutuDataCenterSyncService
         $ruangMap = [];
         $facCount = 0;
         $eqUnits = 0;
+        $facilities = [];
+        $equipment = [];
+        $extProfile = [];
 
         // 1. Prasarana -> sarpras_ruang
         if (Schema::hasTable('sarpras_ruang')) {
@@ -1982,10 +1985,144 @@ class BenlutuDataCenterSyncService
             }
         }
 
+        // 4. Auto-populate Komputer & TIK -> sarpras_komputer (from BDC Sarana items matching komputer/server/laptop)
+        $kompCount = 0;
+        if (Schema::hasTable('sarpras_komputer') && $equipment !== []) {
+            $kompCols = array_flip(Schema::getColumnListing('sarpras_komputer'));
+            $kompGrouped = [];
+            foreach ($equipment as $eq) {
+                $itemName = $this->cleanStr($eq['item_type'] ?? null);
+                if (!$itemName || !preg_match('/komputer|server|laptop|notebook|chromebook|\bpc\b|tablet/i', $itemName)) {
+                    continue;
+                }
+                $locName = $this->cleanStr($eq['location_name'] ?? ($eq['facility_name'] ?? null)) ?: 'Umum';
+                $ruangId = $ruangMap[mb_strtolower($locName)] ?? null;
+                $spec = $this->cleanStr($eq['specification'] ?? null) ?: '-';
+                $gk = mb_strtolower($itemName) . '|' . mb_strtolower($locName) . '|' . mb_strtolower($spec);
+                if (!isset($kompGrouped[$gk])) {
+                    $kompGrouped[$gk] = [
+                        'item' => $itemName,
+                        'loc' => $locName,
+                        'ruang_id' => $ruangId,
+                        'spec' => $spec,
+                        'qty' => 0,
+                        'good' => 0,
+                        'damaged' => 0,
+                    ];
+                }
+                $kompGrouped[$gk]['qty'] += (int) ($eq['quantity'] ?? 0);
+                $kompGrouped[$gk]['good'] += (int) ($eq['good_condition_qty'] ?? 0);
+                $kompGrouped[$gk]['damaged'] += (int) ($eq['damaged_qty'] ?? 0);
+            }
+
+            $existingKomp = [];
+            foreach (DB::table('sarpras_komputer')->get() as $ek) {
+                $existingKomp[mb_strtolower(trim((string) $ek->nama_komputer))] = $ek;
+            }
+
+            foreach ($kompGrouped as $kg) {
+                $namaKomp = "{$kg['item']} ({$kg['loc']})";
+                $specText = trim("{$kg['spec']} • {$kg['qty']} unit ({$kg['good']} Laik" . ($kg['damaged'] > 0 ? ", {$kg['damaged']} Tidak Laik" : '') . ')');
+                $kondisi = $kg['damaged'] > 0 ? ($kg['good'] === 0 ? 'Rusak Berat' : 'Rusak Ringan') : 'Baik';
+                $key = mb_strtolower($namaKomp);
+                $exists = $existingKomp[$key] ?? null;
+
+                if ($exists) {
+                    $upd = [];
+                    if ((string) ($exists->spesifikasi ?? '') !== $specText) $upd['spesifikasi'] = $specText;
+                    if ((string) ($exists->kondisi ?? '') !== $kondisi) $upd['kondisi'] = $kondisi;
+                    if ($kg['ruang_id'] && (int) ($exists->ruang_id ?? 0) !== (int) $kg['ruang_id']) $upd['ruang_id'] = $kg['ruang_id'];
+                    if ($upd !== []) {
+                        if (isset($kompCols['updated_at'])) $upd['updated_at'] = now();
+                        DB::table('sarpras_komputer')->where('id', $exists->id)->update($upd);
+                    }
+                } else {
+                    $ins = [
+                        'nama_komputer' => $namaKomp,
+                        'spesifikasi' => $specText,
+                        'os' => '-',
+                        'ip_address' => '-',
+                        'ruang_id' => $kg['ruang_id'],
+                        'kondisi' => $kondisi,
+                    ];
+                    $ins = array_intersect_key($ins, $kompCols);
+                    if (isset($kompCols['created_at'])) $ins['created_at'] = now();
+                    if (isset($kompCols['updated_at'])) $ins['updated_at'] = now();
+                    DB::table('sarpras_komputer')->insert($ins);
+                }
+                $kompCount++;
+            }
+        }
+
+        // 5. Auto-populate Bangunan / Gedung -> sarpras_tanah_bangunan (grouped by Dapodik building code R.1, R.2, ...)
+        $bangunanCount = 0;
+        if (Schema::hasTable('sarpras_tanah_bangunan') && $facilities !== []) {
+            $tbCols = array_flip(Schema::getColumnListing('sarpras_tanah_bangunan'));
+            $ownershipDefault = $this->cleanStr($extProfile['Status Kepemilikan'] ?? null) ?: 'Milik Negara';
+            $bldgGroups = [];
+            foreach ($facilities as $f) {
+                $code = $this->cleanStr($f['code_or_note'] ?? null);
+                if (!$code || !preg_match('/^(R\.\d+)/i', $code, $bm)) {
+                    continue;
+                }
+                $bCode = strtoupper($bm[1]);
+                if (!isset($bldgGroups[$bCode])) {
+                    $bldgGroups[$bCode] = ['code' => $bCode, 'luas' => 0.0, 'rooms' => []];
+                }
+                $bldgGroups[$bCode]['luas'] += is_numeric($f['area_m2'] ?? null) ? (float) $f['area_m2'] : 0.0;
+                $rName = $this->cleanStr($f['name'] ?? null);
+                if ($rName) {
+                    $bldgGroups[$bCode]['rooms'][] = $rName;
+                }
+            }
+            uksort($bldgGroups, static fn ($a, $b) => (int) substr($a, 2) <=> (int) substr($b, 2));
+
+            $existingTb = [];
+            foreach (DB::table('sarpras_tanah_bangunan')->get() as $etb) {
+                $existingTb[mb_strtolower(trim((string) $etb->nama))] = $etb;
+            }
+
+            foreach ($bldgGroups as $bg) {
+                $bNama = "Bangunan {$bg['code']}";
+                $bLuas = round($bg['luas'], 2);
+                $roomList = array_values(array_unique($bg['rooms']));
+                $lokasi = Str::limit(count($roomList) . ' ruang: ' . implode(', ', array_slice($roomList, 0, 4)) . (count($roomList) > 4 ? ', dll.' : ''), 180, '...');
+                $key = mb_strtolower($bNama);
+                $exists = $existingTb[$key] ?? null;
+
+                if ($exists) {
+                    $upd = [];
+                    if (isset($tbCols['luas']) && (float) ($exists->luas ?? 0) !== $bLuas) $upd['luas'] = $bLuas;
+                    if (isset($tbCols['lokasi']) && (string) ($exists->lokasi ?? '') !== $lokasi) $upd['lokasi'] = $lokasi;
+                    if ($upd !== []) {
+                        if (isset($tbCols['updated_at'])) $upd['updated_at'] = now();
+                        DB::table('sarpras_tanah_bangunan')->where('id', $exists->id)->update($upd);
+                    }
+                } else {
+                    $ins = [
+                        'jenis' => 'Bangunan',
+                        'nama' => $bNama,
+                        'luas' => $bLuas,
+                        'lokasi' => $lokasi,
+                        'status_kepemilikan' => $ownershipDefault,
+                        'kondisi' => 'Baik',
+                        'deskripsi' => 'Otomatis direkap dari kode gedung Dapodik ' . $bg['code'] . ' (' . count($roomList) . ' ruangan).',
+                    ];
+                    $ins = array_intersect_key($ins, $tbCols);
+                    if (isset($tbCols['created_at'])) $ins['created_at'] = now();
+                    if (isset($tbCols['updated_at'])) $ins['updated_at'] = now();
+                    DB::table('sarpras_tanah_bangunan')->insert($ins);
+                }
+                $bangunanCount++;
+            }
+        }
+
         $stats['note'] = sprintf(
-            '%d Prasarana, %d unit Sarana, %d Data Pelengkap/Sanitasi, %d Blockgrant.',
+            '%d Prasarana (%d Bangunan), %d unit Sarana (%d TIK/Komputer), %d Data Pelengkap/Sanitasi, %d Blockgrant.',
             $facCount,
+            $bangunanCount,
             $eqUnits,
+            $kompCount,
             $profileCount,
             $grantsCount
         );
