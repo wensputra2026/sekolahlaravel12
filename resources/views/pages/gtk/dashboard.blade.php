@@ -72,6 +72,8 @@
         </a>
     </div>
 
+    <x-common.video-guide-card audience="gtk" />
+
     <div class="rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden">
         <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
             <h3 class="text-sm font-bold text-gray-800 dark:text-white">Jurnal Mengajar Terakhir</h3>

@@ -21,6 +21,12 @@
         @endforeach
     </div>
 
+    @php
+        $sharedRole = strtolower((string) session('current_role', ''));
+        $videoAudience = in_array($sharedRole, ['kepala-sekolah', 'kurikulum', 'admin'], true) ? 'pimpinan' : 'tugas-tambahan';
+    @endphp
+    <x-common.video-guide-card :audience="$videoAudience" />
+
     @if(!empty($quickLinks))
         <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
             <h3 class="text-sm font-bold text-gray-800 dark:text-white mb-4">Akses Cepat Modul</h3>

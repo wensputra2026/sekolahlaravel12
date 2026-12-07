@@ -41,10 +41,55 @@
         <a href="{{ route('admin.utility.index', ['tab' => 'maintenance']) }}" class="px-4 py-2 rounded-xl text-xs font-semibold {{ $tab === 'maintenance' ? 'bg-brand-500 text-white' : 'bg-white border border-gray-200 text-gray-700 dark:bg-gray-900 dark:border-gray-800 dark:text-gray-300' }}">Maintenance Mode</a>
         <a href="{{ route('admin.utility.index', ['tab' => 'menu']) }}" class="px-4 py-2 rounded-xl text-xs font-semibold {{ $tab === 'menu' ? 'bg-brand-500 text-white' : 'bg-white border border-gray-200 text-gray-700 dark:bg-gray-900 dark:border-gray-800 dark:text-gray-300' }}">Menu Publik ({{ count($menus) }})</a>
         <a href="{{ route('admin.utility.index', ['tab' => 'mobile']) }}" class="px-4 py-2 rounded-xl text-xs font-semibold {{ $tab === 'mobile' ? 'bg-brand-500 text-white' : 'bg-white border border-gray-200 text-gray-700 dark:bg-gray-900 dark:border-gray-800 dark:text-gray-300' }}">Aplikasi Mobile (APK)</a>
+        <a href="{{ route('admin.utility.index', ['tab' => 'video_panduan']) }}" class="px-4 py-2 rounded-xl text-xs font-semibold {{ $tab === 'video_panduan' ? 'bg-brand-500 text-white' : 'bg-white border border-gray-200 text-gray-700 dark:bg-gray-900 dark:border-gray-800 dark:text-gray-300' }}">Video Panduan</a>
     </div>
 
     @if($tab === 'mobile')
         @include('pages.admin.system.partials._tab-mobile-apk')
+    @elseif($tab === 'video_panduan')
+        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] max-w-4xl">
+            <h3 class="text-base font-bold text-gray-800 dark:text-white mb-1">Pengaturan Video Panduan YouTube (Dashboard GTK, Siswa &amp; Pimpinan)</h3>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mb-5">
+                Tempel link YouTube (<code class="text-[11px]">https://youtu.be/...</code> atau <code class="text-[11px]">https://www.youtube.com/watch?v=...</code>). Video akan tampil otomatis di Dashboard sesuai peran masing-masing pengguna (termasuk saat dibuka lewat APK Android).
+            </p>
+            <form action="{{ route('admin.utility.save') }}" method="POST" class="space-y-4">
+                @csrf
+                <input type="hidden" name="tab" value="video_panduan">
+
+                <div class="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50/70 p-3.5 dark:border-gray-800 dark:bg-gray-900/40">
+                    <div>
+                        <div class="text-xs font-bold text-gray-800 dark:text-white">Tampilkan Kartu Video Panduan di Dashboard</div>
+                        <div class="text-[11px] text-gray-500 dark:text-gray-400">Nonaktifkan jika sekolah ingin menyembunyikan video panduan sementara.</div>
+                    </div>
+                    <select name="guide_videos_enabled" class="h-9 rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                        <option value="1" {{ ($settings['guide_videos_enabled'] ?? '1') !== '0' ? 'selected' : '' }}>Aktif (Tampil)</option>
+                        <option value="0" {{ ($settings['guide_videos_enabled'] ?? '1') === '0' ? 'selected' : '' }}>Nonaktif</option>
+                    </select>
+                </div>
+
+                @foreach([
+                    ['key' => 'guide_video_pimpinan_url', 'label' => 'Seri 1 — Pimpinan, Kepala Sekolah, Kurikulum & Admin', 'default' => 'https://youtu.be/RbMs1fm_xgo'],
+                    ['key' => 'guide_video_gtk_url', 'label' => 'Seri 2 — Panduan Lengkap Guru / GTK & e-Rapor', 'default' => 'https://youtu.be/shB2zfR2gsw'],
+                    ['key' => 'guide_video_tugas_tambahan_url', 'label' => 'Seri 3 — Panduan Wali Kelas & 8 Tugas Tambahan', 'default' => 'https://youtu.be/WC46H6PavAM'],
+                    ['key' => 'guide_video_siswa_url', 'label' => 'Seri 4 — Panduan Lengkap Siswa (Web & APK)', 'default' => 'https://youtu.be/eDLdLbWlUhY'],
+                    ['key' => 'guide_video_apk_url', 'label' => 'Seri 5 — Panduan Khusus Aplikasi Android (APK) GTK & Siswa (Opsional)', 'default' => ''],
+                ] as $vf)
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">{{ $vf['label'] }}</label>
+                        <input type="url" name="{{ $vf['key'] }}"
+                               value="{{ $settings[$vf['key']] ?? $vf['default'] }}"
+                               placeholder="https://youtu.be/..."
+                               class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-xs sm:text-sm text-gray-800 focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    </div>
+                @endforeach
+
+                <div class="pt-2">
+                    <button type="submit" class="inline-flex h-10 items-center rounded-xl bg-brand-500 px-5 text-xs font-bold text-white hover:bg-brand-600 shadow-theme-xs transition cursor-pointer">
+                        Simpan Link Video Panduan
+                    </button>
+                </div>
+            </form>
+        </div>
     @elseif($tab === 'maintenance')
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-5xl">
             <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">

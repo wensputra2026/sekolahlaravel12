@@ -68,6 +68,21 @@ class MobileAppService
         $versionCode = max(1, (int) ($meta['version_code'] ?? $current['version_code']));
         $versionName = preg_replace('/[^0-9A-Za-z.\-_]/', '', (string) ($meta['version_name'] ?? $current['version_name'])) ?: '1.0.0';
 
+        // Auto-detect higher version_code / version_name from uploaded APK filename (e.g. SMAN-Benlutu-v1.4.2-b8.apk)
+        // and guarantee a newly uploaded APK never silently keeps an equal/lower version_code.
+        if ($apkFile !== null) {
+            $origName = (string) $apkFile->getClientOriginalName();
+            if (preg_match('/-b(\d+)\.apk$/i', $origName, $bm)) {
+                $detectedCode = (int) $bm[1];
+                if ($detectedCode > $versionCode) {
+                    $versionCode = $detectedCode;
+                }
+            }
+            if ($current['has_apk'] && $versionCode <= (int) $current['version_code']) {
+                $versionCode = (int) $current['version_code'] + 1;
+            }
+        }
+
         $values = [
             'mobile_apk_version_code' => (string) $versionCode,
             'mobile_apk_version_name' => $versionName,

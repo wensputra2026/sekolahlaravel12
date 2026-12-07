@@ -104,3 +104,15 @@
         @endif
     </section>
 @endif
+
+{{-- Video Panduan Penggunaan Aplikasi (Otomatis sesuai peran Siswa / GTK / Pimpinan) --}}
+@php
+    $mobileVideoAudience = $user->isSiswa()
+        ? 'siswa'
+        : (in_array($activeRoleSlug, ['admin', 'kepala-sekolah', 'kurikulum'], true)
+            ? 'pimpinan'
+            : ($activeRoleSlug === 'gtk' ? 'gtk' : 'tugas-tambahan'));
+@endphp
+<div class="mobile-fade-up">
+    <x-common.video-guide-card :audience="$mobileVideoAudience" :compact="true" />
+</div>
