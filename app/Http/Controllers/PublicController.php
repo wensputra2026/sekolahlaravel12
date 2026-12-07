@@ -332,20 +332,46 @@ class PublicController extends Controller
     {
         $validated = $request->validate([
             'post_id' => ['required', 'integer'],
+            'parent_id' => ['nullable', 'integer'],
             'name' => ['required', 'string', 'min:3', 'max:150'],
             'email' => ['required', 'email', 'max:190'],
             'content' => ['required', 'string', 'max:3000'],
         ]);
 
-        $published = \Illuminate\Support\Facades\DB::table('posts')->where('id', $validated['post_id'])->where('status', 'Publish')->whereIn('type', ['berita', 'artikel', 'pengumuman'])->exists();
+        $published = \Illuminate\Support\Facades\DB::table('posts')
+            ->where('id', $validated['post_id'])
+            ->where('status', 'Publish')
+            ->whereIn('type', ['berita', 'artikel', 'pengumuman'])
+            ->exists();
         abort_unless($published, 404);
-        \Illuminate\Support\Facades\DB::table('comments')->insert([
-            'post_id' => $validated['post_id'], 'name' => $validated['name'], 'email' => $validated['email'],
-            'content' => $validated['content'], 'status' => 'Pending', 'ip_address' => $request->ip(),
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
 
-        return back()->with('comment_status', 'Komentar terkirim dan akan tampil setelah ditinjau admin.');
+        $insert = [
+            'post_id' => $validated['post_id'],
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'content' => $validated['content'],
+            'status' => 'Pending',
+            'ip_address' => $request->ip(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+
+        if (!empty($validated['parent_id']) && \Illuminate\Support\Facades\Schema::hasColumn('comments', 'parent_id')) {
+            $parent = \Illuminate\Support\Facades\DB::table('comments')
+                ->where('id', (int) $validated['parent_id'])
+                ->where('post_id', (int) $validated['post_id'])
+                ->where('status', 'Approved')
+                ->first(['id', 'parent_id']);
+            if ($parent) {
+                $insert['parent_id'] = !empty($parent->parent_id) ? (int) $parent->parent_id : (int) $parent->id;
+            }
+        }
+
+        \Illuminate\Support\Facades\DB::table('comments')->insert($insert);
+
+        return back()->with('comment_status', !empty($insert['parent_id'])
+            ? 'Balasan komentar terkirim dan akan tampil setelah ditinjau admin.'
+            : 'Komentar terkirim dan akan tampil setelah ditinjau admin.');
     }
 
     public function downloadFile(int $id)

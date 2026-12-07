@@ -146,7 +146,8 @@
         border: 2.5px solid #1d4ed8;
         background: #ffffff;
         box-shadow: 0 4px 10px rgba(7, 27, 77, 0.16);
-        margin: 6px auto 0;
+        margin: 8px auto 0;
+        flex-shrink: 0;
         transition: transform 0.2s ease;
     }
     .sman-wk-item:hover .sman-photo-wk {
@@ -161,7 +162,7 @@
         display: block;
     }
 
-    /* Wali Kelas Capsule Card — wraps full class & teacher name cleanly without truncation */
+    /* Wali Kelas Capsule Card — uniform height across left & right branches so photos align on one straight line */
     .sman-wk-pill {
         background: linear-gradient(135deg, #0b3d91 0%, #1d57b8 100%);
         color: #ffffff;
@@ -170,7 +171,9 @@
         text-align: center;
         box-shadow: 0 4px 10px -2px rgba(11, 61, 145, 0.35);
         border: 1px solid rgba(255, 255, 255, 0.25);
-        min-height: 62px;
+        min-height: 68px;
+        width: 100%;
+        flex: 1 1 auto;
         display: flex;
         flex-direction: column;
         justify-content: center;
@@ -216,6 +219,7 @@
     .org-wk-branch {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
         gap: 10px;
         box-sizing: border-box;
     }
@@ -274,11 +278,14 @@
             --stem-w: 3px;
         }
 
-        /* Tier 4: Wali Kelas (uniform column widths, exact edge-to-edge touching connectors) */
+        /* Tier 4: Wali Kelas (uniform column widths & stretched height so all portraits align horizontally) */
+        .org-tier-split-wk {
+            align-items: stretch;
+        }
         .org-branch-left.org-wk-branch {
             display: flex;
             justify-content: flex-end;
-            align-items: flex-start;
+            align-items: stretch;
             gap: 0;
             padding-right: 15px;
             --spine-bridge: 15px;
@@ -286,7 +293,7 @@
         .org-branch-right.org-wk-branch {
             display: flex;
             justify-content: flex-start;
-            align-items: flex-start;
+            align-items: stretch;
             gap: 0;
             padding-left: 15px;
             --spine-bridge: 15px;

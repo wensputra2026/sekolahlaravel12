@@ -100,23 +100,37 @@ class BenlutuDataCenterSyncService
             throw new \RuntimeException('Tabel settings tidak ditemukan pada database.');
         }
 
-        $cleanUrl = rtrim(trim($url), '/');
+        $cleanUrl = $this->normalizeApiUrl($url);
         if ($cleanUrl !== '' && !preg_match('#^https?://#i', $cleanUrl)) {
             throw new \InvalidArgumentException('URL API BENLUTU DATA CENTER harus diawali http:// atau https://');
         }
-        // Automatically append /api/v1 if user entered the base app URL
-        if ($cleanUrl !== '' && !str_ends_with(strtolower($cleanUrl), '/api/v1')) {
-            $cleanUrl .= '/api/v1';
+
+        $tok = trim((string) ($plainToken ?? ''));
+        if ($tok !== '' && preg_match('#^https?://#i', $tok)) {
+            throw new \InvalidArgumentException('Bearer Token tidak boleh berupa URL. Salin token bdc_... dari menu Manajemen API di BENLUTU DATA CENTER.');
         }
 
         $this->upsertSetting('bdc_api_url', $cleanUrl);
         $this->upsertSetting('bdc_api_timeout', (string) max(5, min(180, $timeout)));
         $this->upsertSetting('bdc_api_verify_ssl', $verifySsl ? '1' : '0');
 
-        $tok = trim((string) ($plainToken ?? ''));
         if ($tok !== '') {
             $this->upsertSetting('bdc_api_token_enc', Crypt::encryptString($tok));
         }
+    }
+
+    private function normalizeApiUrl(string $url): string
+    {
+        $cleanUrl = rtrim(trim($url), '/');
+        if ($cleanUrl === '') {
+            return '';
+        }
+        $cleanUrl = (string) preg_replace('#/(?:api-management|dashboard|login|imports|dapodik)(?:/api/v1)?$#i', '', $cleanUrl);
+        $cleanUrl = rtrim($cleanUrl, '/');
+        if (!str_ends_with(strtolower($cleanUrl), '/api/v1')) {
+            $cleanUrl .= '/api/v1';
+        }
+        return $cleanUrl;
     }
 
     /**
@@ -125,13 +139,19 @@ class BenlutuDataCenterSyncService
     public function testConnection(?string $overrideUrl = null, ?string $overrideToken = null): array
     {
         $cfg = $this->getConfig();
-        $url = rtrim(trim((string) ($overrideUrl ?: $cfg['url'])), '/');
+        $url = $this->normalizeApiUrl((string) ($overrideUrl ?: $cfg['url']));
         $token = trim((string) ($overrideToken ?: $cfg['token']));
 
         if ($url === '' || $token === '') {
             return [
                 'ok'      => false,
                 'message' => 'URL API dan Bearer Token belum dikonfigurasi.',
+            ];
+        }
+        if (preg_match('#^https?://#i', $token)) {
+            return [
+                'ok'      => false,
+                'message' => 'Bearer Token yang tersimpan berisi URL (bukan token bdc_...). Klik "Ganti Token", lalu tempel token bdc_... dari menu Manajemen API BENLUTU DATA CENTER.',
             ];
         }
 
@@ -208,8 +228,12 @@ class BenlutuDataCenterSyncService
         @set_time_limit(300);
 
         $cfg = $this->getConfig();
+        $cfg['url'] = $this->normalizeApiUrl($cfg['url']);
         if ($cfg['url'] === '' || $cfg['token'] === '') {
             throw new \RuntimeException('URL API atau Bearer Token BENLUTU DATA CENTER belum dikonfigurasi.');
+        }
+        if (preg_match('#^https?://#i', $cfg['token'])) {
+            throw new \RuntimeException('Bearer Token yang tersimpan berisi URL (bukan token bdc_...). Klik "Ganti Token", lalu tempel token bdc_... dari menu Manajemen API BENLUTU DATA CENTER.');
         }
 
         $selected = array_values(array_intersect(self::VALID_ENTITIES, $entities));
@@ -249,7 +273,7 @@ class BenlutuDataCenterSyncService
                         'gtk'      => $this->syncTeachers($client, $targetYearId, $syncGtkDetails),
                         'rombels'  => $this->syncRombels($client, $targetYearId),
                         'siswa'    => $this->syncActiveStudents($client, $targetYearId),
-                        'alumni'   => $this->syncAlumniStudents($client),
+                        'alumni'   => $this->syncAlumniStudents($client, $targetYearId),
                         'sarpras'  => $this->syncSarpras($client),
                     };
 
@@ -468,7 +492,11 @@ class BenlutuDataCenterSyncService
         $stats = $this->initEntityStats('Data GTK & Riwayat F-PTK');
         $gtkCols = array_flip(Schema::getColumnListing('gtk'));
 
-        $items = $this->fetchAllPages($client, '/teachers', ['mode' => 'full', 'per_page' => 200]);
+        $query = ['mode' => 'full', 'per_page' => 200];
+        if ($syncDetails) {
+            $query['include_details'] = 1;
+        }
+        $items = $this->fetchAllPages($client, '/teachers', $query);
         $stats['fetched'] = count($items);
 
         $historySynced = 0;
@@ -585,17 +613,23 @@ class BenlutuDataCenterSyncService
                 $stats['created']++;
             }
 
-            // Optionally pull F-PTK detail history for this teacher
+            // Optionally pull F-PTK detail history + education/rank histories for this teacher
+            // Uses inline batch payload from ?include_details=1 (1 HTTP call total, prevents VPS 502 timeouts),
+            // falling back to per-teacher GET /teachers/{id} only if server is on an older version.
             if ($syncDetails && !empty($t['id'])) {
-                try {
-                    $detailRes = $client->get('/teachers/' . (int) $t['id'], ['mode' => 'full']);
-                    if ($detailRes->successful()) {
-                        $detailRecords = $detailRes->json('data.detail_records') ?? [];
-                        if (is_array($detailRecords) && $detailRecords !== []) {
-                            $historySynced += $this->syncGtkDetailRecords((int) $gtk->id, $detailRecords);
+                if (array_key_exists('detail_records', $t)) {
+                    $historySynced += $this->syncGtkFullDetailPayload($gtk, $gtkCols, $t);
+                } else {
+                    try {
+                        $detailRes = $client->get('/teachers/' . (int) $t['id'], ['mode' => 'full']);
+                        if ($detailRes->successful()) {
+                            $detailData = $detailRes->json('data') ?? [];
+                            if (is_array($detailData)) {
+                                $historySynced += $this->syncGtkFullDetailPayload($gtk, $gtkCols, $detailData);
+                            }
                         }
+                    } catch (\Throwable) {
                     }
-                } catch (\Throwable) {
                 }
             }
         }
@@ -607,7 +641,192 @@ class BenlutuDataCenterSyncService
         return $stats;
     }
 
-    private function syncGtkDetailRecords(int $gtkId, array $detailRecords): int
+    private function syncGtkFullDetailPayload(Gtk $gtk, array $gtkCols, array $detailData): int
+    {
+        $gtkId = (int) $gtk->id;
+        $affected = 0;
+        $gtkSummaryUpdates = [];
+
+        // 1. Sync education_histories_json -> gtk_pendidikan (+ latest summary on gtk)
+        $eduRaw = $detailData['education_histories_json'] ?? null;
+        $eduRows = is_array($eduRaw) ? $eduRaw : (is_string($eduRaw) && $eduRaw !== '' ? (json_decode($eduRaw, true) ?: []) : []);
+        if (is_array($eduRows) && $eduRows !== []) {
+            if (Schema::hasTable('gtk_pendidikan')) {
+                $affected += $this->syncGtkEducationHistories($gtkId, $eduRows);
+            }
+            $latestEdu = $this->pickLatestEducationRow($eduRows);
+            if ($latestEdu !== null) {
+                $summaryEdu = [
+                    'jenjang_pendidikan'      => $this->cleanStr($latestEdu['jenjang_pendidikan_id_str'] ?? null),
+                    'satuan_pendidikan'       => $this->cleanStr($latestEdu['satuan_pendidikan_formal'] ?? null),
+                    'fakultas'                => $this->cleanStr($latestEdu['fakultas'] ?? null),
+                    'bidang_studi_pendidikan' => $this->cleanStr($latestEdu['bidang_studi_id_str'] ?? null),
+                    'gelar_akademik'          => $this->cleanStr($latestEdu['gelar_akademik_id_str'] ?? null),
+                    'tahun_masuk'             => $this->extractYear($latestEdu['tahun_masuk'] ?? null),
+                    'tahun_lulus'             => $this->extractYear($latestEdu['tahun_lulus'] ?? null),
+                    'nim_nisn'                => $this->cleanStr($latestEdu['nim'] ?? null),
+                    'ipk_nilai_akhir'         => $this->cleanStr($latestEdu['ipk'] ?? null),
+                    'kependidikan_lptk'       => $this->cleanStr($latestEdu['kependidikan'] ?? null),
+                ];
+                foreach ($summaryEdu as $k => $v) {
+                    if (isset($gtkCols[$k]) && $v !== null && $v !== '') {
+                        $gtkSummaryUpdates[$k] = $v;
+                    }
+                }
+            }
+        }
+
+        // 2. Sync rank_histories_json -> gtk_kepangkatan
+        $rankRaw = $detailData['rank_histories_json'] ?? null;
+        $rankRows = is_array($rankRaw) ? $rankRaw : (is_string($rankRaw) && $rankRaw !== '' ? (json_decode($rankRaw, true) ?: []) : []);
+        if (is_array($rankRows) && $rankRows !== [] && Schema::hasTable('gtk_kepangkatan')) {
+            $affected += $this->syncGtkRankHistories($gtkId, $rankRows);
+        }
+
+        // 3. Flatten & sync detail_records (supports both grouped map {section: [rows]} and flat list)
+        $detailRecords = $detailData['detail_records'] ?? [];
+        if (is_array($detailRecords) && $detailRecords !== []) {
+            $flatRecords = $this->flattenDetailRecords($detailRecords);
+            if ($flatRecords !== []) {
+                $affected += $this->syncGtkDetailRecords($gtkId, $flatRecords, $gtkSummaryUpdates, $gtkCols);
+            }
+        }
+
+        // 4. Apply non-destructive summary updates to gtk main record (certification & education summary)
+        if ($gtkSummaryUpdates !== []) {
+            $changed = [];
+            foreach ($gtkSummaryUpdates as $k => $v) {
+                if ((string) ($gtk->{$k} ?? '') !== (string) $v) {
+                    $changed[$k] = $v;
+                }
+            }
+            if ($changed !== []) {
+                $gtk->fill($changed);
+                $gtk->save();
+            }
+        }
+
+        return $affected;
+    }
+
+    private function flattenDetailRecords(array $detailRecords): array
+    {
+        $flat = [];
+        foreach ($detailRecords as $key => $val) {
+            if (!is_array($val)) {
+                continue;
+            }
+            if (array_key_exists('section_type', $val)) {
+                $flat[] = $val;
+                continue;
+            }
+            // Grouped by section_type: ['anak' => [row1, row2], ...]
+            foreach ($val as $subRow) {
+                if (is_array($subRow)) {
+                    if (empty($subRow['section_type']) && is_string($key)) {
+                        $subRow['section_type'] = $key;
+                    }
+                    $flat[] = $subRow;
+                }
+            }
+        }
+        return $flat;
+    }
+
+    private function pickLatestEducationRow(array $eduRows): ?array
+    {
+        $rankWeight = static function (string $jenjang): int {
+            $j = strtoupper(trim($jenjang));
+            return match (true) {
+                str_contains($j, 'S3') => 7,
+                str_contains($j, 'S2') => 6,
+                str_contains($j, 'S1'), str_contains($j, 'D4') => 5,
+                str_contains($j, 'D3') => 4,
+                str_contains($j, 'D2') => 3,
+                str_contains($j, 'D1') => 2,
+                str_contains($j, 'SMA'), str_contains($j, 'SMK'), str_contains($j, 'MA') => 1,
+                default => 0,
+            };
+        };
+
+        $best = null;
+        $bestScore = -1;
+        foreach ($eduRows as $row) {
+            if (!is_array($row)) continue;
+            $w = $rankWeight((string) ($row['jenjang_pendidikan_id_str'] ?? ''));
+            $yr = (int) ($this->extractYear($row['tahun_lulus'] ?? null) ?? 0);
+            $score = ($w * 10000) + $yr;
+            if ($score >= $bestScore) {
+                $bestScore = $score;
+                $best = $row;
+            }
+        }
+        return $best;
+    }
+
+    private function syncGtkEducationHistories(int $gtkId, array $eduRows): int
+    {
+        $tableCols = array_flip(Schema::getColumnListing('gtk_pendidikan'));
+        $affected = 0;
+
+        foreach ($eduRows as $row) {
+            if (!is_array($row)) continue;
+            $raw = [
+                'jenjang_pendidikan' => $this->cleanStr($row['jenjang_pendidikan_id_str'] ?? ($row['jenjang'] ?? null)),
+                'satuan_pendidikan'  => $this->cleanStr($row['satuan_pendidikan_formal'] ?? ($row['satuan'] ?? null)),
+                'fakultas'           => $this->cleanStr($row['fakultas'] ?? null),
+                'tahun_masuk'        => $this->extractYear($row['tahun_masuk'] ?? null),
+                'tahun_lulus'        => $this->extractYear($row['tahun_lulus'] ?? null),
+                'nim_nisn'           => $this->cleanStr($row['nim'] ?? null),
+                'bidang_studi'       => $this->cleanStr($row['bidang_studi_id_str'] ?? ($row['bidang_studi'] ?? null)),
+                'gelar_akademik'     => $this->cleanStr($row['gelar_akademik_id_str'] ?? ($row['gelar'] ?? null)),
+                'ipk_nilai_akhir'    => $this->cleanStr($row['ipk'] ?? null),
+                'kependidikan_lptk'  => $this->cleanStr($row['kependidikan'] ?? null),
+            ];
+            $entry = ['gtk_id' => $gtkId];
+            foreach ($raw as $c => $v) {
+                if (isset($tableCols[$c]) && $v !== null && $v !== '') {
+                    $entry[$c] = $v;
+                }
+            }
+            if ($this->insertGtkHistoryIfMissing('gtk_pendidikan', $tableCols, $gtkId, $entry)) {
+                $affected++;
+            }
+        }
+
+        return $affected;
+    }
+
+    private function syncGtkRankHistories(int $gtkId, array $rankRows): int
+    {
+        $tableCols = array_flip(Schema::getColumnListing('gtk_kepangkatan'));
+        $affected = 0;
+
+        foreach ($rankRows as $row) {
+            if (!is_array($row)) continue;
+            $raw = [
+                'pangkat_golongan' => $this->cleanStr($row['pangkat_golongan_id_str'] ?? ($row['pangkat_golongan'] ?? null)),
+                'nomor_sk'         => $this->cleanStr($row['nomor_sk'] ?? ($row['no_sk'] ?? null)),
+                'tanggal_sk'       => $this->normalizeDate($row['tanggal_sk'] ?? null),
+                'tmt_pangkat'      => $this->normalizeDate($row['tmt_pangkat'] ?? null),
+                'masa_kerja_tahun' => $this->cleanInt($row['masa_kerja_gol_tahun'] ?? ($row['masa_kerja_tahun'] ?? null)),
+                'masa_kerja_bulan' => $this->cleanInt($row['masa_kerja_gol_bulan'] ?? ($row['masa_kerja_bulan'] ?? null)),
+            ];
+            $entry = ['gtk_id' => $gtkId];
+            foreach ($raw as $c => $v) {
+                if (isset($tableCols[$c]) && $v !== null && $v !== '') {
+                    $entry[$c] = $v;
+                }
+            }
+            if ($this->insertGtkHistoryIfMissing('gtk_kepangkatan', $tableCols, $gtkId, $entry)) {
+                $affected++;
+            }
+        }
+
+        return $affected;
+    }
+
+    private function syncGtkDetailRecords(int $gtkId, array $detailRecords, array &$gtkSummaryUpdates = [], array $gtkCols = []): int
     {
         $sectionTableMap = [
             'anak'               => 'gtk_anak',
@@ -626,40 +845,130 @@ class BenlutuDataCenterSyncService
             'karir_guru'         => 'gtk_riwayat_karir',
         ];
 
+        // Map normalized Indonesian F-PTK detail keys -> smanben/tailwind gtk_* columns
+        $sectionAliasMap = [
+            'anak' => [
+                'status'        => 'status_anak',
+                'jenjang'       => 'jenjang_pendidikan',
+                'nama_anak'     => 'nama',
+                'l_p'           => 'jk',
+                'jenis_kelamin' => 'jk',
+            ],
+            'beasiswa' => [
+                'jenis'         => 'jenis_beasiswa',
+                'penyelenggara' => 'keterangan',
+                'dari_tahun'    => 'tahun_mulai',
+                'sampai_tahun'  => 'tahun_selesai',
+            ],
+            'diklat' => [
+                'nama'       => 'nama_diklat',
+                'berapa_jam' => 'jumlah_jam',
+            ],
+            'gaji_berkala' => [
+                'no_sk' => 'nomor_sk',
+            ],
+            'jabatan_struktural' => [
+                'jabatan_ptk' => 'jabatan',
+            ],
+            'karya_tulis' => [
+                'publikasi' => 'kategori',
+            ],
+            'karir_guru' => [
+                'jenjang'          => 'jenjang_pendidikan',
+                'sts_kepegawaian'  => 'status_kepegawaian',
+            ],
+            'penghargaan' => [
+                'nama' => 'nama_penghargaan',
+            ],
+            'sertifikasi' => [
+                'no_sertifikasi' => 'nomor_sertifikat',
+                'no_registrasi'  => 'nrg',
+                'no_peserta'     => 'nomor_peserta',
+            ],
+            'tunjangan' => [
+                'jenis' => 'jenis_tunjangan',
+                'nama'  => 'nama_tunjangan',
+            ],
+        ];
+
+        $dateCols = ['tanggal_lahir', 'tanggal_sk', 'tmt_kgb', 'tmt_pangkat', 'tmt_jabatan', 'tgl_sk_kerja', 'tmt_kerja', 'tst_kerja'];
+        $yearCols = ['tahun', 'tahun_masuk', 'tahun_lulus', 'tahun_mulai', 'tahun_selesai', 'tahun_sertifikasi'];
+        $intCols = ['masa_kerja_tahun', 'masa_kerja_bulan', 'jumlah_jam'];
+        $decimalCols = ['gaji_pokok', 'nominal'];
+
+        $tableColsCache = [];
         $affected = 0;
+
         foreach ($detailRecords as $rec) {
             $sec = strtolower(trim((string) ($rec['section_type'] ?? '')));
             if (!isset($sectionTableMap[$sec])) {
                 continue;
             }
             $table = $sectionTableMap[$sec];
-            if (!Schema::hasTable($table)) {
+            if (!isset($tableColsCache[$table])) {
+                $tableColsCache[$table] = Schema::hasTable($table)
+                    ? array_flip(Schema::getColumnListing($table))
+                    : false;
+            }
+            if ($tableColsCache[$table] === false) {
                 continue;
             }
+            $tableCols = $tableColsCache[$table];
 
-            $details = is_array($rec['details_json'] ?? null)
-                ? $rec['details_json']
-                : (json_decode((string) ($rec['details_json'] ?? '{}'), true) ?: []);
-            $tableCols = array_flip(Schema::getColumnListing($table));
+            $details = is_array($rec['details'] ?? null)
+                ? $rec['details']
+                : (is_array($rec['details_json'] ?? null)
+                    ? $rec['details_json']
+                    : (json_decode((string) ($rec['details_json'] ?? '{}'), true) ?: []));
 
-            $entry = ['gtk_id' => $gtkId];
             $normalizedDetails = [];
             foreach ($details as $dk => $dv) {
-                $nk = preg_replace('/[^a-z0-9]+/', '_', strtolower((string) $dk));
-                $normalizedDetails[trim((string) $nk, '_')] = $this->cleanStr($dv);
+                $nk = trim((string) preg_replace('/[^a-z0-9]+/', '_', strtolower((string) $dk)), '_');
+                $cleaned = $this->cleanStr($dv);
+                if ($nk !== '' && $cleaned !== null) {
+                    $normalizedDetails[$nk] = $cleaned;
+                }
             }
 
-            // Direct & fuzzy map keys into smanben history table columns
+            // Apply section-specific column aliases
+            foreach (($sectionAliasMap[$sec] ?? []) as $srcKey => $dstCol) {
+                if (isset($normalizedDetails[$srcKey]) && !isset($normalizedDetails[$dstCol])) {
+                    $normalizedDetails[$dstCol] = $normalizedDetails[$srcKey];
+                }
+            }
+
+            $entry = ['gtk_id' => $gtkId];
             foreach ($tableCols as $col => $_) {
                 if (in_array($col, ['id', 'gtk_id', 'created_at', 'updated_at'], true)) {
                     continue;
                 }
-                if (isset($normalizedDetails[$col]) && $normalizedDetails[$col] !== null) {
-                    $entry[$col] = $normalizedDetails[$col];
+                if (!isset($normalizedDetails[$col]) || $normalizedDetails[$col] === null) {
+                    continue;
+                }
+                $val = $normalizedDetails[$col];
+                if ($col === 'jk') {
+                    $val = $this->normalizeJk($val);
+                } elseif ($col === 'masih_menerima') {
+                    $yn = $this->boolToYaTidak($val);
+                    $val = $yn === 'Ya' ? 1 : ($yn === 'Tidak' ? 0 : null);
+                } elseif (in_array($col, $dateCols, true)) {
+                    $val = $this->normalizeDate($val);
+                } elseif (in_array($col, $yearCols, true)) {
+                    $val = $this->extractYear($val);
+                    if ($col === 'tahun_masuk' && $table === 'gtk_anak' && $val !== null && ($val < 1901 || $val > 2155)) {
+                        $val = null;
+                    }
+                } elseif (in_array($col, $intCols, true)) {
+                    $val = $this->cleanInt($val);
+                } elseif (in_array($col, $decimalCols, true)) {
+                    $val = $this->cleanDecimal($val);
+                }
+                if ($val !== null && $val !== '') {
+                    $entry[$col] = $val;
                 }
             }
 
-            // Fill primary title/year/ref if not yet matched
+            // Fill primary title/year/ref fallback if still empty
             $titleVal = $this->cleanStr($rec['title'] ?? null);
             $refVal = $this->cleanStr($rec['reference_no'] ?? null);
             $yearVal = $this->cleanStr($rec['year_info'] ?? null);
@@ -676,42 +985,71 @@ class BenlutuDataCenterSyncService
                 }
             }
             foreach (['tahun', 'tahun_sertifikasi', 'tahun_lulus'] as $yCol) {
-                if (isset($tableCols[$yCol]) && empty($entry[$yCol]) && $yearVal !== null && preg_match('/\b(19|20)\d{2}\b/', $yearVal, $ym)) {
-                    $entry[$yCol] = $ym[0];
+                if (isset($tableCols[$yCol]) && empty($entry[$yCol]) && $yearVal !== null) {
+                    $yr = $this->extractYear($yearVal);
+                    if ($yr !== null) {
+                        $entry[$yCol] = $yr;
+                    }
                     break;
                 }
             }
 
-            if (count($entry) <= 1) {
-                continue;
-            }
-
-            // Non-destructive existence check on first 2 populated fields
-            $q = DB::table($table)->where('gtk_id', $gtkId);
-            $checked = 0;
-            foreach ($entry as $k => $v) {
-                if ($k === 'gtk_id' || $v === null || $v === '') {
-                    continue;
-                }
-                $q->where($k, $v);
-                $checked++;
-                if ($checked >= 2) {
-                    break;
-                }
-            }
-            if ($checked > 0 && !$q->exists()) {
-                if (isset($tableCols['created_at'])) {
-                    $entry['created_at'] = now();
-                }
-                if (isset($tableCols['updated_at'])) {
-                    $entry['updated_at'] = now();
-                }
-                DB::table($table)->insert($entry);
+            if ($this->insertGtkHistoryIfMissing($table, $tableCols, $gtkId, $entry)) {
                 $affected++;
+            }
+
+            // Propagate certification summary fields back onto main `gtk` record
+            if ($sec === 'sertifikasi' && $gtkCols !== []) {
+                $certSummary = [
+                    'jenis_sertifikasi'        => $entry['jenis_sertifikasi'] ?? null,
+                    'nomor_sertifikat'         => $entry['nomor_sertifikat'] ?? null,
+                    'tahun_sertifikasi'        => $entry['tahun_sertifikasi'] ?? null,
+                    'bidang_studi_sertifikasi' => $entry['bidang_studi'] ?? null,
+                    'nrg'                      => $entry['nrg'] ?? null,
+                    'nomor_peserta'            => $entry['nomor_peserta'] ?? null,
+                ];
+                foreach ($certSummary as $k => $v) {
+                    if (isset($gtkCols[$k]) && $v !== null && $v !== '') {
+                        $gtkSummaryUpdates[$k] = $v;
+                    }
+                }
             }
         }
 
         return $affected;
+    }
+
+    private function insertGtkHistoryIfMissing(string $table, array $tableCols, int $gtkId, array $entry): bool
+    {
+        if (count($entry) <= 1) {
+            return false;
+        }
+
+        $q = DB::table($table)->where('gtk_id', $gtkId);
+        $checked = 0;
+        foreach ($entry as $k => $v) {
+            if ($k === 'gtk_id' || $v === null || $v === '') {
+                continue;
+            }
+            $q->where($k, $v);
+            $checked++;
+            if ($checked >= 2) {
+                break;
+            }
+        }
+
+        if ($checked > 0 && !$q->exists()) {
+            if (isset($tableCols['created_at'])) {
+                $entry['created_at'] = now();
+            }
+            if (isset($tableCols['updated_at'])) {
+                $entry['updated_at'] = now();
+            }
+            DB::table($table)->insert($entry);
+            return true;
+        }
+
+        return false;
     }
 
     private function syncRombels(PendingRequest $client, ?int $targetYearId): array
@@ -741,6 +1079,7 @@ class BenlutuDataCenterSyncService
             ->mapWithKeys(fn ($g) => [mb_strtolower(trim((string) $g->nama)) => (int) $g->id])
             ->all();
 
+        $syncedKelasIds = [];
         foreach ($items as $r) {
             $rombelName = $this->cleanStr($r['name'] ?? null);
             if (!$rombelName) {
@@ -791,9 +1130,23 @@ class BenlutuDataCenterSyncService
                 } else {
                     $stats['unchanged']++;
                 }
+                $syncedKelasIds[] = (int) $existing->id;
             } else {
-                Kelas::create($payload);
+                $createdKelas = Kelas::create($payload);
+                $syncedKelasIds[] = (int) $createdKelas->id;
                 $stats['created']++;
+            }
+        }
+
+        // Non-destructively mark stale classes in target year that no longer exist in BDC active semester as 'nonaktif'
+        if ($syncedKelasIds !== [] && Schema::hasColumn('kelas', 'status')) {
+            $deactivated = DB::table('kelas')
+                ->where('tahun_ajaran_id', $targetYearId)
+                ->where('status', 'aktif')
+                ->whereNotIn('id', $syncedKelasIds)
+                ->update(['status' => 'nonaktif', 'updated_at' => now()]);
+            if ($deactivated > 0) {
+                $stats['note'] = "{$deactivated} kelas lama yang tidak lagi aktif di Data Center ditandai nonaktif.";
             }
         }
 
@@ -829,6 +1182,7 @@ class BenlutuDataCenterSyncService
             if (!empty($s->nama)) $byNama[mb_strtolower(trim((string) $s->nama))] = $s;
         }
 
+        $syncedSiswaIds = [];
         foreach ($items as $st) {
             $nama = $this->cleanStr($st['full_name'] ?? null);
             if (!$nama) {
@@ -949,9 +1303,7 @@ class BenlutuDataCenterSyncService
                 if ($targetYearId && isset($siswaCols['school_year_id'])) {
                     $payload['school_year_id'] = $targetYearId;
                 }
-                if (empty($existing->status)) {
-                    $payload['status'] = 'Aktif';
-                }
+                $payload['status'] = 'Aktif';
                 $changed = [];
                 foreach ($payload as $k => $v) {
                     if ((string) ($existing->{$k} ?? '') !== (string) $v) {
@@ -965,6 +1317,7 @@ class BenlutuDataCenterSyncService
                 } else {
                     $stats['unchanged']++;
                 }
+                $syncedSiswaIds[] = (int) $existing->id;
             } else {
                 $payload['status'] = 'Aktif';
                 if ($targetYearId && isset($siswaCols['school_year_id'])) {
@@ -978,14 +1331,28 @@ class BenlutuDataCenterSyncService
                 if ($nipd) $byNipd[$nipd] = $created;
                 if ($nik) $byNik[$nik] = $created;
                 $byNama[mb_strtolower($nama)] = $created;
+                $syncedSiswaIds[] = (int) $created->id;
                 $stats['created']++;
+            }
+        }
+
+        // Non-destructively reconcile active students in target year: students not in BDC active list are marked Nonaktif
+        // (never deleted; if they are alumni/exited, syncAlumniStudents() refines their status to Lulus/Pindah/Keluar).
+        if ($targetYearId && $syncedSiswaIds !== [] && isset($siswaCols['status'], $siswaCols['school_year_id'])) {
+            $deactivated = DB::table('siswa')
+                ->where('school_year_id', $targetYearId)
+                ->where('status', 'Aktif')
+                ->whereNotIn('id', $syncedSiswaIds)
+                ->update(['status' => 'Nonaktif', 'updated_at' => now()]);
+            if ($deactivated > 0) {
+                $stats['note'] = "{$deactivated} siswa lama yang tidak lagi berstatus aktif di Data Center ditandai Nonaktif (tanpa dihapus).";
             }
         }
 
         return $stats;
     }
 
-    private function syncAlumniStudents(PendingRequest $client): array
+    private function syncAlumniStudents(PendingRequest $client, ?int $targetYearId = null): array
     {
         $stats = $this->initEntityStats('Arsip Alumni / PD Keluar');
         if (!Schema::hasTable('alumni')) {
@@ -996,6 +1363,26 @@ class BenlutuDataCenterSyncService
         $alumniCols = array_flip(Schema::getColumnListing('alumni'));
         $items = $this->fetchAllPages($client, '/students', ['mode' => 'full', 'status' => 'alumni', 'per_page' => 200]);
         $stats['fetched'] = count($items);
+
+        // Preload active/nonaktif siswa in target year so graduated/exited students are also marked Lulus/Pindah/Keluar (non-destructive)
+        $activeSiswaByNisn = [];
+        $activeSiswaByNipd = [];
+        $activeSiswaByNik = [];
+        $activeSiswaByNama = [];
+        if (Schema::hasTable('siswa')) {
+            $activeRows = DB::table('siswa')
+                ->select('id', 'nisn', 'nipd', 'nik', 'nama')
+                ->whereIn('status', ['Aktif', 'Nonaktif'])
+                ->when($targetYearId, fn ($q) => $q->where('school_year_id', $targetYearId))
+                ->get();
+            foreach ($activeRows as $sr) {
+                if (!empty($sr->nisn)) $activeSiswaByNisn[trim((string) $sr->nisn)] = (int) $sr->id;
+                if (!empty($sr->nipd)) $activeSiswaByNipd[trim((string) $sr->nipd)] = (int) $sr->id;
+                if (!empty($sr->nik)) $activeSiswaByNik[trim((string) $sr->nik)] = (int) $sr->id;
+                if (!empty($sr->nama)) $activeSiswaByNama[mb_strtolower(trim((string) $sr->nama))] = (int) $sr->id;
+            }
+        }
+        $siswaStatusUpdated = 0;
 
         $byNisn = [];
         $byNipd = [];
@@ -1008,6 +1395,7 @@ class BenlutuDataCenterSyncService
             if (!empty($a->nama)) $byNama[mb_strtolower(trim((string) $a->nama))] = (int) $a->id;
         }
 
+        $syncedSiswaIds = [];
         foreach ($items as $st) {
             $nama = $this->cleanStr($st['full_name'] ?? null);
             if (!$nama) {
@@ -1111,6 +1499,28 @@ class BenlutuDataCenterSyncService
                 $byNama[mb_strtolower($nama)] = $newId;
                 $stats['created']++;
             }
+
+            // Non-destructively mark matching active siswa in target year as Lulus / Pindah / Keluar
+            $activeSiswaId = ($nisn ? ($activeSiswaByNisn[$nisn] ?? null) : null)
+                ?? ($nipd ? ($activeSiswaByNipd[$nipd] ?? null) : null)
+                ?? ($nik ? ($activeSiswaByNik[$nik] ?? null) : null)
+                ?? ($activeSiswaByNama[mb_strtolower($nama)] ?? null);
+            if ($activeSiswaId) {
+                $targetStatus = match ($exitType) {
+                    'mutasi_keluar' => 'Pindah',
+                    'mengundurkan_diri', 'putus_sekolah', 'wafat' => 'Keluar',
+                    default => 'Lulus',
+                };
+                DB::table('siswa')->where('id', $activeSiswaId)->update([
+                    'status'     => $targetStatus,
+                    'updated_at' => now(),
+                ]);
+                $siswaStatusUpdated++;
+            }
+        }
+
+        if ($siswaStatusUpdated > 0) {
+            $stats['note'] = "{$siswaStatusUpdated} siswa aktif lama diperbarui statusnya menjadi Lulus/Keluar.";
         }
 
         return $stats;
@@ -1410,5 +1820,38 @@ class BenlutuDataCenterSyncService
         if (preg_match('/\b(11|XI)\b/', $s) || str_starts_with($s, 'XI')) return '11';
         if (preg_match('/\b(10|X)\b/', $s) || str_starts_with($s, 'X')) return '10';
         return '10';
+    }
+
+    private function extractYear(mixed $val): ?int
+    {
+        $s = $this->cleanStr($val);
+        if ($s === null) return null;
+        if (preg_match('/\b((?:19|20)\d{2})\b/', $s, $m)) {
+            return (int) $m[1];
+        }
+        return null;
+    }
+
+    private function cleanInt(mixed $val): ?int
+    {
+        $s = $this->cleanStr($val);
+        if ($s === null) return null;
+        $digits = preg_replace('/[^0-9-]/', '', $s);
+        return ($digits !== '' && is_numeric($digits)) ? (int) $digits : null;
+    }
+
+    private function cleanDecimal(mixed $val): ?float
+    {
+        $s = $this->cleanStr($val);
+        if ($s === null) return null;
+        $clean = preg_replace('/[^0-9.,-]/', '', $s);
+        if ($clean === '') return null;
+        if (str_contains($clean, ',') && str_contains($clean, '.')) {
+            $clean = str_replace('.', '', $clean);
+            $clean = str_replace(',', '.', $clean);
+        } elseif (str_contains($clean, ',')) {
+            $clean = str_replace(',', '.', $clean);
+        }
+        return is_numeric($clean) ? round((float) $clean, 2) : null;
     }
 }

@@ -154,10 +154,12 @@
                                     <svg class="size-4 text-brand-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                                     <span>{{ $record->views ?? 0 }} Views</span>
                                 </span>
-                                <span class="inline-flex items-center gap-1.5">
+                                <a href="#comments"
+                                    onclick="event.preventDefault(); const el = document.getElementById('comments'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });"
+                                    class="inline-flex items-center gap-1.5 text-gray-500 hover:text-brand-600 transition cursor-pointer">
                                     <svg class="size-4 text-brand-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-                                    <span>{{ $comments->count() }} Komentar</span>
-                                </span>
+                                    <span class="font-medium">{{ $comments->count() }} Komentar</span>
+                                </a>
                             </div>
 
                             <!-- Featured Thumbnail -->
@@ -174,8 +176,28 @@
                                 </div>
                             @endif
 
-                            <!-- Rich Content Body (responsive on mobile, zero horizontal overflow, normalizes Summernote h2 wrappers) -->
-                            <div class="public-article-prose mt-6 text-gray-800 font-normal leading-relaxed space-y-4 text-sm sm:text-base break-words overflow-x-auto [&_p]:leading-relaxed [&_p]:mb-4 [&_p]:font-normal [&_b]:font-bold [&_strong]:font-bold [&_h2]:text-xl sm:[&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-gray-900 [&_h2]:mt-6 [&_h2]:mb-3 [&_h2_div]:text-sm sm:[&_h2_div]:text-base [&_h2_div]:font-normal [&_h2_p]:text-sm sm:[&_h2_p]:text-base [&_h2_p]:font-normal [&_h2_ol]:text-sm sm:[&_h2_ol]:text-base [&_h2_ol]:font-normal [&_h2_ul]:text-sm sm:[&_h2_ul]:text-base [&_h2_ul]:font-normal [&_h2_li]:font-normal [&_h3]:text-lg sm:[&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-gray-900 [&_h3]:mt-5 [&_h3]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1.5 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-4 [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl [&_blockquote]:border-l-4 [&_blockquote]:border-brand-500 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-gray-600 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-gray-200 [&_th]:p-2.5 [&_th]:bg-gray-50 [&_td]:border [&_td]:border-gray-200 [&_td]:p-2.5">
+                            <!-- Mobile Article Readability CSS (16px font, generous 1.75 line-height, left-aligned on small screens to prevent justify gaps) -->
+                            <style>
+                                @media (max-width: 639px) {
+                                    .public-article-prose {
+                                        font-size: 16px !important;
+                                        line-height: 1.75 !important;
+                                    }
+                                    .public-article-prose p,
+                                    .public-article-prose div,
+                                    .public-article-prose li,
+                                    .public-article-prose span {
+                                        line-height: 1.75 !important;
+                                    }
+                                    .public-article-prose p,
+                                    .public-article-prose div,
+                                    .public-article-prose li {
+                                        text-align: left !important;
+                                    }
+                                }
+                            </style>
+                            <!-- Rich Content Body (comfortable 16px mobile readability, left-aligned on small screens to avoid justify gaps) -->
+                            <div class="public-article-prose mt-6 text-gray-800 font-normal leading-relaxed space-y-4 text-base break-words overflow-x-auto [&_p]:leading-relaxed [&_p]:mb-4 [&_p]:font-normal [&_b]:font-bold [&_strong]:font-bold [&_h2]:text-xl sm:[&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-gray-900 [&_h2]:mt-6 [&_h2]:mb-3 [&_h2_div]:text-base [&_h2_div]:font-normal [&_h2_p]:text-base [&_h2_p]:font-normal [&_h2_ol]:text-base [&_h2_ol]:font-normal [&_h2_ul]:text-base [&_h2_ul]:font-normal [&_h2_li]:font-normal [&_h3]:text-lg sm:[&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-gray-900 [&_h3]:mt-5 [&_h3]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1.5 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-4 [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-xl [&_blockquote]:border-l-4 [&_blockquote]:border-brand-500 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-gray-600 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-gray-200 [&_th]:p-2.5 [&_th]:bg-gray-50 [&_td]:border [&_td]:border-gray-200 [&_td]:p-2.5">
                                 {!! $contentHtml !!}
                             </div>
 
@@ -240,6 +262,155 @@
                                         <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
                                         <span x-text="copied ? 'Link Disalin!' : 'Salin Link'">Salin Link</span>
                                     </button>
+                                </div>
+                            </div>
+
+                            <!-- Comments Section (positioned directly above Prev/Next navigation, with nested replies & official Admin Sekolah badge) -->
+                            @php
+                                $topComments = $comments->filter(fn ($cm) => empty($cm->parent_id))->values();
+                                $repliesByParent = $comments->filter(fn ($cm) => !empty($cm->parent_id))->groupBy('parent_id');
+                            @endphp
+                            <div class="mt-10 pt-8 border-t border-gray-100 scroll-mt-28" style="scroll-margin-top: 110px;" id="comments" x-data="{
+                                replyToId: {{ old('parent_id') ? (int) old('parent_id') : 'null' }},
+                                replyToName: '',
+                                startReply(id, name) {
+                                    this.replyToId = id;
+                                    this.replyToName = name;
+                                    this.$nextTick(() => {
+                                        const form = document.getElementById('comment-form-box');
+                                        if (form) form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                        const ta = document.getElementById('comment-content');
+                                        if (ta) ta.focus();
+                                    });
+                                },
+                                cancelReply() {
+                                    this.replyToId = null;
+                                    this.replyToName = '';
+                                }
+                            }">
+                                <h3 class="text-base sm:text-lg font-bold text-gray-900 mb-6">
+                                    Komentar ({{ $comments->count() }})
+                                </h3>
+
+                                @if(session('comment_status'))
+                                    <div class="mb-6 p-4 rounded-xl bg-success-50 border border-success-200 text-xs sm:text-sm text-success-800 flex items-center gap-2">
+                                        <svg class="size-4 text-success-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                        <span>{{ session('comment_status') }}</span>
+                                    </div>
+                                @endif
+
+                                @if($topComments->isNotEmpty())
+                                    <div class="space-y-4 mb-8">
+                                        @foreach($topComments as $comment)
+                                            @php
+                                                $childReplies = $repliesByParent->get($comment->id ?? 0, collect());
+                                                $isAdminComment = !empty($comment->is_admin_reply);
+                                            @endphp
+                                            <div class="space-y-2.5">
+                                                <div class="p-4 rounded-xl {{ $isAdminComment ? 'bg-brand-50/60 border border-brand-200' : 'bg-gray-50/70 border border-gray-100' }} flex items-start gap-3.5">
+                                                    <div class="w-10 h-10 rounded-full {{ $isAdminComment ? 'bg-brand-600 text-white' : 'bg-brand-100 text-brand-500' }} flex items-center justify-center font-bold text-sm shrink-0">
+                                                        {{ strtoupper(substr($comment->name, 0, 1)) }}
+                                                    </div>
+                                                    <div class="flex-1 min-w-0">
+                                                        <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
+                                                            <div class="flex flex-wrap items-center gap-2">
+                                                                <h5 class="text-xs sm:text-sm font-bold text-gray-900">{{ $comment->name }}</h5>
+                                                                @if($isAdminComment)
+                                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-600 text-white">Admin Sekolah</span>
+                                                                @endif
+                                                            </div>
+                                                            <span class="text-[11px] text-gray-400">{{ format_tanggal_indo($comment->created_at, true) }}</span>
+                                                        </div>
+                                                        <p class="text-sm text-gray-700 leading-relaxed whitespace-pre-line">{{ $comment->content }}</p>
+                                                        @if(!empty($comment->id))
+                                                            <div class="mt-2">
+                                                                <button type="button"
+                                                                    @click="startReply({{ (int) $comment->id }}, @js($comment->name))"
+                                                                    class="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 hover:underline cursor-pointer">
+                                                                    <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                                                                    <span>Balas</span>
+                                                                </button>
+                                                            </div>
+                                                        @endif
+                                                    </div>
+                                                </div>
+
+                                                @if($childReplies->isNotEmpty())
+                                                    <div class="ms-6 sm:ms-12 ps-3 sm:ps-4 border-s-2 border-brand-200 space-y-2.5">
+                                                        @foreach($childReplies as $reply)
+                                                            @php $isAdminRep = !empty($reply->is_admin_reply); @endphp
+                                                            <div class="p-3.5 rounded-xl {{ $isAdminRep ? 'bg-brand-50/70 border border-brand-200' : 'bg-white border border-gray-200/80' }} flex items-start gap-3">
+                                                                <div class="w-8 h-8 rounded-full {{ $isAdminRep ? 'bg-brand-600 text-white' : 'bg-gray-200 text-gray-700' }} flex items-center justify-center font-bold text-xs shrink-0">
+                                                                    {{ strtoupper(substr($reply->name, 0, 1)) }}
+                                                                </div>
+                                                                <div class="flex-1 min-w-0">
+                                                                    <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
+                                                                        <div class="flex flex-wrap items-center gap-2">
+                                                                            <h6 class="text-xs sm:text-sm font-bold text-gray-900">{{ $reply->name }}</h6>
+                                                                            @if($isAdminRep)
+                                                                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-600 text-white">Admin Sekolah</span>
+                                                                            @endif
+                                                                        </div>
+                                                                        <span class="text-[11px] text-gray-400">{{ format_tanggal_indo($reply->created_at, true) }}</span>
+                                                                    </div>
+                                                                    <p class="text-sm text-gray-700 leading-relaxed whitespace-pre-line">{{ $reply->content }}</p>
+                                                                    @if(!empty($comment->id))
+                                                                        <div class="mt-1.5">
+                                                                            <button type="button"
+                                                                                @click="startReply({{ (int) $comment->id }}, @js($reply->name))"
+                                                                                class="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-600 hover:text-brand-700 hover:underline cursor-pointer">
+                                                                                <svg class="size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                                                                                <span>Balas</span>
+                                                                            </button>
+                                                                        </div>
+                                                                    @endif
+                                                                </div>
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @else
+                                    <p class="text-xs sm:text-sm text-gray-400 italic mb-8">Belum ada komentar pada artikel ini. Jadilah yang pertama berkomentar!</p>
+                                @endif
+
+                                <!-- Comment Form (TailAdmin Inputs) -->
+                                <div id="comment-form-box" class="rounded-xl bg-gray-50/50 border border-gray-200 p-5 sm:p-6">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                        <h4 class="text-sm sm:text-base font-bold text-gray-900" x-text="replyToId ? 'Balas Komentar' : 'Tinggalkan Komentar'">Tinggalkan Komentar</h4>
+                                    </div>
+                                    <div x-show="replyToId" x-cloak class="mb-4 flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-brand-800">
+                                        <span>Membalas komentar <strong x-text="replyToName"></strong></span>
+                                        <button type="button" @click="cancelReply()" class="font-bold text-brand-700 hover:underline cursor-pointer">&times; Batal</button>
+                                    </div>
+                                    <form method="post" action="{{ route('public.comments.submit') }}" class="space-y-4">
+                                        @csrf
+                                        <input type="hidden" name="post_id" value="{{ $record->id }}">
+                                        <input type="hidden" name="parent_id" :value="replyToId || ''">
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div>
+                                                <label for="comment-name" class="block text-xs font-semibold text-gray-700 mb-1.5">Nama Lengkap <span class="text-error-500">*</span></label>
+                                                <input id="comment-name" name="name" value="{{ old('name') }}" placeholder="Masukkan nama Anda..." required
+                                                    class="w-full h-11 px-4 rounded-xl border border-gray-200 bg-white text-sm text-gray-800 placeholder:text-gray-400 shadow-theme-xs focus:border-brand-500 focus:outline-hidden transition">
+                                            </div>
+                                            <div>
+                                                <label for="comment-email" class="block text-xs font-semibold text-gray-700 mb-1.5">Alamat Email <span class="text-error-500">*</span></label>
+                                                <input id="comment-email" name="email" type="email" value="{{ old('email') }}" placeholder="contoh@email.com" required
+                                                    class="w-full h-11 px-4 rounded-xl border border-gray-200 bg-white text-sm text-gray-800 placeholder:text-gray-400 shadow-theme-xs focus:border-brand-500 focus:outline-hidden transition">
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label for="comment-content" class="block text-xs font-semibold text-gray-700 mb-1.5" x-text="replyToId ? 'Isi Balasan *' : 'Isi Komentar *'">Isi Komentar <span class="text-error-500">*</span></label>
+                                            <textarea id="comment-content" name="content" rows="4" placeholder="Tulis komentar atau balasan Anda di sini..." required
+                                                class="w-full p-4 rounded-xl border border-gray-200 bg-white text-sm text-gray-800 placeholder:text-gray-400 shadow-theme-xs focus:border-brand-500 focus:outline-hidden transition">{{ old('content') }}</textarea>
+                                        </div>
+                                        <button type="submit" class="inline-flex items-center justify-center px-6 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-semibold shadow-theme-xs hover:shadow-theme-sm transition cursor-pointer"
+                                            x-text="replyToId ? 'Kirim Balasan' : 'Kirim Komentar'">
+                                            Kirim Komentar
+                                        </button>
+                                    </form>
                                 </div>
                             </div>
 
@@ -311,70 +482,6 @@
                                     </div>
                                 </div>
                             @endif
-
-                            <!-- Comments Section -->
-                            <div class="mt-10 pt-8 border-t border-gray-100" id="comments">
-                                <h3 class="text-base sm:text-lg font-bold text-gray-900 mb-6">
-                                    Komentar ({{ $comments->count() }})
-                                </h3>
-
-                                @if(session('comment_status'))
-                                    <div class="mb-6 p-4 rounded-xl bg-success-50 border border-success-200 text-xs sm:text-sm text-success-800 flex items-center gap-2">
-                                        <svg class="size-4 text-success-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                        <span>{{ session('comment_status') }}</span>
-                                    </div>
-                                @endif
-
-                                @if($comments->isNotEmpty())
-                                    <div class="space-y-4 mb-8">
-                                        @foreach($comments as $comment)
-                                            <div class="p-4 rounded-xl bg-gray-50/70 border border-gray-100 flex items-start gap-3.5">
-                                                <div class="w-10 h-10 rounded-full bg-brand-100 text-brand-500 flex items-center justify-center font-bold text-sm shrink-0">
-                                                    {{ strtoupper(substr($comment->name, 0, 1)) }}
-                                                </div>
-                                                <div class="flex-1 min-w-0">
-                                                    <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
-                                                        <h5 class="text-xs sm:text-sm font-bold text-gray-900">{{ $comment->name }}</h5>
-                                                        <span class="text-[11px] text-gray-400">{{ format_tanggal_indo($comment->created_at, true) }}</span>
-                                                    </div>
-                                                    <p class="text-xs sm:text-sm text-gray-700 leading-relaxed">{{ $comment->content }}</p>
-                                                </div>
-                                            </div>
-                                        @endforeach
-                                    </div>
-                                @else
-                                    <p class="text-xs sm:text-sm text-gray-400 italic mb-8">Belum ada komentar pada artikel ini. Jadilah yang pertama berkomentar!</p>
-                                @endif
-
-                                <!-- Comment Form (TailAdmin Inputs) -->
-                                <div class="rounded-xl bg-gray-50/50 border border-gray-200 p-5 sm:p-6">
-                                    <h4 class="text-sm sm:text-base font-bold text-gray-900 mb-4">Tinggalkan Komentar</h4>
-                                    <form method="post" action="{{ route('public.comments.submit') }}" class="space-y-4">
-                                        @csrf
-                                        <input type="hidden" name="post_id" value="{{ $record->id }}">
-                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                            <div>
-                                                <label for="comment-name" class="block text-xs font-semibold text-gray-700 mb-1.5">Nama Lengkap <span class="text-error-500">*</span></label>
-                                                <input id="comment-name" name="name" value="{{ old('name') }}" placeholder="Masukkan nama Anda..." required
-                                                    class="w-full h-11 px-4 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 shadow-theme-xs focus:border-brand-500 focus:outline-hidden transition">
-                                            </div>
-                                            <div>
-                                                <label for="comment-email" class="block text-xs font-semibold text-gray-700 mb-1.5">Alamat Email <span class="text-error-500">*</span></label>
-                                                <input id="comment-email" name="email" type="email" value="{{ old('email') }}" placeholder="contoh@email.com" required
-                                                    class="w-full h-11 px-4 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 shadow-theme-xs focus:border-brand-500 focus:outline-hidden transition">
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <label for="comment-content" class="block text-xs font-semibold text-gray-700 mb-1.5">Isi Komentar <span class="text-error-500">*</span></label>
-                                            <textarea id="comment-content" name="content" rows="4" placeholder="Tulis komentar Anda di sini..." required
-                                                class="w-full p-4 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 shadow-theme-xs focus:border-brand-500 focus:outline-hidden transition">{{ old('content') }}</textarea>
-                                        </div>
-                                        <button type="submit" class="inline-flex items-center justify-center px-6 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-semibold shadow-theme-xs hover:shadow-theme-sm transition">
-                                            Kirim Komentar
-                                        </button>
-                                    </form>
-                                </div>
-                            </div>
                         </article>
                     </div>
 

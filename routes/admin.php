@@ -308,6 +308,7 @@ Route::prefix('admin')->group(function () {
     Route::get('/komentar', [PublikasiController::class, 'komentar'])->name('admin.komentar.index');
     Route::post('/komentar/approve/{id}', [PublikasiController::class, 'approve_komentar'])->name('admin.komentar.approve');
     Route::post('/komentar/reject/{id}', [PublikasiController::class, 'reject_komentar'])->name('admin.komentar.reject');
+    Route::post('/komentar/reply/{id}', [PublikasiController::class, 'reply_komentar'])->name('admin.komentar.reply');
     Route::post('/komentar/delete/{id}', [PublikasiController::class, 'delete_komentar'])->name('admin.komentar.delete');
 
     Route::get('/link', [PublikasiController::class, 'link'])->name('admin.link.index');

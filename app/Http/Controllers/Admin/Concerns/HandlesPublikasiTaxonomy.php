@@ -376,9 +376,55 @@ trait HandlesPublikasiTaxonomy
         return redirect()->back()->with('success', 'Komentar ditandai sebagai spam.');
     }
 
+    public function reply_komentar(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'content' => ['required', 'string', 'min:2', 'max:3000'],
+        ]);
+
+        $parent = DB::table('comments')->where('id', (int) $id)->first();
+        if (!$parent) {
+            return redirect()->back()->with('error', 'Komentar tujuan tidak ditemukan.');
+        }
+
+        // Auto-approve the parent comment if still Pending so the reply thread is visible publicly
+        if ($parent->status === 'Pending') {
+            DB::table('comments')->where('id', $parent->id)->update([
+                'status' => 'Approved',
+                'updated_at' => now(),
+            ]);
+        }
+
+        $user = auth()->user();
+        $insert = [
+            'post_id' => (int) $parent->post_id,
+            'name' => trim((string) ($user->name ?? '')) ?: 'Admin Sekolah',
+            'email' => trim((string) ($user->email ?? '')) ?: 'admin@smanben.sch.id',
+            'content' => trim((string) $validated['content']),
+            'status' => 'Approved',
+            'ip_address' => $request->ip(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+
+        if (Schema::hasColumn('comments', 'parent_id')) {
+            $insert['parent_id'] = !empty($parent->parent_id) ? (int) $parent->parent_id : (int) $parent->id;
+        }
+        if (Schema::hasColumn('comments', 'is_admin_reply')) {
+            $insert['is_admin_reply'] = true;
+        }
+
+        DB::table('comments')->insert($insert);
+
+        return redirect()->back()->with('success', 'Balasan admin berhasil dikirim dan langsung tampil di artikel.');
+    }
+
     public function delete_komentar($id)
     {
-        DB::table('comments')->where('id', $id)->delete();
+        if (Schema::hasColumn('comments', 'parent_id')) {
+            DB::table('comments')->where('parent_id', (int) $id)->delete();
+        }
+        DB::table('comments')->where('id', (int) $id)->delete();
         return redirect()->back()->with('success', 'Komentar berhasil dihapus.');
     }
 

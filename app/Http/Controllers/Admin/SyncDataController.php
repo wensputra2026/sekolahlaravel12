@@ -25,8 +25,14 @@ class SyncDataController extends Controller
         $years = TahunAjaran::orderByDesc('id')->get();
         $stats = [
             'gtk'     => DB::table('gtk')->count(),
-            'siswa'   => DB::table('siswa')->when($activeYear, fn ($q) => $q->where('school_year_id', $activeYear->id))->count(),
-            'kelas'   => DB::table('kelas')->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))->count(),
+            'siswa'   => DB::table('siswa')
+                ->where('status', 'Aktif')
+                ->when($activeYear, fn ($q) => $q->where('school_year_id', $activeYear->id))
+                ->count(),
+            'kelas'   => DB::table('kelas')
+                ->when(Schema::hasColumn('kelas', 'status'), fn ($q) => $q->where('status', 'aktif'))
+                ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+                ->count(),
             'alumni'  => Schema::hasTable('alumni') ? DB::table('alumni')->count() : 0,
             'unlinked_siswa' => DB::table('siswa')
                 ->where('status', 'Aktif')

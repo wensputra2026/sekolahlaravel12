@@ -1,7 +1,18 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="space-y-6">
+<div class="space-y-6" x-data="{
+    replyOpen: false,
+    replyAction: '',
+    replyTargetName: '',
+    replyTargetExcerpt: '',
+    openReply(url, name, excerpt) {
+        this.replyAction = url;
+        this.replyTargetName = name;
+        this.replyTargetExcerpt = excerpt;
+        this.replyOpen = true;
+    }
+}">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Kelola Komentar</h2>
@@ -81,7 +92,14 @@
                                 {{ $comments->firstItem() + $idx }}
                             </td>
                             <td class="px-4 py-3.5">
-                                <div class="font-semibold text-gray-800 dark:text-white/90">{{ $c->name }}</div>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="font-semibold text-gray-800 dark:text-white/90">{{ $c->name }}</span>
+                                    @if(!empty($c->is_admin_reply))
+                                        <span class="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">Balasan Admin</span>
+                                    @elseif(!empty($c->parent_id))
+                                        <span class="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">Balasan</span>
+                                    @endif
+                                </div>
                                 <div class="text-xs text-gray-500 dark:text-gray-400">{{ $c->email }}</div>
                             </td>
                             <td class="px-4 py-3.5">
@@ -111,6 +129,13 @@
                             </td>
                             <td class="px-4 py-3.5 text-center">
                                 <div class="inline-flex items-center gap-1">
+                                    <button type="button" title="Balas sebagai Admin"
+                                        @click="openReply('{{ route('admin.komentar.reply', $c->id) }}', @js($c->name), @js(\Illuminate\Support\Str::limit($c->content, 160)))"
+                                        class="inline-flex size-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-brand-600 transition hover:border-brand-300 hover:bg-brand-50 dark:border-gray-700 dark:bg-gray-800 dark:text-brand-400 dark:hover:bg-brand-500/10 cursor-pointer">
+                                        <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
+                                        </svg>
+                                    </button>
                                     @if($c->status !== 'Approved')
                                         <form action="{{ route('admin.komentar.approve', $c->id) }}" method="POST" class="inline">
                                             @csrf
@@ -167,6 +192,34 @@
             <div>
                 {{ $comments->links() }}
             </div>
+        </div>
+    </div>
+
+    {{-- Modal Balasan Admin --}}
+    <div x-show="replyOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-xs" @click="replyOpen = false"></div>
+        <div class="relative z-10 w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-700 dark:bg-gray-900">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-gray-800">
+                <h3 class="text-base font-semibold text-gray-900 dark:text-white">Balas Komentar Pengunjung</h3>
+                <button type="button" @click="replyOpen = false" class="text-gray-400 hover:text-gray-600 text-xl leading-none cursor-pointer">&times;</button>
+            </div>
+            <div class="mt-3 rounded-xl bg-gray-50 p-3 text-xs text-gray-600 dark:bg-gray-800/70 dark:text-gray-300">
+                <div class="font-semibold text-gray-800 dark:text-white" x-text="replyTargetName"></div>
+                <p class="mt-1 italic" x-text="replyTargetExcerpt"></p>
+            </div>
+            <form :action="replyAction" method="POST" class="mt-4 space-y-4">
+                @csrf
+                <div>
+                    <label class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">Balasan Resmi Admin Sekolah *</label>
+                    <textarea name="content" rows="4" required placeholder="Tulis balasan Anda..."
+                        class="w-full rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"></textarea>
+                    <p class="mt-1 text-[11px] text-gray-400">Balasan akan langsung tampil dengan lencana <strong>Admin Sekolah</strong> (dan komentar induk otomatis disetujui jika masih Pending).</p>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" @click="replyOpen = false" class="rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 cursor-pointer">Batal</button>
+                    <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 cursor-pointer">Kirim Balasan</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

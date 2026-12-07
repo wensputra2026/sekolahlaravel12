@@ -169,7 +169,8 @@ class PublicSiteData
         $hasKelasTa = Schema::hasTable('kelas') && Schema::hasColumn('kelas', 'tahun_ajaran_id');
         $students = $this->countWhere('siswa', fn ($q) => $q->where('status', 'Aktif')->when($officialYearId && $hasSiswaSy, fn ($sub) => $sub->where('school_year_id', $officialYearId)));
         $staffCount = $this->countTable('gtk');
-        $classes = $this->countWhere('kelas', fn ($q) => $q->when($officialYearId && $hasKelasTa, fn ($sub) => $sub->where('tahun_ajaran_id', $officialYearId)));
+        $hasKelasStatus = Schema::hasTable('kelas') && Schema::hasColumn('kelas', 'status');
+        $classes = $this->countWhere('kelas', fn ($q) => $q->when($hasKelasStatus, fn ($sub) => $sub->where('status', 'aktif'))->when($officialYearId && $hasKelasTa, fn ($sub) => $sub->where('tahun_ajaran_id', $officialYearId)));
         $publishedPages = $this->publishedPosts('halaman')->count();
 
         return $site + compact('sliders', 'posts', 'albums', 'photos', 'videos', 'facilities', 'extracurriculars', 'achievements', 'welcome', 'quotes', 'agendas', 'guestbook', 'relatedLinks', 'gtkList', 'polling') + [
@@ -505,7 +506,19 @@ class PublicSiteData
                     $data['relatedPosts'] = $data['recent_posts']->take(3);
 
                     if (Schema::hasTable('comments')) {
-                        $data['comments'] = DB::table('comments')->where('post_id', $data['record']->id)->where('status', 'Approved')->orderBy('created_at')->get(['name', 'content', 'created_at']);
+                        $commentCols = ['id', 'name', 'content', 'created_at'];
+                        if (Schema::hasColumn('comments', 'parent_id')) {
+                            $commentCols[] = 'parent_id';
+                        }
+                        if (Schema::hasColumn('comments', 'is_admin_reply')) {
+                            $commentCols[] = 'is_admin_reply';
+                        }
+                        $data['comments'] = DB::table('comments')
+                            ->where('post_id', $data['record']->id)
+                            ->where('status', 'Approved')
+                            ->orderBy('created_at')
+                            ->orderBy('id')
+                            ->get($commentCols);
                     }
                 }
                 break;
@@ -704,7 +717,8 @@ class PublicSiteData
                 $gtkL = $this->countWhere('gtk', fn ($q) => $q->where('jk', 'L'));
                 $gtkP = $this->countWhere('gtk', fn ($q) => $q->where('jk', 'P'));
                 $alumniTotal = $this->countTable('alumni');
-                $kelasTotal = $this->countWhere('kelas', fn ($q) => $q->when($statYearId && $statHasKelasTa, fn ($sub) => $sub->where('tahun_ajaran_id', $statYearId)));
+                $statHasKelasStatus = Schema::hasTable('kelas') && Schema::hasColumn('kelas', 'status');
+                $kelasTotal = $this->countWhere('kelas', fn ($q) => $q->when($statHasKelasStatus, fn ($sub) => $sub->where('status', 'aktif'))->when($statYearId && $statHasKelasTa, fn ($sub) => $sub->where('tahun_ajaran_id', $statYearId)));
 
                 $data['stats'] = [
                     'Peserta Didik Aktif' => $siswaAktif,

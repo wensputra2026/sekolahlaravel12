@@ -266,8 +266,10 @@ class OrganizationChartService
                     ->value('tahun_ajaran_id');
             }
 
+            $hasKelasStatus = Schema::hasColumn('kelas', 'status');
             $kelasRows = DB::table('kelas as k')
                 ->join('gtk as g', 'g.id', '=', 'k.wali_kelas_id')
+                ->when($hasKelasStatus, fn ($q) => $q->where('k.status', 'aktif'))
                 ->when($targetTaId !== null && $hasTa, fn ($q) => $q->where('k.tahun_ajaran_id', $targetTaId))
                 ->select('k.id as kelas_id', 'k.nama as kelas_nama', 'g.id as gtk_id', 'g.nama', 'g.nip', 'g.foto', 'g.jk')
                 ->orderByRaw("CASE
@@ -304,7 +306,9 @@ class OrganizationChartService
         }
         if (Schema::hasTable('kelas')) {
             $hasKelasTa = Schema::hasColumn('kelas', 'tahun_ajaran_id');
+            $hasKelasStatus = Schema::hasColumn('kelas', 'status');
             $rombelCount = DB::table('kelas')
+                ->when($hasKelasStatus, fn ($q) => $q->where('status', 'aktif'))
                 ->when($activeYearId && $hasKelasTa, fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
                 ->count();
         }
