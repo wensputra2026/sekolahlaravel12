@@ -280,6 +280,80 @@ class ActivityLogService
                 return ['isi_jurnal_mengajar', "{$actorName} [{$activeRole}] menyimpan/mengubah jurnal mengajar via {$device} — {$outcome}"];
             }
 
+            if (str_contains($lower, 'erapor-nilai')) {
+                if (str_contains($lower, '/tp/')) {
+                    $sub = str_contains($lower, 'delete') ? 'menghapus' : (str_contains($lower, 'upload') ? 'mengimpor template' : 'menyimpan');
+                    return ['kelola_tp_erapor', "{$actorName} [{$activeRole}] {$sub} Tujuan Pembelajaran (TP) e-Rapor via {$device} — {$outcome}"];
+                }
+                if (str_contains($lower, '/skema/')) {
+                    return ['ubah_skema_penilaian', "{$actorName} [{$activeRole}] menyimpan skema & bobot penilaian Kurikulum Merdeka via {$device} — {$outcome}"];
+                }
+                if (str_contains($lower, '/olah/')) {
+                    return ['olah_nilai_rapor', "{$actorName} [{$activeRole}] mengolah / menghitung ulang Nilai Akhir Rapor via {$device} — {$outcome}"];
+                }
+                $sub = str_contains($lower, 'import') || str_contains($lower, 'upload')
+                    ? 'mengimpor nilai Excel'
+                    : (str_contains($lower, 'delete') ? 'menghapus sesi asesmen' : 'menyimpan nilai asesmen harian');
+                return ['kelola_nilai_erapor', "{$actorName} [{$activeRole}] {$sub} di modul e-Rapor via {$device} — {$outcome}"];
+            }
+
+            if (str_contains($lower, 'remedial')) {
+                return ['kelola_remedial', "{$actorName} [{$activeRole}] menyimpan/memperbarui data Remedial & Pengayaan via {$device} — {$outcome}"];
+            }
+
+            if (str_starts_with($lower, 'admin/master/guru_wali')) {
+                if (str_contains($lower, 'import-dapodik')) {
+                    return ['import_guru_wali_dapodik', "{$actorName} [{$activeRole}] mengimpor Anggota Guru Wali (Jenis Rombel 18) dari Excel Absensi Dapodik via {$device} — {$outcome}"];
+                }
+                return ['atur_guru_wali', "{$actorName} [{$activeRole}] mengatur daftar siswa bimbingan Guru Wali via {$device} — {$outcome}"];
+            }
+
+            if (str_starts_with($lower, 'gtk/guru-wali')) {
+                return ['bimbingan_guru_wali', "{$actorName} [{$activeRole}] mencatat/memperbarui pembinaan Siswa Bimbingan (Guru Wali) via {$device} — {$outcome}"];
+            }
+
+            if (str_starts_with($lower, 'admin/utility/dapodik') || $lower === 'admin/utility/sync_classes') {
+                if (str_contains($lower, 'bdc-pull')) {
+                    $mode = strtolower((string) $request->input('action_mode', 'commit')) === 'preview' ? 'Simulasi Preview' : 'Tarik & Simpan';
+                    $entList = is_array($request->input('entities')) ? implode(', ', $request->input('entities')) : 'semua';
+                    return ['sinkron_bdc', "{$actorName} [{$activeRole}] menjalankan {$mode} BENLUTU DATA CENTER ({$entList}) via {$device} — {$outcome}"];
+                }
+                if (str_contains($lower, 'bdc-config')) {
+                    return ['konfigurasi_bdc', "{$actorName} [{$activeRole}] menyimpan pengaturan koneksi API BENLUTU DATA CENTER via {$device} — {$outcome}"];
+                }
+                if (str_contains($lower, 'bdc-test')) {
+                    return ['tes_koneksi_bdc', "{$actorName} [{$activeRole}] menguji koneksi API BENLUTU DATA CENTER via {$device} — {$outcome}"];
+                }
+                if ($lower === 'admin/utility/sync_classes') {
+                    return ['sinkron_rombel_dapodik', "{$actorName} [{$activeRole}] menjalankan sinkronisasi otomatis Rombel & Siswa via {$device} — {$outcome}"];
+                }
+                return ['import_dapodik_excel', "{$actorName} [{$activeRole}] mengimpor data Dapodik melalui Excel manual via {$device} — {$outcome}"];
+            }
+
+            if ($lower === 'admin/utility/mobile-app') {
+                $vName = trim((string) $request->input('version_name', ''));
+                $vCode = trim((string) $request->input('version_code', ''));
+                $vLabel = $vName !== '' ? " v{$vName}" . ($vCode !== '' ? " (Build #{$vCode})" : '') : '';
+                return ['rilis_apk_android', "{$actorName} [{$activeRole}] mempublikasikan/memperbarui rilis Aplikasi Android APK{$vLabel} via {$device} — {$outcome}"];
+            }
+
+            if (str_starts_with($lower, 'admin/utility/')) {
+                if ($lower === 'admin/utility/save' && ($request->has('video_guides') || $request->input('tab') === 'video')) {
+                    return ['kelola_video_panduan', "{$actorName} [{$activeRole}] memperbarui daftar Video Panduan YouTube portal via {$device} — {$outcome}"];
+                }
+                if ($lower === 'admin/utility/clear_cache') {
+                    return ['bersihkan_cache_sistem', "{$actorName} [{$activeRole}] membersihkan cache sistem & view via {$device} — {$outcome}"];
+                }
+                if ($lower === 'admin/utility/maintenance') {
+                    return ['ubah_mode_maintenance', "{$actorName} [{$activeRole}] mengubah status Mode Pemeliharaan (Maintenance) via {$device} — {$outcome}"];
+                }
+                return ['ubah_pengaturan_sistem', "{$actorName} [{$activeRole}] memperbarui pengaturan Utility Sistem (/{$path}) via {$device} — {$outcome}"];
+            }
+
+            if (str_starts_with($lower, 'admin/kelulusan')) {
+                return ['kelola_kelulusan', "{$actorName} [{$activeRole}] memperbarui data Kelulusan / SKL siswa via {$device} — {$outcome}"];
+            }
+
             if (str_starts_with($lower, 'chat') || str_starts_with($lower, 'api/v1/chat')) {
                 if (str_contains($lower, 'read') || str_contains($lower, 'typing')) {
                     return ['chat_status', "{$actorName} [{$activeRole}] membaca percakapan chat via {$device}"];
@@ -321,10 +395,23 @@ class ActivityLogService
             'gtk/materi' => ['buka_materi_gtk', 'Membuka Modul Materi Belajar GTK'],
             'gtk/jurnal' => ['buka_jurnal_gtk', 'Membuka Modul Jurnal Mengajar GTK'],
             'gtk/jadwal' => ['lihat_jadwal_gtk', 'Melihat Jadwal Mengajar GTK'],
+            'gtk/erapor-nilai' => ['buka_erapor_nilai', 'Membuka Pengolahan Nilai & e-Rapor (GTK)'],
+            'gtk/remedial' => ['buka_remedial', 'Membuka Modul Remedial & Pengayaan'],
+            'gtk/guru-wali' => ['buka_guru_wali_gtk', 'Membuka Daftar Siswa Bimbingan (Guru Wali)'],
+            'admin/erapor-nilai' => ['buka_erapor_nilai', 'Membuka Pengolahan Nilai & e-Rapor (Admin)'],
+            'admin/master/guru_wali' => ['buka_master_guru_wali', 'Membuka Manajemen Guru Wali'],
+            'admin/utility/dapodik' => ['buka_sinkron_dapodik', 'Membuka Halaman Sinkronisasi Dapodik & BDC'],
+            'admin/utility' => ['buka_utility_sistem', 'Membuka Utility, Rilis APK & Video Panduan'],
+            'admin/kelulusan' => ['buka_kelulusan', 'Membuka Manajemen Kelulusan & SKL'],
             'chat' => ['buka_chat', 'Membuka Ruang Chat Sekolah'],
             'notifications' => ['buka_notifikasi', 'Membuka Pusat Pemberitahuan'],
             'profile' => ['buka_profil_akun', 'Membuka Halaman Profil Akun'],
         ];
+
+        if (str_contains($lower, 'erapor-nilai/') && (str_contains($lower, 'export-excel') || str_contains($lower, 'download-template'))) {
+            $jenis = str_contains($lower, '/tp/') ? 'Template TP e-Rapor' : (str_contains($lower, 'download-template') ? 'Template Nilai Harian' : 'Nilai e-Rapor Resmi');
+            return ['ekspor_erapor', "{$actorName} [{$activeRole}] mengunduh/ekspor {$jenis} via {$device}"];
+        }
 
         if (isset($visitMap[$lower])) {
             [$act, $label] = $visitMap[$lower];

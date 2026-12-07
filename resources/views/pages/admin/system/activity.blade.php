@@ -1,22 +1,37 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="space-y-6" x-data="{ detailModal: null }" @keydown.escape.window="detailModal = null">
+<div class="space-y-6" x-data="{ detailModal: null, clearModal: false }" @keydown.escape.window="detailModal = null; clearModal = false">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">{{ $title }}</h2>
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                Rekam jejak lengkap aktivitas login, absensi, ubah foto/profil, ganti password, chat, pembelajaran, dan navigasi GTK maupun Siswa.
+                Rekam jejak lengkap aktivitas login, absensi, ubah foto/profil, e-Rapor &amp; asesmen, Guru Wali, sinkronisasi BDC/Dapodik, rilis APK/video panduan, chat, dan navigasi.
             </p>
         </div>
-        <form action="{{ route('admin.activity.clear') }}" method="POST" onsubmit="return confirm('Hapus log aktivitas lebih lama dari 30 hari?')">
-            @csrf
-            <input type="hidden" name="days" value="30">
-            <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl border border-error-200 bg-error-50 px-3.5 py-2 text-xs font-semibold text-error-700 hover:bg-error-100 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-400 cursor-pointer transition">
-                <x-svg.trash class="size-3.5" />
-                <span>Bersihkan Log &gt; 30 Hari</span>
-            </button>
-        </form>
+        <button type="button" @click="clearModal = true" class="inline-flex items-center gap-1.5 rounded-xl border border-error-200 bg-error-50 px-3.5 py-2 text-xs font-semibold text-error-700 hover:bg-error-100 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-400 cursor-pointer transition">
+            <x-svg.trash class="size-3.5" />
+            <span>Bersihkan Log &gt; 30 Hari</span>
+        </button>
+    </div>
+
+    <!-- Modal Konfirmasi Bersihkan Log -->
+    <div x-cloak x-show="clearModal" class="fixed inset-0 z-99999 flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-xs" @click="clearModal = false"></div>
+        <div class="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
+            <div class="p-5">
+                <h3 class="text-base font-bold text-gray-900 dark:text-white">Bersihkan Log Aktivitas Lama?</h3>
+                <p class="mt-1.5 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+                    Seluruh catatan log aktivitas yang berumur lebih dari <strong>30 hari</strong> akan dihapus permanen untuk menjaga kinerja database. Log 30 hari terakhir tetap tersimpan.
+                </p>
+            </div>
+            <form action="{{ route('admin.activity.clear') }}" method="POST" class="flex items-center justify-end gap-2 border-t border-gray-100 bg-gray-50/70 px-5 py-3.5 dark:border-gray-800 dark:bg-white/[0.02]">
+                @csrf
+                <input type="hidden" name="days" value="30">
+                <button type="button" @click="clearModal = false" class="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 cursor-pointer">Batal</button>
+                <button type="submit" class="rounded-xl bg-error-600 px-4 py-2 text-xs font-semibold text-white hover:bg-error-700 cursor-pointer">Ya, Bersihkan Log</button>
+            </form>
+        </div>
     </div>
 
     @if(session('success'))
@@ -64,7 +79,9 @@
                     <option value="auth" {{ ($selectedCategory ?? '') === 'auth' ? 'selected' : '' }}>Login &amp; Logout</option>
                     <option value="absensi" {{ ($selectedCategory ?? '') === 'absensi' ? 'selected' : '' }}>Absensi (Masuk/Pulang/Izin)</option>
                     <option value="profil" {{ ($selectedCategory ?? '') === 'profil' ? 'selected' : '' }}>Profil, Foto, Wajah &amp; Sandi</option>
-                    <option value="pembelajaran" {{ ($selectedCategory ?? '') === 'pembelajaran' ? 'selected' : '' }}>Materi, Jurnal, Jadwal &amp; Nilai</option>
+                    <option value="pembelajaran" {{ ($selectedCategory ?? '') === 'pembelajaran' ? 'selected' : '' }}>Materi, Jurnal, e-Rapor, Nilai &amp; Remedial</option>
+                    <option value="sinkron" {{ ($selectedCategory ?? '') === 'sinkron' ? 'selected' : '' }}>Sinkronisasi BDC / Dapodik &amp; Guru Wali</option>
+                    <option value="sistem" {{ ($selectedCategory ?? '') === 'sistem' ? 'selected' : '' }}>Rilis APK, Video Panduan, Kelulusan &amp; Sistem</option>
                     <option value="chat" {{ ($selectedCategory ?? '') === 'chat' ? 'selected' : '' }}>Chat &amp; Pesan</option>
                     <option value="halaman" {{ ($selectedCategory ?? '') === 'halaman' ? 'selected' : '' }}>Navigasi Halaman</option>
                 </select>

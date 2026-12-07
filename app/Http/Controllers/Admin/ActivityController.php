@@ -59,7 +59,27 @@ class ActivityController extends Controller
                     $q->where('activity_logs.action', 'like', '%materi%')
                         ->orWhere('activity_logs.action', 'like', '%jurnal%')
                         ->orWhere('activity_logs.action', 'like', '%jadwal%')
-                        ->orWhere('activity_logs.action', 'like', '%nilai%');
+                        ->orWhere('activity_logs.action', 'like', '%nilai%')
+                        ->orWhere('activity_logs.action', 'like', '%erapor%')
+                        ->orWhere('activity_logs.action', 'like', '%tp%')
+                        ->orWhere('activity_logs.action', 'like', '%remedial%')
+                        ->orWhere('activity_logs.action', 'like', '%skema%')
+                        ->orWhere('activity_logs.action', 'like', '%bimbingan%');
+                }),
+                'sinkron' => $query->where(function ($q) {
+                    $q->where('activity_logs.action', 'like', '%bdc%')
+                        ->orWhere('activity_logs.action', 'like', '%dapodik%')
+                        ->orWhere('activity_logs.action', 'like', '%guru_wali%')
+                        ->orWhere('activity_logs.action', 'like', '%rombel%');
+                }),
+                'sistem' => $query->where(function ($q) {
+                    $q->where('activity_logs.action', 'like', '%apk%')
+                        ->orWhere('activity_logs.action', 'like', '%video_panduan%')
+                        ->orWhere('activity_logs.action', 'like', '%utility%')
+                        ->orWhere('activity_logs.action', 'like', '%pengaturan%')
+                        ->orWhere('activity_logs.action', 'like', '%cache%')
+                        ->orWhere('activity_logs.action', 'like', '%maintenance%')
+                        ->orWhere('activity_logs.action', 'like', '%kelulusan%');
                 }),
                 'chat' => $query->where('activity_logs.action', 'like', '%chat%'),
                 'halaman' => $query->where(function ($q) {
@@ -188,6 +208,21 @@ class ActivityController extends Controller
         }
         if (str_contains($a, 'foto') || str_contains($a, 'profil') || str_contains($a, 'wajah') || str_contains($a, 'akun')) {
             return ['label' => 'Profil & Foto', 'tone' => 'blue'];
+        }
+        if (str_contains($a, 'bdc') || str_contains($a, 'dapodik') || str_contains($a, 'rombel')) {
+            return ['label' => 'Sinkron BDC/Dapodik', 'tone' => 'brand'];
+        }
+        if (str_contains($a, 'guru_wali') || str_contains($a, 'bimbingan')) {
+            return ['label' => 'Guru Wali', 'tone' => 'blue'];
+        }
+        if (str_contains($a, 'erapor') || str_contains($a, 'remedial') || str_contains($a, 'skema') || str_contains($a, 'tp_')) {
+            return ['label' => 'e-Rapor & Nilai', 'tone' => 'brand'];
+        }
+        if (str_contains($a, 'apk') || str_contains($a, 'video_panduan')) {
+            return ['label' => 'APK & Panduan', 'tone' => 'warning'];
+        }
+        if (str_contains($a, 'kelulusan')) {
+            return ['label' => 'Kelulusan', 'tone' => 'success'];
         }
         if (str_contains($a, 'materi') || str_contains($a, 'jurnal') || str_contains($a, 'nilai') || str_contains($a, 'jadwal')) {
             return ['label' => 'Akademik', 'tone' => 'brand'];
