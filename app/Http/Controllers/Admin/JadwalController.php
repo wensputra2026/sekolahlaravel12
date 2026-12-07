@@ -66,6 +66,7 @@ class JadwalController extends Controller
         ))->appends($request->query());
 
         $kelasList = Kelas::query()
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('kelas', 'status'), fn ($q) => $q->where('status', 'aktif'))
             ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
             ->orderBy('nama', 'asc')
             ->get();
@@ -77,16 +78,53 @@ class JadwalController extends Controller
             ->orderBy('id', 'desc')
             ->get();
 
+        // Plotting Guru Mapel otomatis dari Data GTK / Dapodik untuk TA aktif (tinggal tetapkan Hari & Jam)
+        $allPlottings = GuruMapel::query()
+            ->with(['gtk', 'mataPelajaran', 'kelas'])
+            ->withCount('jadwalPelajaran')
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('kelas', 'status'), fn ($q) => $q->whereHas('kelas', fn ($kq) => $kq->where('status', 'aktif')))
+            ->when($request->filled('kelas_id'), fn ($q) => $q->where('kelas_id', (int) $request->kelas_id))
+            ->when($request->filled('gtk_id'), fn ($q) => $q->where('gtk_id', (int) $request->gtk_id))
+            ->when($request->filled('mapel_id'), fn ($q) => $q->where('mata_pelajaran_id', (int) $request->mapel_id))
+            ->get()
+            ->sortBy(fn ($gm) => sprintf('%s|%s|%s', strtolower($gm->kelas?->nama ?? ''), strtolower($gm->mataPelajaran?->nama ?? ''), strtolower($gm->gtk?->nama ?? '')))
+            ->values();
+
+        $unscheduledCount = $allPlottings->where('jadwal_pelajaran_count', 0)->count();
+
+        $requestedView = (string) $request->get('view', '');
+        if ($requestedView === '' && $allYearJadwal->isEmpty() && $allPlottings->isNotEmpty()) {
+            $viewMode = 'plotting';
+        } elseif (in_array($requestedView, ['table', 'grid', 'plotting'], true)) {
+            $viewMode = $requestedView;
+        } else {
+            $viewMode = 'table';
+        }
+
+        // Resolve matching endpoint prefix so both Admin & Tata Usaha can save/update/delete schedules
+        $path = trim($request->path(), '/');
+        if (str_starts_with($path, 'gtk/tata-usaha/jadwal')) {
+            $jadwalBaseUrl = url('gtk/tata-usaha/jadwal');
+        } elseif (str_starts_with($path, 'gtk/tata_usaha/jadwal')) {
+            $jadwalBaseUrl = url('gtk/tata_usaha/jadwal');
+        } else {
+            $jadwalBaseUrl = url('admin/master/jadwal');
+        }
+
         return view('pages.admin.master.jadwal.index', [
             'title' => 'Jadwal Pelajaran',
             'jadwal' => $jadwal,
             'gridItems' => $afterStatus,
-            'view_mode' => $request->get('view', 'table') === 'grid' ? 'grid' : 'table',
+            'view_mode' => $viewMode,
             'summary' => $summary,
             'kelasList' => $kelasList,
             'gtkList' => $gtkList,
             'mapelList' => $mapelList,
             'otherYears' => $otherYears,
+            'allPlottings' => $allPlottings,
+            'unscheduledCount' => $unscheduledCount,
+            'jadwalBaseUrl' => $jadwalBaseUrl,
             'slotPresets' => self::SLOT_PRESETS,
             'hariList' => self::HARI_LIST,
             'active_year' => $activeYear,

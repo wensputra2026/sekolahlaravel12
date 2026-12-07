@@ -30,4 +30,9 @@ class GuruMapel extends Model
     {
         return $this->belongsTo(TahunAjaran::class, 'tahun_ajaran_id');
     }
+
+    public function jadwalPelajaran()
+    {
+        return $this->hasMany(JadwalPelajaran::class, 'guru_mapel_id');
+    }
 }

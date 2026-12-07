@@ -296,6 +296,10 @@ Route::prefix('gtk')->group(function () {
             Route::get('/gtk', [GtkController::class, 'index']);
             Route::get('/siswa', [SiswaController::class, 'index']);
             Route::get('/jadwal', [JadwalController::class, 'index']);
+            Route::post('/jadwal/store', [JadwalController::class, 'store']);
+            Route::post('/jadwal/check-conflict', [JadwalController::class, 'checkConflictAjax']);
+            Route::match(['post', 'put', 'patch'], '/jadwal/update/{id}', [JadwalController::class, 'update']);
+            Route::match(['post', 'delete'], '/jadwal/delete/{id}', [JadwalController::class, 'destroy']);
             Route::get('/guru-wali', [GuruWaliController::class, 'index']);
             Route::get('/jurnal', [MonitoringController::class, 'jurnal']);
             Route::get('/asesmen', [MonitoringController::class, 'asesmen']);

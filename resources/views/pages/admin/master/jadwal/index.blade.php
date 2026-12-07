@@ -13,8 +13,16 @@
             </p>
         </div>
 
-        <!-- Mode Toggle: Tabel vs Grid Mingguan -->
-        <div class="inline-flex rounded-xl border border-gray-200 bg-white p-1 dark:border-gray-800 dark:bg-gray-900">
+        <!-- Mode Toggle: Plotting GTK vs Tabel vs Grid Mingguan -->
+        <div class="inline-flex flex-wrap rounded-xl border border-gray-200 bg-white p-1 dark:border-gray-800 dark:bg-gray-900">
+            <a href="{{ request()->fullUrlWithQuery(['view' => 'plotting']) }}"
+               class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $view_mode === 'plotting' ? 'bg-brand-500 text-white shadow-theme-xs' : 'text-gray-600 hover:text-gray-900 dark:text-gray-400' }}">
+                <x-svg.users class="size-3.5" />
+                <span>Atur dari GTK</span>
+                @if(($unscheduledCount ?? 0) > 0)
+                    <span class="rounded-full px-1.5 py-0.5 text-[10px] font-bold {{ $view_mode === 'plotting' ? 'bg-white/20 text-white' : 'bg-warning-100 text-warning-700 dark:bg-warning-500/20 dark:text-warning-300' }}">{{ $unscheduledCount }}</span>
+                @endif
+            </a>
             <a href="{{ request()->fullUrlWithQuery(['view' => 'table']) }}"
                class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $view_mode === 'table' ? 'bg-brand-500 text-white shadow-theme-xs' : 'text-gray-600 hover:text-gray-900 dark:text-gray-400' }}">
                 <x-svg.list class="size-3.5" />
@@ -66,8 +74,19 @@
         <!-- Top Action Bar -->
         <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 border-b border-gray-100 dark:border-gray-800">
             <div>
-                <h3 class="text-sm font-bold text-gray-900 dark:text-white">{{ $view_mode === 'grid' ? 'Grid Jadwal Mingguan' : 'Daftar Jadwal Pelajaran' }}</h3>
-                <p class="text-[11px] text-gray-500 dark:text-gray-400">Total {{ $jadwal->total() }} jadwal ditemukan</p>
+                <h3 class="text-sm font-bold text-gray-900 dark:text-white">
+                    {{ $view_mode === 'plotting' ? 'Plotting Otomatis dari Data GTK (Atur Hari & Jam)' : ($view_mode === 'grid' ? 'Grid Jadwal Mingguan' : 'Daftar Jadwal Pelajaran') }}
+                </h3>
+                <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                    @if($view_mode === 'plotting')
+                        {{ $allPlottings->count() }} plotting GTK &bull; {{ $unscheduledCount }} belum ditetapkan Hari &amp; Jam
+                    @else
+                        Total {{ $jadwal->total() }} jadwal ditemukan
+                        @if(($unscheduledCount ?? 0) > 0)
+                            &bull; <a href="{{ request()->fullUrlWithQuery(['view' => 'plotting']) }}" class="font-semibold text-brand-600 hover:underline">{{ $unscheduledCount }} plotting GTK belum dijadwalkan &rarr;</a>
+                        @endif
+                    @endif
+                </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
@@ -130,7 +149,9 @@
             </form>
         </div>
 
-        @if($view_mode === 'grid')
+        @if($view_mode === 'plotting')
+            @include('pages.admin.master.jadwal.partials._plotting')
+        @elseif($view_mode === 'grid')
             @include('pages.admin.master.jadwal.partials._grid')
         @else
             <!-- Table View -->
@@ -183,7 +204,7 @@
                                                 class="rounded-lg border border-gray-200 bg-white p-2 text-gray-600 hover:border-brand-500 hover:text-brand-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 cursor-pointer">
                                             <x-svg.edit class="size-4" />
                                         </button>
-                                        <form action="{{ route('admin.master.jadwal.destroy', $row->id) }}" method="POST" onsubmit="return confirm('Hapus jadwal pelajaran ini?')" class="inline">
+                                        <form action="{{ ($jadwalBaseUrl ?? url('admin/master/jadwal')) . '/delete/' . $row->id }}" method="POST" onsubmit="return confirm('Hapus jadwal pelajaran ini?')" class="inline">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" title="Hapus" class="rounded-lg border border-gray-200 bg-white p-2 text-error-500 hover:border-error-500 hover:bg-error-50 dark:border-gray-700 dark:bg-gray-900 dark:text-error-400 cursor-pointer">
@@ -211,9 +232,10 @@
 
 <script>
 window.__jadwalPage = function () {
-    const storeUrl = @js(route('admin.master.jadwal.store'));
-    const updateBase = @js(url('admin/master/jadwal/update'));
-    const checkUrl = @js(route('admin.master.jadwal.check_conflict'));
+    const baseUrl = @js($jadwalBaseUrl ?? url('admin/master/jadwal'));
+    const storeUrl = baseUrl + '/store';
+    const updateBase = baseUrl + '/update';
+    const checkUrl = baseUrl + '/check-conflict';
     const defaultKelas = @js((string) ($selected_kelas ?? ''));
     const defaultGtk = @js((string) ($selected_gtk ?? ''));
     const defaultMapel = @js((string) ($selected_mapel ?? ''));
