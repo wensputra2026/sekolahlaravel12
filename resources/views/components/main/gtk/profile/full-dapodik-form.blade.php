@@ -322,7 +322,7 @@
                             tabKey="mengajar"
                             name="guru_mapel"
                             title="Tugas Mengajar (Plotting Guru Mapel)"
-                            subtitle="Penugasan mata pelajaran &amp; kelas pada Tahun Ajaran aktif {{ $active_year?->year }} ({{ $active_year?->semester }})."
+                            subtitle="Penugasan mata pelajaran & kelas pada Tahun Ajaran aktif {{ $active_year?->year }} ({{ $active_year?->semester }})."
                             :rows="$assignedMapel"
                             emptyText="Belum ada tugas mengajar pada Tahun Ajaran aktif."
                             :columns="[

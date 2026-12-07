@@ -27,6 +27,9 @@ class BenlutuDataCenterSyncService
 {
     public const VALID_ENTITIES = ['school', 'subjects', 'gtk', 'rombels', 'siswa', 'alumni', 'sarpras'];
 
+    /** @var array<int, array<int, array<string, mixed>>> Buffered teaching_assignments keyed by local gtk_id */
+    private array $pendingTeachingAssignments = [];
+
     /**
      * Resolve effective BDC API configuration (DB `settings` overrides `.env` / `config/services.php`).
      */
@@ -259,8 +262,10 @@ class BenlutuDataCenterSyncService
 
         $client = $this->httpClient($cfg['url'], $cfg['token'], $cfg['timeout'], $cfg['verify_ssl']);
 
+        $this->pendingTeachingAssignments = [];
+
         $runner = function () use ($selected, $client, $targetYearId, $syncGtkDetails, &$report): void {
-            // Execute in strict dependency order: school -> gtk -> rombels -> siswa -> alumni -> sarpras
+            // Execute in strict dependency order: school -> subjects -> gtk -> rombels -> siswa -> alumni -> sarpras
             foreach (self::VALID_ENTITIES as $entity) {
                 if (!in_array($entity, $selected, true)) {
                     continue;
@@ -292,6 +297,16 @@ class BenlutuDataCenterSyncService
                         'error'     => $e->getMessage(),
                     ];
                     $report['errors'][] = strtoupper($entity) . ': ' . $e->getMessage();
+                }
+            }
+
+            // Sync buffered Tugas Mengajar (Plotting Guru Mapel) after rombels & subjects are ready
+            if ($this->pendingTeachingAssignments !== [] && $targetYearId) {
+                $gmSynced = $this->flushTeachingAssignments($targetYearId);
+                if ($gmSynced > 0 && isset($report['entities']['gtk'])) {
+                    $prevNote = (string) ($report['entities']['gtk']['note'] ?? '');
+                    $gmNote = "{$gmSynced} tugas mengajar (plotting guru mapel) disinkronkan.";
+                    $report['entities']['gtk']['note'] = trim(($prevNote !== '' ? $prevNote . ' ' : '') . $gmNote);
                 }
             }
         };
@@ -613,12 +628,15 @@ class BenlutuDataCenterSyncService
                 $stats['created']++;
             }
 
-            // Optionally pull F-PTK detail history + education/rank histories for this teacher
+            // Optionally pull F-PTK detail history + education/rank histories + teaching assignments for this teacher
             // Uses inline batch payload from ?include_details=1 (1 HTTP call total, prevents VPS 502 timeouts),
             // falling back to per-teacher GET /teachers/{id} only if server is on an older version.
             if ($syncDetails && !empty($t['id'])) {
                 if (array_key_exists('detail_records', $t)) {
                     $historySynced += $this->syncGtkFullDetailPayload($gtk, $gtkCols, $t);
+                    if (!empty($t['teaching_assignments']) && is_array($t['teaching_assignments'])) {
+                        $this->pendingTeachingAssignments[(int) $gtk->id] = $t['teaching_assignments'];
+                    }
                 } else {
                     try {
                         $detailRes = $client->get('/teachers/' . (int) $t['id'], ['mode' => 'full']);
@@ -626,6 +644,9 @@ class BenlutuDataCenterSyncService
                             $detailData = $detailRes->json('data') ?? [];
                             if (is_array($detailData)) {
                                 $historySynced += $this->syncGtkFullDetailPayload($gtk, $gtkCols, $detailData);
+                                if (!empty($detailData['teaching_assignments']) && is_array($detailData['teaching_assignments'])) {
+                                    $this->pendingTeachingAssignments[(int) $gtk->id] = $detailData['teaching_assignments'];
+                                }
                             }
                         }
                     } catch (\Throwable) {
@@ -1088,6 +1109,116 @@ class BenlutuDataCenterSyncService
         }
 
         return false;
+    }
+
+    /**
+     * Sync buffered active-semester teaching assignments into `guru_mapel` (non-destructive insert-if-missing).
+     */
+    private function flushTeachingAssignments(int $targetYearId): int
+    {
+        if (!Schema::hasTable('guru_mapel') || !Schema::hasTable('mata_pelajaran') || !Schema::hasTable('kelas')) {
+            return 0;
+        }
+
+        $gmCols = array_flip(Schema::getColumnListing('guru_mapel'));
+
+        // Map subjects by lowercase cleaned name and uppercase code
+        $mapelByNama = [];
+        $mapelByKode = [];
+        foreach (DB::table('mata_pelajaran')->get(['id', 'kode', 'nama']) as $m) {
+            if (!empty($m->nama)) $mapelByNama[mb_strtolower(trim((string) $m->nama))] = (int) $m->id;
+            if (!empty($m->kode)) $mapelByKode[strtoupper(trim((string) $m->kode))] = (int) $m->id;
+        }
+
+        // Map active classes in target year by normalized name + compact shorthand (e.g. "xi-m-1" -> kelas_id)
+        $kelasByNama = [];
+        $kelasByShort = [];
+        $kelasQuery = DB::table('kelas')->where('tahun_ajaran_id', $targetYearId);
+        if (Schema::hasColumn('kelas', 'status')) {
+            $kelasQuery->where('status', 'aktif');
+        }
+        foreach ($kelasQuery->get(['id', 'nama']) as $k) {
+            $kn = mb_strtolower(trim((string) $k->nama));
+            $kelasByNama[$kn] = (int) $k->id;
+            if (preg_match('/^(x|xi|xii)\s+(?:merdeka|m)\s+(\d+)$/i', $kn, $km)) {
+                $kelasByShort[strtolower($km[1]) . '-m-' . $km[2]] = (int) $k->id;
+            }
+        }
+
+        // Preload existing guru_mapel keys for target year
+        $existingSet = [];
+        foreach (DB::table('guru_mapel')->where('tahun_ajaran_id', $targetYearId)->get(['gtk_id', 'mata_pelajaran_id', 'kelas_id']) as $gm) {
+            $existingSet["{$gm->gtk_id}|{$gm->mata_pelajaran_id}|{$gm->kelas_id}"] = true;
+        }
+
+        $inserted = 0;
+        foreach ($this->pendingTeachingAssignments as $gtkId => $rows) {
+            foreach ($rows as $row) {
+                $rawSubject = $this->cleanStr($row['subject_name'] ?? null);
+                $rawCode = $this->cleanStr($row['subject_code'] ?? null);
+                $rawRombel = $this->cleanStr($row['rombel_name'] ?? null);
+                if (!$rawSubject || !$rawRombel) {
+                    continue;
+                }
+
+                // Resolve Kelas ID (direct match or extract "X/XI/XII-M-N" from Tingkat Lanjut / Koding rombel name)
+                $rkLower = mb_strtolower($rawRombel);
+                $kelasId = $kelasByNama[$rkLower] ?? null;
+                if (!$kelasId && preg_match('/\b(x|xi|xii)[-\s]+(?:merdeka|m)[-\s]+(\d+)\b/i', $rawRombel, $rm)) {
+                    $shortKey = strtolower($rm[1]) . '-m-' . $rm[2];
+                    $kelasId = $kelasByShort[$shortKey] ?? null;
+                }
+                if (!$kelasId) {
+                    continue;
+                }
+
+                // Resolve Mata Pelajaran ID (matches syncSubjects cleaning rules)
+                $cleanSubject = trim((string) preg_replace('/\s+TL\s+(X|XI|XII)[-\sA-Z0-9]*$/i', ' Tingkat Lanjut', $rawSubject));
+                $isTlRombel = (bool) preg_match('/\bTL\b/i', $rawRombel);
+                $mapelId = null;
+                if ($isTlRombel) {
+                    $mapelId = $mapelByNama[mb_strtolower($cleanSubject . ' Tingkat Lanjut')]
+                        ?? $mapelByNama[mb_strtolower($cleanSubject)]
+                        ?? null;
+                }
+                if (!$mapelId) {
+                    $mapelId = $mapelByNama[mb_strtolower($cleanSubject)]
+                        ?? ($rawCode ? ($mapelByKode[strtoupper($rawCode)] ?? null) : null)
+                        ?? $mapelByNama[mb_strtolower($rawSubject)]
+                        ?? null;
+                }
+                if (!$mapelId) {
+                    continue;
+                }
+
+                $pairKey = "{$gtkId}|{$mapelId}|{$kelasId}";
+                if (isset($existingSet[$pairKey])) {
+                    continue;
+                }
+
+                $ins = [
+                    'gtk_id'            => $gtkId,
+                    'mata_pelajaran_id' => $mapelId,
+                    'kelas_id'          => $kelasId,
+                    'tahun_ajaran_id'   => $targetYearId,
+                ];
+                if (isset($gmCols['kkm'])) {
+                    $ins['kkm'] = 75;
+                }
+                if (isset($gmCols['created_at'])) {
+                    $ins['created_at'] = now();
+                }
+                if (isset($gmCols['updated_at'])) {
+                    $ins['updated_at'] = now();
+                }
+
+                DB::table('guru_mapel')->insert($ins);
+                $existingSet[$pairKey] = true;
+                $inserted++;
+            }
+        }
+
+        return $inserted;
     }
 
     /**
