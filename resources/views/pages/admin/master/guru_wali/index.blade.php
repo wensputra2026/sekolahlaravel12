@@ -112,10 +112,16 @@
                             </td>
                             <td class="px-5 py-4 text-center">
                                 @if($row->anak_wali_count > 0)
-                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-600 border border-brand-200 dark:bg-brand-500/10 dark:text-brand-400 dark:border-brand-500/20">
+                                    <button type="button"
+                                        data-id="{{ $row->id }}"
+                                        data-nama="{{ $row->nama }}"
+                                        data-nip="{{ $row->nip ?: ($row->nuptk ?: '-') }}"
+                                        @click="openView($el.dataset.id, $el.dataset.nama, $el.dataset.nip)"
+                                        title="Klik untuk melihat daftar siswa bimbingan"
+                                        class="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-600 border border-brand-200 hover:bg-brand-100 hover:border-brand-300 dark:bg-brand-500/10 dark:text-brand-400 dark:border-brand-500/20 dark:hover:bg-brand-500/20 transition cursor-pointer">
                                         <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
                                         {{ $row->anak_wali_count }} Siswa
-                                    </span>
+                                    </button>
                                 @else
                                     <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">
                                         0 Siswa
@@ -123,14 +129,25 @@
                                 @endif
                             </td>
                             <td class="px-5 py-4 text-end">
-                                <button type="button"
-                                    data-id="{{ $row->id }}"
-                                    data-nama="{{ $row->nama }}"
-                                    @click="openAssign($el.dataset.id, $el.dataset.nama)"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-theme-xs transition cursor-pointer">
-                                    <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
-                                    <span>Atur Anak Wali</span>
-                                </button>
+                                <div class="inline-flex items-center justify-end gap-1.5">
+                                    <button type="button"
+                                        data-id="{{ $row->id }}"
+                                        data-nama="{{ $row->nama }}"
+                                        data-nip="{{ $row->nip ?: ($row->nuptk ?: '-') }}"
+                                        @click="openView($el.dataset.id, $el.dataset.nama, $el.dataset.nip)"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 hover:border-brand-300 hover:text-brand-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300 shadow-theme-xs transition cursor-pointer">
+                                        <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                                        <span>Lihat Siswa</span>
+                                    </button>
+                                    <button type="button"
+                                        data-id="{{ $row->id }}"
+                                        data-nama="{{ $row->nama }}"
+                                        @click="openAssign($el.dataset.id, $el.dataset.nama)"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-theme-xs transition cursor-pointer">
+                                        <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                                        <span>Atur Anak Wali</span>
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     @empty
@@ -148,6 +165,7 @@
         </div>
     </div>
 
+    @include('pages.admin.master.guru_wali.partials._modal-view')
     @include('pages.admin.master.guru_wali.partials._modal-assign')
 </div>
 
@@ -156,6 +174,11 @@ window.__masterGuruWaliPage = function () {
     const jsonBase = @js(url('admin/master/guru_wali/json'));
     const saveBase = @js(url('admin/master/guru_wali/save'));
     return {
+        viewModal: false,
+        viewLoading: false,
+        viewSearch: '',
+        assignedStudents: [],
+        guruNip: '-',
         assignModal: false,
         loading: false,
         guruId: null,
@@ -165,6 +188,34 @@ window.__masterGuruWaliPage = function () {
         selectedIds: [],
         searchText: '',
         onlyUnassigned: false,
+        async openView(id, nama, nip) {
+            this.guruId = Number(id);
+            this.guruNama = nama || '';
+            this.guruNip = nip || '-';
+            this.viewSearch = '';
+            this.assignedStudents = [];
+            this.viewModal = true;
+            this.viewLoading = true;
+            try {
+                const res = await fetch(jsonBase + '/' + id, { headers: { 'Accept': 'application/json' } });
+                const d = await res.json();
+                if (d.guru && d.guru.nip) this.guruNip = d.guru.nip;
+                this.assignedStudents = d.assigned_students || (d.students || []).filter((s) => Number(s.guru_wali_id) === Number(id));
+            } catch (_) {
+                this.assignedStudents = [];
+            }
+            this.viewLoading = false;
+        },
+        filteredAssigned() {
+            const q = this.viewSearch.trim().toLowerCase();
+            if (!q) return this.assignedStudents;
+            return this.assignedStudents.filter((st) => {
+                return (st.nama || '').toLowerCase().includes(q)
+                    || (st.nisn || '').toLowerCase().includes(q)
+                    || (st.nipd || '').toLowerCase().includes(q)
+                    || (st.kelas || '').toLowerCase().includes(q);
+            });
+        },
         async openAssign(id, nama) {
             this.guruId = Number(id);
             this.guruNama = nama;

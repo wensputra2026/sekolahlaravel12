@@ -55,15 +55,31 @@ class GuruWaliController extends Controller
                 'id' => (int) $s->id,
                 'nama' => $s->nama,
                 'nisn' => $s->nisn ?: '-',
+                'nipd' => $s->nipd ?: '-',
+                'jk' => $s->jk ?: '-',
                 'kelas' => $s->kelas?->nama ?: '-',
                 'guru_wali_id' => $s->guru_wali_id ? (int) $s->guru_wali_id : null,
             ])
             ->values();
 
+        $assigned = $students
+            ->where('guru_wali_id', (int) $id_gtk)
+            ->sortBy([
+                ['kelas', 'asc'],
+                ['nama', 'asc'],
+            ])
+            ->values();
+
         return response()->json([
             'status' => 'ok',
-            'guru' => ['id' => $gtk->id, 'nama' => $gtk->nama],
-            'selected_ids' => $students->where('guru_wali_id', (int) $id_gtk)->pluck('id')->values(),
+            'guru' => [
+                'id' => $gtk->id,
+                'nama' => $gtk->nama,
+                'nip' => $gtk->nip ?: ($gtk->nuptk ?: '-'),
+                'jabatan' => $gtk->jabatan ?: 'Guru Mata Pelajaran',
+            ],
+            'selected_ids' => $assigned->pluck('id')->values(),
+            'assigned_students' => $assigned,
             'students' => $students,
         ]);
     }
