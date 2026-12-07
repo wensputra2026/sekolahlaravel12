@@ -153,7 +153,7 @@ class ImageOptimizationService
 
         $mtime = @filemtime($absSource) ?: 0;
         $fsize = @filesize($absSource) ?: 0;
-        $hash = md5($absSource . '|' . $mtime . '|' . $fsize . '|v2');
+        $hash = md5($absSource . '|' . $mtime . '|' . $fsize . '|v3');
         $cacheFile = 'og_' . $hash . '.jpg';
         $cacheAbs = $cacheDir . DIRECTORY_SEPARATOR . $cacheFile;
         $cacheUrl = asset('uploads/og-cache/' . $cacheFile);
@@ -188,9 +188,10 @@ class ImageOptimizationService
         $srcAspect = $srcW / $srcH;
         $targetAspect = $targetW / $targetH;
 
-        if ($srcAspect < 1.15) {
-            // Square logo or portrait photo: fit centered with clean breathing room so nothing gets cropped
-            $pad = 40;
+        if ($srcAspect < 1.65) {
+            // Square logos, portraits, and 4:3/3:2 posters or school maps:
+            // fit centered cleanly without cropping header titles or bottom legends
+            $pad = $srcAspect < 1.15 ? 36 : 12;
             $availW = $targetW - ($pad * 2);
             $availH = $targetH - ($pad * 2);
             $fitScale = min($availW / $srcW, $availH / $srcH);
@@ -200,7 +201,7 @@ class ImageOptimizationService
             $dstY = (int) round(($targetH - $drawH) / 2);
             imagecopyresampled($canvas, $src, $dstX, $dstY, 0, 0, $drawW, $drawH, $srcW, $srcH);
         } else {
-            // Landscape photo / banner / school map: cover-crop cleanly to fill 1200x630
+            // Wide 16:9 photos & banners: cover-crop cleanly to fill 1200x630 edge-to-edge
             if ($srcAspect > $targetAspect) {
                 $cropH = $srcH;
                 $cropW = (int) round($srcH * $targetAspect);
