@@ -342,6 +342,8 @@ Route::prefix('gtk')->group(function () {
     Route::prefix('sarpras')->group(function () {
         Route::get('/', [SarprasController::class, 'index'])->name('gtk.sarpras.index');
         Route::post('/sync-bdc', [SarprasController::class, 'syncFromBdc'])->name('gtk.sarpras.sync_bdc');
+        Route::get('/export/excel/{type}', [SarprasController::class, 'exportExcel'])->name('gtk.sarpras.export.excel');
+        Route::get('/export/print/{type}', [SarprasController::class, 'printReport'])->name('gtk.sarpras.export.print');
         Route::post('/peminjaman/kembalikan/{id}', [SarprasController::class, 'kembalikanPeminjaman']);
         foreach (['tanah_bangunan', 'ruang', 'alat', 'angkutan', 'buku', 'komputer', 'inventaris', 'peminjaman', 'laporan_peminjaman'] as $sarType) {
             Route::get('/' . $sarType, [SarprasController::class, 'listResource'])->defaults('type', $sarType);

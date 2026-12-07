@@ -470,6 +470,83 @@
                                         @endforeach
                                     </select>
                                 @endif
+                            @elseif(($f['type'] ?? 'text') === 'combobox')
+                                @php
+                                    $cbOpts = collect($f['options'] ?? [])->map(fn ($lbl, $val) => ['value' => is_int($val) ? (string) $lbl : (string) $val, 'label' => (string) $lbl])->values()->all();
+                                    $cbByDep = [];
+                                    foreach (($f['optionsByDep'] ?? []) as $dk => $dList) {
+                                        $cbByDep[(string) $dk] = collect($dList)->map(fn ($lbl, $val) => ['value' => is_int($val) ? (string) $lbl : (string) $val, 'label' => (string) $lbl])->values()->all();
+                                    }
+                                    $cbDepField = (string) ($f['dependsOn'] ?? '');
+                                    $cbAllowCustom = (bool) ($f['allowCustom'] ?? true);
+                                @endphp
+                                <div class="relative"
+                                     x-data="{
+                                        open: false,
+                                        q: '',
+                                        opts: @js($cbOpts),
+                                        byDep: @js($cbByDep),
+                                        depField: @js($cbDepField),
+                                        allowCustom: @js($cbAllowCustom),
+                                        get activeOpts() {
+                                            if (this.depField) {
+                                                const dv = String(formData[this.depField] ?? '');
+                                                if (this.byDep[dv] !== undefined) return this.byDep[dv];
+                                            }
+                                            return this.opts;
+                                        },
+                                        get filtered() {
+                                            const kw = this.q.trim().toLowerCase();
+                                            const list = this.activeOpts;
+                                            if (!kw) return list.slice(0, 80);
+                                            return list.filter(o => o.label.toLowerCase().includes(kw) || o.value.toLowerCase().includes(kw)).slice(0, 80);
+                                        },
+                                        pick(val) {
+                                            formData['{{ $f['name'] }}'] = val;
+                                            handleFieldChange('{{ $f['name'] }}');
+                                            this.open = false;
+                                            this.q = '';
+                                        }
+                                     }"
+                                     @click.outside="open = false">
+                                    <div class="relative flex items-center">
+                                        <input type="text"
+                                               name="{{ $f['name'] }}"
+                                               x-model="formData['{{ $f['name'] }}']"
+                                               @focus="open = true; q = ''"
+                                               @input="open = true; q = $event.target.value"
+                                               autocomplete="off"
+                                               placeholder="{{ $f['placeholder'] ?? 'Ketik untuk mencari atau pilih dari daftar...' }}"
+                                               @if(!empty($f['required'])) required @endif
+                                               class="h-10 w-full rounded-xl border border-gray-200 bg-white ps-3 pe-9 text-xs text-gray-800 focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white" />
+                                        <button type="button" @click="open = !open" tabindex="-1"
+                                                class="absolute inset-y-0 end-0 flex items-center px-2.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer">
+                                            <x-svg.chevron-down class="size-4" />
+                                        </button>
+                                    </div>
+                                    <div x-show="open && (activeOpts.length > 0 || !allowCustom)" x-cloak
+                                         class="absolute start-0 z-99999 mt-1 w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+                                        <div class="border-b border-gray-100 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400 flex items-center justify-between dark:border-gray-800">
+                                            <span x-text="activeOpts.length + ' data tersedia di database'"></span>
+                                            <span x-show="allowCustom">Bisa ketik bebas</span>
+                                        </div>
+                                        <ul class="max-h-52 overflow-y-auto py-1 text-xs custom-scrollbar">
+                                            <template x-for="(o, oIdx) in filtered" :key="o.value + '_' + oIdx">
+                                                <li>
+                                                    <button type="button"
+                                                            @click="pick(o.value)"
+                                                            :class="String(formData['{{ $f['name'] }}']) === o.value ? 'bg-brand-50 text-brand-700 font-semibold dark:bg-brand-500/15 dark:text-brand-300' : 'text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800'"
+                                                            class="flex w-full items-center justify-between px-3 py-2 text-start cursor-pointer">
+                                                        <span class="truncate" x-text="o.label"></span>
+                                                    </button>
+                                                </li>
+                                            </template>
+                                            <li x-show="filtered.length === 0" class="px-3 py-2.5 text-center text-gray-400">
+                                                <span x-text="allowCustom ? 'Tidak ada di daftar — tekan Simpan untuk pakai teks ketikan Anda.' : 'Tidak ditemukan'"></span>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
                             @elseif(($f['type'] ?? 'text') === 'datalist')
                                 @php $dlId = 'dl_' . $f['name']; @endphp
                                 <input type="text" list="{{ $dlId }}" name="{{ $f['name'] }}" x-model="formData['{{ $f['name'] }}']" @input="handleFieldChange('{{ $f['name'] }}')" placeholder="{{ $f['placeholder'] ?? 'Pilih atau ketik...' }}" @if(!empty($f['required'])) required @endif class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white" />

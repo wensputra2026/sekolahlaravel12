@@ -255,17 +255,24 @@ class SarprasController extends Controller
                 ],
             ],
             'inventaris' => [
-                'table' => 'sarpras_inventaris', 'title' => 'Buku Inventaris Barang',
+                'table' => 'sarpras_inventaris', 'title' => 'Buku Inventaris Barang (KIB)',
                 'searchCols' => ['kode_barang', 'nama_barang', 'sumber_dana', 'lokasi'],
                 'hasKondisi' => false,
-                'columns' => [['key' => 'kode_barang', 'label' => 'Kode'], ['key' => 'nama_barang', 'label' => 'Nama Barang', 'class' => 'font-semibold'], ['key' => 'harga', 'label' => 'Harga', 'type' => 'money'], ['key' => 'sumber_dana', 'label' => 'Sumber Dana'], ['key' => 'lokasi', 'label' => 'Lokasi']],
+                'columns' => [
+                    ['key' => 'kode_barang', 'label' => 'Kode Barang', 'class' => 'font-mono text-xs'],
+                    ['key' => 'nama_barang', 'label' => 'Nama Barang', 'class' => 'font-semibold'],
+                    ['key' => 'tgl_pembelian', 'label' => 'Tgl Beli', 'type' => 'date'],
+                    ['key' => 'harga', 'label' => 'Harga Perolehan', 'type' => 'money'],
+                    ['key' => 'sumber_dana', 'label' => 'Sumber Dana', 'type' => 'badge'],
+                    ['key' => 'lokasi', 'label' => 'Lokasi'],
+                ],
                 'fields' => [
-                    ['name' => 'kode_barang', 'label' => 'Kode Barang', 'required' => true],
-                    ['name' => 'nama_barang', 'label' => 'Nama Barang', 'required' => true],
-                    ['name' => 'harga', 'label' => 'Harga Perolehan', 'type' => 'number', 'default' => 0],
+                    ['name' => 'kode_barang', 'label' => 'Kode Barang', 'required' => true, 'placeholder' => 'Contoh: INV-2026-001'],
+                    ['name' => 'nama_barang', 'label' => 'Nama Barang', 'required' => true, 'placeholder' => 'Contoh: Proyektor Epson EB-X500'],
+                    ['name' => 'harga', 'label' => 'Harga Perolehan (Rp)', 'type' => 'number', 'default' => 0],
                     ['name' => 'tgl_pembelian', 'label' => 'Tanggal Pembelian', 'type' => 'date', 'default' => date('Y-m-d')],
-                    ['name' => 'sumber_dana', 'label' => 'Sumber Dana', 'default' => 'BOS'],
-                    ['name' => 'lokasi', 'label' => 'Lokasi'],
+                    ['name' => 'sumber_dana', 'label' => 'Sumber Dana', 'type' => 'combobox', 'default' => 'BOS', 'options' => ['BOS', 'BOS Kinerja', 'DAK', 'APBD', 'APBN', 'Hibah', 'Komite Sekolah'], 'allowCustom' => true],
+                    ['name' => 'lokasi', 'label' => 'Lokasi / Ruangan', 'type' => 'combobox', 'options' => $this->roomOptions(), 'allowCustom' => true, 'placeholder' => 'Pilih ruangan dari database atau ketik...'],
                 ],
             ],
             'buku' => [
@@ -285,11 +292,36 @@ class SarprasController extends Controller
                 'table' => 'sarpras_peminjaman', 'title' => 'Peminjaman Sarana & Prasarana',
                 'searchCols' => ['peminjam_nama', 'peminjam_tipe', 'item_tabel', 'keterangan'],
                 'hasKondisi' => false,
-                'columns' => [['key' => 'peminjam_nama', 'label' => 'Peminjam', 'class' => 'font-semibold'], ['key' => 'item_tabel', 'label' => 'Kategori Item'], ['key' => 'jumlah', 'label' => 'Jumlah'], ['key' => 'tgl_pinjam', 'label' => 'Tgl Pinjam', 'type' => 'date'], ['key' => 'status', 'label' => 'Status', 'type' => 'badge']],
+                'columns' => [
+                    ['key' => 'peminjam_nama', 'label' => 'Peminjam', 'class' => 'font-semibold'],
+                    ['key' => 'peminjam_tipe', 'label' => 'Tipe', 'type' => 'badge'],
+                    ['key' => 'item_tabel', 'label' => 'Barang / Ruang'],
+                    ['key' => 'jumlah', 'label' => 'Jml', 'align' => 'text-center'],
+                    ['key' => 'tgl_pinjam', 'label' => 'Tgl Pinjam', 'type' => 'date'],
+                    ['key' => 'tgl_kembali_rencana', 'label' => 'Rencana Kembali', 'type' => 'date'],
+                    ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
+                ],
                 'fields' => [
-                    ['name' => 'peminjam_nama', 'label' => 'Nama Peminjam', 'required' => true],
-                    ['name' => 'peminjam_tipe', 'label' => 'Tipe Peminjam', 'type' => 'select', 'options' => ['GTK' => 'GTK', 'Siswa' => 'Siswa', 'Eksternal' => 'Eksternal']],
-                    ['name' => 'item_tabel', 'label' => 'Jenis Barang / Ruang', 'required' => true, 'placeholder' => 'Proyektor / Lab / Sound System'],
+                    ['name' => 'peminjam_tipe', 'label' => 'Tipe Peminjam', 'type' => 'select', 'default' => 'GTK', 'options' => ['GTK' => 'GTK (Guru / Tendik)', 'Siswa' => 'Siswa Aktif', 'Eksternal' => 'Eksternal / Umum']],
+                    [
+                        'name' => 'peminjam_nama',
+                        'label' => 'Nama Peminjam',
+                        'type' => 'combobox',
+                        'dependsOn' => 'peminjam_tipe',
+                        'optionsByDep' => $this->borrowerOptionsByType(),
+                        'allowCustom' => true,
+                        'required' => true,
+                        'placeholder' => 'Ketik untuk mencari nama GTK / Siswa...',
+                    ],
+                    [
+                        'name' => 'item_tabel',
+                        'label' => 'Jenis Barang / Ruang',
+                        'type' => 'combobox',
+                        'options' => $this->borrowableItemOptions(),
+                        'allowCustom' => true,
+                        'required' => true,
+                        'placeholder' => 'Cari barang, komputer, inventaris, atau ruang...',
+                    ],
                     ['name' => 'jumlah', 'label' => 'Jumlah', 'type' => 'number', 'default' => 1],
                     ['name' => 'tgl_pinjam', 'label' => 'Tanggal Pinjam', 'type' => 'date', 'default' => date('Y-m-d')],
                     ['name' => 'tgl_kembali_rencana', 'label' => 'Rencana Kembali', 'type' => 'date', 'default' => date('Y-m-d', strtotime('+1 day'))],
@@ -299,12 +331,133 @@ class SarprasController extends Controller
         };
     }
 
-    public function listResource(Request $request, string $type)
+    /**
+     * Load room names from `sarpras_ruang` for searchable comboboxes.
+     *
+     * @return array<int, string>
+     */
+    private function roomOptions(): array
     {
-        $cfg = $this->resourceConfig($type);
-        $isLaporan = $type === 'laporan_peminjaman';
-        $isLoan = in_array($type, ['peminjaman', 'laporan_peminjaman'], true);
+        if (!Schema::hasTable('sarpras_ruang')) {
+            return [];
+        }
+        return DB::table('sarpras_ruang')
+            ->orderBy('nama')
+            ->pluck('nama')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
 
+    /**
+     * Load searchable borrower lists grouped by `peminjam_tipe` (GTK, Siswa, Eksternal).
+     *
+     * @return array<string, array<string, string>>
+     */
+    private function borrowerOptionsByType(): array
+    {
+        $gtkOpts = [];
+        if (Schema::hasTable('gtk')) {
+            foreach (DB::table('gtk')->orderBy('nama')->get(['nama', 'jenis_ptk', 'nip']) as $g) {
+                $name = trim((string) ($g->nama ?? ''));
+                if ($name === '') {
+                    continue;
+                }
+                $role = trim((string) ($g->jenis_ptk ?: 'GTK'));
+                $nip = trim((string) ($g->nip ?? ''));
+                $gtkOpts[$name] = "{$name} — {$role}" . ($nip !== '' ? " ({$nip})" : '');
+            }
+        }
+
+        $siswaOpts = [];
+        if (Schema::hasTable('siswa')) {
+            $activeYear = \App\Models\TahunAjaran::current();
+            $rows = DB::table('siswa')
+                ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                ->where('siswa.status', 'Aktif')
+                ->when($activeYear, fn ($q) => $q->where('siswa.school_year_id', $activeYear->id))
+                ->orderBy('siswa.nama')
+                ->get(['siswa.nama', 'siswa.nisn', 'kelas.nama as nama_kelas']);
+            foreach ($rows as $s) {
+                $name = trim((string) ($s->nama ?? ''));
+                if ($name === '') {
+                    continue;
+                }
+                $kls = trim((string) ($s->nama_kelas ?: '-'));
+                $nisn = trim((string) ($s->nisn ?: '-'));
+                $siswaOpts[$name] = "{$name} ({$kls} • {$nisn})";
+            }
+        }
+
+        return [
+            'GTK' => $gtkOpts,
+            'Siswa' => $siswaOpts,
+            'Eksternal' => [],
+        ];
+    }
+
+    /**
+     * Load all borrowable Sarpras items from DB (Ruang, Komputer, Inventaris, Angkutan, Sarana/Alat).
+     *
+     * @return array<string, string>
+     */
+    private function borrowableItemOptions(): array
+    {
+        $opts = [];
+
+        if (Schema::hasTable('sarpras_ruang')) {
+            foreach (DB::table('sarpras_ruang')->orderBy('nama')->get(['nama', 'kode_ruang']) as $r) {
+                $val = '[Ruang] ' . trim((string) $r->nama);
+                $code = trim((string) ($r->kode_ruang ?? ''));
+                $opts[$val] = $val . ($code !== '' ? " ({$code})" : '');
+            }
+        }
+
+        if (Schema::hasTable('sarpras_komputer')) {
+            foreach (DB::table('sarpras_komputer')->orderBy('nama_komputer')->get(['nama_komputer', 'spesifikasi']) as $k) {
+                $val = '[Komputer] ' . trim((string) $k->nama_komputer);
+                $spec = trim((string) ($k->spesifikasi ?? ''));
+                $opts[$val] = $val . ($spec !== '' ? " — {$spec}" : '');
+            }
+        }
+
+        if (Schema::hasTable('sarpras_inventaris')) {
+            foreach (DB::table('sarpras_inventaris')->orderBy('nama_barang')->get(['kode_barang', 'nama_barang', 'lokasi']) as $inv) {
+                $val = '[Inventaris] ' . trim((string) $inv->nama_barang);
+                $extra = trim(implode(' • ', array_filter([$inv->kode_barang ?? null, $inv->lokasi ?? null])));
+                $opts[$val] = $val . ($extra !== '' ? " ({$extra})" : '');
+            }
+        }
+
+        if (Schema::hasTable('sarpras_angkutan')) {
+            foreach (DB::table('sarpras_angkutan')->orderBy('merk')->get(['jenis_angkutan', 'merk', 'plat_nomor']) as $a) {
+                $val = '[Angkutan] ' . trim(($a->jenis_angkutan ?? '') . ' ' . ($a->merk ?? ''));
+                $plat = trim((string) ($a->plat_nomor ?? ''));
+                $opts[$val] = $val . ($plat !== '' ? " ({$plat})" : '');
+            }
+        }
+
+        if (Schema::hasTable('sarpras_alat')) {
+            $alats = DB::table('sarpras_alat')
+                ->leftJoin('sarpras_ruang', 'sarpras_ruang.id', '=', 'sarpras_alat.ruang_id')
+                ->select('sarpras_alat.nama_alat', 'sarpras_alat.jumlah', 'sarpras_ruang.nama as nama_ruang')
+                ->orderBy('sarpras_alat.nama_alat')
+                ->orderBy('sarpras_ruang.nama')
+                ->get();
+            foreach ($alats as $al) {
+                $ruang = trim((string) ($al->nama_ruang ?? ''));
+                $val = '[Alat] ' . trim((string) $al->nama_alat) . ($ruang !== '' ? " — {$ruang}" : '');
+                $opts[$val] = $val . ' (' . (int) ($al->jumlah ?? 0) . ' unit)';
+            }
+        }
+
+        return $opts;
+    }
+
+    private function buildFilteredQuery(Request $request, string $type, array $cfg)
+    {
+        $isLoan = in_array($type, ['peminjaman', 'laporan_peminjaman'], true);
         $query = DB::table($cfg['table']);
         if ($type === 'alat') {
             $query->leftJoin('sarpras_ruang', 'sarpras_ruang.id', '=', 'sarpras_alat.ruang_id')
@@ -313,6 +466,7 @@ class SarprasController extends Controller
             $query->leftJoin('sarpras_ruang', 'sarpras_ruang.id', '=', 'sarpras_komputer.ruang_id')
                 ->select('sarpras_komputer.*', 'sarpras_ruang.nama as nama_ruang');
         }
+
         if ($request->filled('keyword') && !empty($cfg['searchCols'])) {
             $kw = trim((string) $request->keyword);
             $cols = $cfg['searchCols'];
@@ -327,24 +481,11 @@ class SarprasController extends Controller
             });
         }
 
-        $filters = [];
-        if (!empty($cfg['hasKondisi'])) {
-            $filters[] = [
-                'name' => 'kondisi',
-                'placeholder' => 'Semua Kondisi',
-                'options' => ['Baik' => 'Baik', 'Rusak Ringan' => 'Rusak Ringan', 'Rusak Berat' => 'Rusak Berat'],
-            ];
-            if ($request->filled('kondisi')) {
-                $query->where($cfg['table'] . '.kondisi', $request->kondisi);
-            }
+        if (!empty($cfg['hasKondisi']) && $request->filled('kondisi')) {
+            $query->where($cfg['table'] . '.kondisi', $request->kondisi);
         }
 
         if ($isLoan) {
-            $filters[] = [
-                'name' => 'status',
-                'placeholder' => 'Semua Status',
-                'options' => ['Dipinjam' => 'Dipinjam', 'Dikembalikan' => 'Dikembalikan'],
-            ];
             if ($request->filled('status')) {
                 $query->where('status', $request->status);
             }
@@ -356,15 +497,73 @@ class SarprasController extends Controller
             }
         }
 
+        return $query;
+    }
+
+    public function listResource(Request $request, string $type)
+    {
+        $cfg = $this->resourceConfig($type);
+        $isLaporan = $type === 'laporan_peminjaman';
+        $isLoan = in_array($type, ['peminjaman', 'laporan_peminjaman'], true);
+
+        $query = $this->buildFilteredQuery($request, $type, $cfg);
+
+        $filters = [];
+        if (!empty($cfg['hasKondisi'])) {
+            $filters[] = [
+                'name' => 'kondisi',
+                'placeholder' => 'Semua Kondisi',
+                'options' => ['Baik' => 'Baik', 'Rusak Ringan' => 'Rusak Ringan', 'Rusak Berat' => 'Rusak Berat'],
+            ];
+        }
+        if ($isLoan) {
+            $filters[] = [
+                'name' => 'status',
+                'placeholder' => 'Semua Status',
+                'options' => ['Dipinjam' => 'Dipinjam', 'Dikembalikan' => 'Dikembalikan'],
+            ];
+        }
+
         $rowActions = $type === 'peminjaman'
             ? [['label' => 'Kembalikan', 'urlBase' => url('gtk/sarpras/peminjaman/kembalikan'), 'method' => 'POST', 'class' => 'bg-success-500 text-white hover:bg-success-600']]
             : [];
+
+        $qs = $request->getQueryString();
+        $suffix = $qs ? ('?' . $qs) : '';
+        $headerActions = [
+            ['label' => 'Ekspor Excel (.xlsx)', 'url' => route('gtk.sarpras.export.excel', ['type' => $type]) . $suffix],
+            ['label' => 'Cetak / PDF', 'url' => route('gtk.sarpras.export.print', ['type' => $type]) . $suffix, 'target' => '_blank'],
+        ];
+
+        $summaryCards = [];
+        if ($type === 'inventaris') {
+            $invTotal = (clone $query)->count();
+            $invNilai = (float) (clone $query)->sum('harga');
+            $invBos = (clone $query)->where('sumber_dana', 'like', '%BOS%')->count();
+            $summaryCards = [
+                ['label' => 'Total Aset Tercatat', 'value' => number_format($invTotal) . ' Item', 'sub' => 'Sesuai filter aktif'],
+                ['label' => 'Total Nilai Perolehan', 'value' => 'Rp ' . number_format($invNilai, 0, ',', '.'), 'color' => 'text-brand-600 dark:text-brand-400', 'sub' => 'Akumulasi harga beli'],
+                ['label' => 'Sumber Dana BOS', 'value' => number_format($invBos) . ' Item', 'color' => 'text-success-600 dark:text-success-400', 'sub' => 'Pengadaan dana BOS'],
+                ['label' => 'Sumber Lainnya', 'value' => number_format(max(0, $invTotal - $invBos)) . ' Item', 'sub' => 'DAK / Hibah / Komite'],
+            ];
+        } elseif ($isLoan) {
+            $loanTotal = (clone $query)->count();
+            $loanActive = (clone $query)->where('status', 'Dipinjam')->count();
+            $loanDone = (clone $query)->where('status', 'Dikembalikan')->count();
+            $summaryCards = [
+                ['label' => 'Total Transaksi', 'value' => number_format($loanTotal), 'sub' => 'Sesuai filter aktif'],
+                ['label' => 'Sedang Dipinjam', 'value' => number_format($loanActive), 'color' => 'text-warning-600 dark:text-warning-400', 'sub' => 'Belum dikembalikan'],
+                ['label' => 'Sudah Dikembalikan', 'value' => number_format($loanDone), 'color' => 'text-success-600 dark:text-success-400', 'sub' => 'Selesai'],
+            ];
+        }
 
         return view('pages.gtk.shared.crud_table', [
             'title' => $isLaporan ? 'Laporan Peminjaman Sarpras' : $cfg['title'],
             'searchable' => true,
             'dateRangeFilter' => $isLoan,
             'filters' => $filters,
+            'summaryCards' => $summaryCards,
+            'headerActions' => $headerActions,
             'rows' => $query->orderBy($cfg['table'] . '.id', 'desc')->paginate(15)->withQueryString(),
             'columns' => $cfg['columns'],
             'storeUrl' => $isLaporan ? null : url('gtk/sarpras/' . $type . '/store'),
@@ -373,6 +572,109 @@ class SarprasController extends Controller
             'rowActions' => $rowActions,
             'addLabel' => 'Tambah Data',
             'fields' => $isLaporan ? [] : $cfg['fields'],
+        ]);
+    }
+
+    /**
+     * Export filtered Sarpras table (Inventaris KIB, Peminjaman, Ruang, Alat, Komputer, dll.) to Excel (.xlsx).
+     */
+    public function exportExcel(Request $request, string $type)
+    {
+        $cfg = $this->resourceConfig($type);
+        $title = $type === 'laporan_peminjaman' ? 'Laporan Peminjaman Sarpras' : $cfg['title'];
+        $rows = $this->buildFilteredQuery($request, $type, $cfg)
+            ->orderBy($cfg['table'] . '.id', 'desc')
+            ->get();
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle(mb_substr(preg_replace('/[^A-Za-z0-9 ]/', '', $title) ?: 'Sarpras', 0, 31));
+
+        $cols = $cfg['columns'];
+        $lastColLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($cols) + 1);
+
+        $sheet->setCellValue('A1', strtoupper($title) . ' — SMA NEGERI BENLUTU');
+        $sheet->mergeCells("A1:{$lastColLetter}1");
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+
+        $sheet->setCellValue('A2', 'Dicetak pada: ' . now()->format('d/m/Y H:i') . ' WITA • Total: ' . $rows->count() . ' data');
+        $sheet->mergeCells("A2:{$lastColLetter}2");
+        $sheet->getStyle('A2')->getFont()->setSize(10)->setItalic(true);
+
+        // Headers at Row 4
+        $sheet->setCellValue('A4', 'No');
+        foreach ($cols as $idx => $c) {
+            $colL = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 2);
+            $sheet->setCellValue($colL . '4', $c['label']);
+        }
+        $sheet->getStyle("A4:{$lastColLetter}4")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '1D4ED8']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
+        ]);
+
+        $rNum = 5;
+        $totalHarga = 0.0;
+        foreach ($rows as $i => $row) {
+            $sheet->setCellValue('A' . $rNum, $i + 1);
+            foreach ($cols as $idx => $c) {
+                $colL = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 2);
+                $k = $c['key'];
+                $val = $row->{$k} ?? '';
+                if (($c['type'] ?? '') === 'money') {
+                    $num = (float) $val;
+                    $totalHarga += $num;
+                    $sheet->setCellValue($colL . $rNum, $num);
+                    $sheet->getStyle($colL . $rNum)->getNumberFormat()->setFormatCode('#,##0');
+                } else {
+                    $sheet->setCellValue($colL . $rNum, (string) $val);
+                }
+            }
+            $rNum++;
+        }
+
+        if ($type === 'inventaris' && $rows->count() > 0) {
+            $sheet->setCellValue('A' . $rNum, 'TOTAL NILAI PEROLEHAN');
+            $sheet->mergeCells("A{$rNum}:D{$rNum}");
+            $sheet->setCellValue('E' . $rNum, $totalHarga);
+            $sheet->getStyle('E' . $rNum)->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getStyle("A{$rNum}:{$lastColLetter}{$rNum}")->getFont()->setBold(true);
+        }
+
+        foreach (range(1, count($cols) + 1) as $cIdx) {
+            $sheet->getColumnDimension(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($cIdx))->setAutoSize(true);
+        }
+
+        $filename = 'sarpras-' . $type . '-' . date('Ymd-His') . '.xlsx';
+        return response()->streamDownload(static function () use ($spreadsheet): void {
+            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    /**
+     * Render printable A4 / Save-as-PDF report for any Sarpras table (Inventaris KIB, Peminjaman, dll.).
+     */
+    public function printReport(Request $request, string $type)
+    {
+        $cfg = $this->resourceConfig($type);
+        $title = $type === 'laporan_peminjaman' ? 'Laporan Peminjaman Sarana & Prasarana' : $cfg['title'];
+        $rows = $this->buildFilteredQuery($request, $type, $cfg)
+            ->orderBy($cfg['table'] . '.id', 'desc')
+            ->get();
+
+        $school = Schema::hasTable('school_identity') ? DB::table('school_identity')->first() : null;
+        $totalHarga = $type === 'inventaris' ? (float) $rows->sum('harga') : null;
+
+        return view('pages.gtk.sarpras.print_report', [
+            'title' => $title,
+            'type' => $type,
+            'columns' => $cfg['columns'],
+            'rows' => $rows,
+            'school' => $school,
+            'totalHarga' => $totalHarga,
         ]);
     }
 
