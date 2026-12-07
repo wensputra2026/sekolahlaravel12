@@ -136,4 +136,41 @@ class MobileAppService
         }
         return $bytes . ' B';
     }
+
+    /**
+     * Inspect the installed Android APK version from the WebView User-Agent (`SMANBenlutuApp/1.4.0`)
+     * and compare it against the latest published release so even older APKs immediately show
+     * their installed version and an instant in-app update notice.
+     */
+    public function inspectClientApkStatus(?string $userAgent): array
+    {
+        $release = $this->getReleaseInfo();
+        $ua = (string) $userAgent;
+        $installedVersion = null;
+        if (preg_match('/SMANBenlutuApp\/([0-9]+(?:\.[0-9]+)*)/i', $ua, $m)) {
+            $installedVersion = $m[1];
+        }
+
+        $isApk = $installedVersion !== null;
+        $latestVersion = (string) ($release['version_name'] ?? '1.0.0');
+        $needsUpdate = false;
+
+        if ($isApk && !empty($release['has_apk']) && $latestVersion !== '') {
+            $needsUpdate = version_compare($installedVersion, $latestVersion, '<');
+        }
+
+        return [
+            'is_apk' => $isApk,
+            'installed_version' => $installedVersion,
+            'latest_version' => $latestVersion,
+            'latest_code' => (int) ($release['version_code'] ?? 1),
+            'has_apk' => (bool) ($release['has_apk'] ?? false),
+            'needs_update' => $needsUpdate,
+            'force_update' => (bool) ($release['force_update'] ?? false),
+            'file_size_human' => (string) ($release['file_size_human'] ?? '-'),
+            'changelog' => (string) ($release['changelog'] ?? ''),
+            'apk_url' => (string) ($release['apk_url'] ?? url('/download-apk/file')),
+            'download_page_url' => (string) ($release['download_page_url'] ?? url('/download-apk')),
+        ];
+    }
 }

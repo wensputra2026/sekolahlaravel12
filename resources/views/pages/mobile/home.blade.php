@@ -1,6 +1,9 @@
 @extends('layouts.mobile-app')
 
 @section('mobile_content')
+@php
+    $homeApkStatus = app(\App\Services\MobileAppService::class)->inspectClientApkStatus(request()->userAgent());
+@endphp
     {{-- Deep Navy & Gold Official Header Bar --}}
     <header class="mobile-school-header px-4 sm:px-6 pt-4 pb-3.5 text-white">
         <div class="mx-auto max-w-4xl flex items-center justify-between gap-3">
@@ -9,7 +12,14 @@
                     <img src="{{ $logoUrl }}" alt="{{ $schoolName }}" class="size-full object-contain">
                 </div>
                 <div class="min-w-0">
-                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight leading-tight truncate">{{ $schoolName }}</h1>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <h1 class="text-base sm:text-lg font-extrabold tracking-tight leading-tight truncate">{{ $schoolName }}</h1>
+                        @if($homeApkStatus['is_apk'])
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-extrabold {{ $homeApkStatus['needs_update'] ? 'bg-warning-400 text-gray-950' : 'bg-white/15 text-warning-200 ring-1 ring-white/20' }}">
+                                v{{ $homeApkStatus['installed_version'] }}
+                            </span>
+                        @endif
+                    </div>
                     <p class="text-[11px] sm:text-xs font-medium text-warning-200/95 truncate">{{ $schoolMotto }}</p>
                 </div>
             </div>

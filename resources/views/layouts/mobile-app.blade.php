@@ -70,6 +70,9 @@
             </button>
         </div>
 
+        {{-- Instant In-App APK Update Banner & Modal (works on all APK versions) --}}
+        <x-mobile.apk-update-guard />
+
         @yield('mobile_content')
 
         {{-- Subtle Skeleton Curtain while Navigating between Screens --}}

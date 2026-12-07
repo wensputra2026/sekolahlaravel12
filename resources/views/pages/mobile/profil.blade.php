@@ -1,14 +1,18 @@
 @extends('layouts.mobile-app')
 
 @section('mobile_content')
+@php
+    $profilApk = app(\App\Services\MobileAppService::class)->inspectClientApkStatus(request()->userAgent());
+    $displayVer = $profilApk['is_apk'] ? ('v' . $profilApk['installed_version']) : ($appVersionLabel ?? ('v' . $profilApk['latest_version']));
+@endphp
     <header class="mobile-school-header px-4 sm:px-6 pt-5 pb-14 text-white">
         <div class="mx-auto max-w-3xl flex items-center justify-between gap-3">
             <div>
                 <h1 class="text-xl font-extrabold tracking-tight">Profil Saya</h1>
                 <p class="mt-0.5 text-xs text-warning-200/90">{{ $schoolName }} &bull; {{ $taLabel }}</p>
             </div>
-            <span class="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white ring-1 ring-white/20">
-                {{ $appVersionLabel ?? 'v1.2.0' }}
+            <span class="rounded-full px-2.5 py-1 text-[10px] font-extrabold {{ $profilApk['needs_update'] ? 'bg-warning-400 text-gray-950' : 'bg-white/15 text-white ring-1 ring-white/20' }}">
+                APK {{ $displayVer }}
             </span>
         </div>
     </header>
@@ -82,6 +86,20 @@
                 <span>Buka Tampilan Web Lengkap</span>
                 <svg class="size-4 text-gray-400 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             </a>
+
+            <button type="button"
+                onclick="if (window.SMANBenApp && typeof window.SMANBenApp.checkForUpdate === 'function') { window.SMANBenApp.checkForUpdate(); } else { window.location.href = '{{ $profilApk['needs_update'] ? $profilApk['apk_url'] : $profilApk['download_page_url'] }}'; }"
+                class="w-full flex items-center justify-between px-4 py-3.5 text-start text-sm font-semibold text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-800/50 cursor-pointer transition">
+                <div>
+                    <span class="block">Versi Aplikasi Android</span>
+                    <span class="block text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                        Terpasang: <strong class="font-mono">{{ $displayVer }}</strong> &bull; Terbaru: <strong class="font-mono">v{{ $profilApk['latest_version'] }} (Build {{ $profilApk['latest_code'] }})</strong>
+                    </span>
+                </div>
+                <span class="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold {{ $profilApk['needs_update'] ? 'bg-warning-400 text-gray-950' : 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-300' }}">
+                    {{ $profilApk['needs_update'] ? 'Perbarui' : 'Cek Update' }}
+                </span>
+            </button>
         </div>
 
         {{-- School Identity Footer Stamp --}}

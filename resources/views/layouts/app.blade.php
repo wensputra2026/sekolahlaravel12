@@ -243,6 +243,9 @@
                         <span class="min-w-0 truncate text-xs font-extrabold text-warning-200">{{ $title ?? 'SMAN Benlutu Mobile' }}</span>
                     </div>
                 @endif
+                @if($isNativeMobileApp)
+                    <x-mobile.apk-update-guard />
+                @endif
                 <div class="p-3 sm:p-4 xl:p-6 w-full {{ $isNativeMobileApp ? 'pb-24' : '' }}">
                     @yield('content')
                 </div>
