@@ -251,13 +251,16 @@ class BenlutuDataCenterSyncService
         $activeYear = $schoolYearId ? TahunAjaran::find($schoolYearId) : TahunAjaran::current();
         $targetYearId = $activeYear?->id;
 
+        $startedTs = microtime(true);
         $report = [
-            'started_at'   => now()->toDateTimeString(),
-            'dry_run'      => $dryRun,
-            'school_year'  => $activeYear ? ($activeYear->year . ' ' . $activeYear->semester) : '-',
-            'entities'     => [],
-            'totals'       => ['fetched' => 0, 'created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0],
-            'errors'       => [],
+            'started_at'       => now()->toDateTimeString(),
+            'finished_at'      => null,
+            'duration_seconds' => 0.0,
+            'dry_run'          => $dryRun,
+            'school_year'      => $activeYear ? ($activeYear->year . ' ' . $activeYear->semester) : '-',
+            'entities'         => [],
+            'totals'           => ['fetched' => 0, 'created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0],
+            'errors'           => [],
         ];
 
         $client = $this->httpClient($cfg['url'], $cfg['token'], $cfg['timeout'], $cfg['verify_ssl']);
@@ -318,14 +321,22 @@ class BenlutuDataCenterSyncService
             } finally {
                 DB::rollBack();
             }
+            $report['finished_at'] = now()->toDateTimeString();
+            $report['duration_seconds'] = round(microtime(true) - $startedTs, 2);
         } else {
             $runner();
             $report['finished_at'] = now()->toDateTimeString();
-            $this->upsertSetting('bdc_last_sync_at', now()->toDateTimeString());
+            $report['duration_seconds'] = round(microtime(true) - $startedTs, 2);
+            $this->upsertSetting('bdc_last_sync_at', $report['finished_at']);
             $this->upsertSetting('bdc_last_sync_summary', json_encode([
-                'totals'      => $report['totals'],
-                'school_year' => $report['school_year'],
-                'errors'      => $report['errors'],
+                'started_at'       => $report['started_at'],
+                'finished_at'      => $report['finished_at'],
+                'duration_seconds' => $report['duration_seconds'],
+                'dry_run'          => false,
+                'school_year'      => $report['school_year'],
+                'totals'           => $report['totals'],
+                'entities'         => $report['entities'],
+                'errors'           => $report['errors'],
             ], JSON_UNESCAPED_UNICODE));
 
             try {

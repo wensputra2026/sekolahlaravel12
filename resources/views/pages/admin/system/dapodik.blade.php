@@ -69,40 +69,124 @@
             @endif
         </div>
 
-        @if(!empty($bdcReport))
-            <div class="mt-4 overflow-hidden rounded-xl border {{ !empty($bdcReport['dry_run']) ? 'border-amber-200 bg-amber-50/50 dark:border-amber-500/30 dark:bg-amber-500/10' : 'border-emerald-200 bg-emerald-50/40 dark:border-emerald-500/30 dark:bg-emerald-500/10' }}">
-                <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs font-semibold {{ !empty($bdcReport['dry_run']) ? 'text-amber-900 dark:text-amber-200' : 'text-emerald-900 dark:text-emerald-200' }}">
-                    <span>{{ !empty($bdcReport['dry_run']) ? 'Hasil Simulasi Preview (Belum Disimpan ke Database)' : 'Hasil Tarik Data BENLUTU DATA CENTER' }} &bull; TA {{ $bdcReport['school_year'] ?? '-' }}</span>
-                    <span>Total: {{ number_format($bdcReport['totals']['fetched'] ?? 0) }} diambil &middot; {{ number_format($bdcReport['totals']['created'] ?? 0) }} baru &middot; {{ number_format($bdcReport['totals']['updated'] ?? 0) }} diperbarui &middot; {{ number_format($bdcReport['totals']['unchanged'] ?? 0) }} tetap</span>
+        @php
+            $activeReport = !empty($bdcReport)
+                ? array_merge($bdcReport, ['is_persisted' => false])
+                : (!empty($bdcConfig['last_sync_summary']['entities'])
+                    ? array_merge($bdcConfig['last_sync_summary'], ['is_persisted' => true])
+                    : null);
+        @endphp
+
+        @if(!empty($activeReport))
+            @php
+                $isDry = !empty($activeReport['dry_run']);
+                $hasErr = !empty($activeReport['errors']);
+                $isPersisted = !empty($activeReport['is_persisted']);
+                $repTotals = $activeReport['totals'] ?? [];
+                $boxClass = $hasErr
+                    ? 'border-red-200 bg-red-50/40 dark:border-red-500/30 dark:bg-red-500/10'
+                    : ($isDry
+                        ? 'border-amber-200 bg-amber-50/50 dark:border-amber-500/30 dark:bg-amber-500/10'
+                        : 'border-emerald-200 bg-emerald-50/40 dark:border-emerald-500/30 dark:bg-emerald-500/10');
+                $headClass = $hasErr
+                    ? 'text-red-900 dark:text-red-200'
+                    : ($isDry ? 'text-amber-900 dark:text-amber-200' : 'text-emerald-900 dark:text-emerald-200');
+            @endphp
+            <div class="mt-4 overflow-hidden rounded-xl border {{ $boxClass }}">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs font-semibold {{ $headClass }}">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span>
+                            @if($isDry)
+                                Laporan Simulasi Preview (Belum Disimpan ke Database)
+                            @elseif($isPersisted)
+                                Laporan Lengkap Sinkronisasi Terakhir
+                            @else
+                                Laporan Lengkap Tarik Data BENLUTU DATA CENTER
+                            @endif
+                        </span>
+                        <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ $hasErr ? 'bg-red-600 text-white' : ($isDry ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white') }}">
+                            {{ $hasErr ? 'ADA CATATAN ERROR' : ($isDry ? 'PREVIEW' : 'BERHASIL') }}
+                        </span>
+                        <span class="font-normal opacity-80">&bull; TA {{ $activeReport['school_year'] ?? '-' }}</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 text-[11px] font-normal opacity-90">
+                        @if(!empty($activeReport['finished_at']))
+                            <span>Selesai: <strong>{{ $activeReport['finished_at'] }}</strong></span>
+                        @endif
+                        @if(isset($activeReport['duration_seconds']) && (float) $activeReport['duration_seconds'] > 0)
+                            <span>Durasi: <strong>{{ number_format((float) $activeReport['duration_seconds'], 2) }} detik</strong></span>
+                        @endif
+                    </div>
                 </div>
+
+                {{-- 5 KPI Ringkasan Laporan --}}
+                <div class="grid grid-cols-2 gap-2 border-t border-gray-100 bg-white/80 px-4 py-3 sm:grid-cols-5 dark:border-gray-800 dark:bg-gray-900/40">
+                    <div class="rounded-lg border border-gray-100 bg-white px-3 py-2 text-center dark:border-gray-800 dark:bg-gray-900/70">
+                        <div class="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Total Diambil</div>
+                        <div class="mt-0.5 text-base font-bold text-gray-900 dark:text-white">{{ number_format($repTotals['fetched'] ?? 0) }}</div>
+                    </div>
+                    <div class="rounded-lg border border-emerald-100 bg-emerald-50/40 px-3 py-2 text-center dark:border-emerald-500/20 dark:bg-emerald-500/10">
+                        <div class="text-[10px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-300">Data Baru</div>
+                        <div class="mt-0.5 text-base font-bold text-emerald-700 dark:text-emerald-300">{{ number_format($repTotals['created'] ?? 0) }}</div>
+                    </div>
+                    <div class="rounded-lg border border-blue-100 bg-blue-50/40 px-3 py-2 text-center dark:border-blue-500/20 dark:bg-blue-500/10">
+                        <div class="text-[10px] font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-300">Diperbarui</div>
+                        <div class="mt-0.5 text-base font-bold text-blue-700 dark:text-blue-300">{{ number_format($repTotals['updated'] ?? 0) }}</div>
+                    </div>
+                    <div class="rounded-lg border border-gray-100 bg-gray-50/60 px-3 py-2 text-center dark:border-gray-800 dark:bg-gray-800/40">
+                        <div class="text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Tetap (Sama)</div>
+                        <div class="mt-0.5 text-base font-bold text-gray-700 dark:text-gray-200">{{ number_format($repTotals['unchanged'] ?? 0) }}</div>
+                    </div>
+                    <div class="rounded-lg border border-gray-100 bg-gray-50/60 px-3 py-2 text-center dark:border-gray-800 dark:bg-gray-800/40 col-span-2 sm:col-span-1">
+                        <div class="text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Dilewati</div>
+                        <div class="mt-0.5 text-base font-bold text-gray-600 dark:text-gray-300">{{ number_format($repTotals['skipped'] ?? 0) }}</div>
+                    </div>
+                </div>
+
+                {{-- Tabel Rincian Per Entitas --}}
                 <div class="overflow-x-auto bg-white dark:bg-gray-900/60">
                     <table class="w-full text-xs">
                         <thead class="border-y border-gray-100 bg-gray-50 text-gray-500 dark:border-gray-800 dark:bg-gray-800/50 dark:text-gray-400">
                             <tr>
-                                <th class="px-4 py-2 text-left">Entitas</th>
-                                <th class="px-3 py-2 text-center">Diambil</th>
-                                <th class="px-3 py-2 text-center">Baru</th>
-                                <th class="px-3 py-2 text-center">Diperbarui</th>
-                                <th class="px-3 py-2 text-center">Tetap</th>
-                                <th class="px-4 py-2 text-left">Status</th>
+                                <th class="px-4 py-2.5 text-left">Entitas Data</th>
+                                <th class="px-3 py-2.5 text-center">Diambil</th>
+                                <th class="px-3 py-2.5 text-center">Baru</th>
+                                <th class="px-3 py-2.5 text-center">Diperbarui</th>
+                                <th class="px-3 py-2.5 text-center">Tetap</th>
+                                <th class="px-3 py-2.5 text-center">Dilewati</th>
+                                <th class="px-4 py-2.5 text-left">Status &amp; Rincian</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
-                            @foreach(($bdcReport['entities'] ?? []) as $entKey => $st)
-                                <tr>
-                                    <td class="px-4 py-2 font-medium text-gray-800 dark:text-gray-200">{{ $st['label'] ?? strtoupper($entKey) }}</td>
-                                    <td class="px-3 py-2 text-center">{{ number_format($st['fetched'] ?? 0) }}</td>
-                                    <td class="px-3 py-2 text-center font-semibold text-emerald-700 dark:text-emerald-400">{{ number_format($st['created'] ?? 0) }}</td>
-                                    <td class="px-3 py-2 text-center font-semibold text-blue-700 dark:text-blue-400">{{ number_format($st['updated'] ?? 0) }}</td>
-                                    <td class="px-3 py-2 text-center text-gray-500">{{ number_format($st['unchanged'] ?? 0) }}</td>
-                                    <td class="px-4 py-2 {{ !empty($st['error']) ? 'text-red-600' : 'text-gray-600 dark:text-gray-400' }}">
-                                        {{ $st['error'] ?? ($st['note'] ?? 'Berhasil') }}
+                            @foreach(($activeReport['entities'] ?? []) as $entKey => $st)
+                                <tr class="hover:bg-gray-50/60 dark:hover:bg-white/[0.02]">
+                                    <td class="px-4 py-2.5 font-semibold text-gray-800 dark:text-gray-200">{{ $st['label'] ?? strtoupper($entKey) }}</td>
+                                    <td class="px-3 py-2.5 text-center font-medium">{{ number_format($st['fetched'] ?? 0) }}</td>
+                                    <td class="px-3 py-2.5 text-center font-semibold text-emerald-700 dark:text-emerald-400">{{ number_format($st['created'] ?? 0) }}</td>
+                                    <td class="px-3 py-2.5 text-center font-semibold text-blue-700 dark:text-blue-400">{{ number_format($st['updated'] ?? 0) }}</td>
+                                    <td class="px-3 py-2.5 text-center text-gray-500">{{ number_format($st['unchanged'] ?? 0) }}</td>
+                                    <td class="px-3 py-2.5 text-center text-gray-400">{{ number_format($st['skipped'] ?? 0) }}</td>
+                                    <td class="px-4 py-2.5 {{ !empty($st['error']) ? 'font-medium text-red-600' : 'text-gray-600 dark:text-gray-300' }}">
+                                        @if(!empty($st['error']))
+                                            {{ $st['error'] }}
+                                        @else
+                                            <span class="inline-flex items-center gap-1.5">
+                                                <span class="inline-block size-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                                                <span>{{ $st['note'] ?? 'Berhasil disinkronkan' }}</span>
+                                            </span>
+                                        @endif
                                     </td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 </div>
+
+                @if(!empty($activeReport['errors']))
+                    <div class="border-t border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                        <strong>Catatan Error:</strong> {{ implode(' | ', $activeReport['errors']) }}
+                    </div>
+                @endif
             </div>
         @endif
 
