@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\EraporPenilaianController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\JurusanController;
 use App\Http\Controllers\Admin\MataPelajaranController;
@@ -216,6 +217,25 @@ Route::prefix('admin')->group(function () {
     Route::get('/jurnal/detail/{id}', [MonitoringController::class, 'jurnal_detail'])->name('admin.jurnal.detail');
     Route::get('/asesmen', [MonitoringController::class, 'asesmen'])->name('admin.asesmen.index');
     Route::get('/remedial', [MonitoringController::class, 'remedial'])->name('admin.remedial.index');
+
+    // Pengolahan Nilai Kurikulum Merdeka & Ekspor Format Resmi e-Rapor SMA v2025.1 (Admin / Operator)
+    Route::prefix('erapor-nilai')->name('admin.erapor.')->group(function () {
+        Route::get('/', [EraporPenilaianController::class, 'index'])->name('index');
+        Route::post('/tp/store', [EraporPenilaianController::class, 'storeTp'])->name('tp.store');
+        Route::post('/tp/delete/{id}', [EraporPenilaianController::class, 'deleteTp'])->name('tp.delete');
+        Route::post('/tp/upload-template', [EraporPenilaianController::class, 'uploadTpTemplate'])->name('tp.upload_template');
+        Route::get('/tp/export-excel', [EraporPenilaianController::class, 'exportTpExcel'])->name('tp.export_excel');
+        Route::post('/skema/save', [EraporPenilaianController::class, 'saveSkema'])->name('skema.save');
+        Route::post('/nilai/bulk', [EraporPenilaianController::class, 'storeBulkAssessment'])->name('nilai.bulk');
+        Route::post('/nilai/delete-session', [EraporPenilaianController::class, 'deleteAssessmentSession'])->name('nilai.delete_session');
+        Route::get('/nilai/download-template', [EraporPenilaianController::class, 'downloadDailyTemplate'])->name('nilai.download_template');
+        Route::post('/nilai/import-excel', [EraporPenilaianController::class, 'importDailyExcel'])->name('nilai.import_excel');
+        Route::get('/nilai/attendance-status', [EraporPenilaianController::class, 'attendanceStatus'])->name('nilai.attendance_status');
+        Route::post('/olah/recalculate', [EraporPenilaianController::class, 'recalculateRapor'])->name('olah.recalculate');
+        Route::post('/olah/save', [EraporPenilaianController::class, 'saveRaporOverrides'])->name('olah.save');
+        Route::post('/nilai/upload-template', [EraporPenilaianController::class, 'uploadNilaiTemplate'])->name('nilai.upload_template');
+        Route::get('/nilai/export-excel', [EraporPenilaianController::class, 'exportNilaiExcel'])->name('nilai.export_excel');
+    });
     Route::get('/referensi/get_siswa_list', [AbsensiAdminController::class, 'getSiswaList'])->name('admin.referensi.get_siswa_list');
     Route::get('/monitoring', [MonitoringController::class, 'standar'])->name('admin.monitoring.index');
     Route::get('/monitoring/standar/{id}', [MonitoringController::class, 'standarDetail'])->name('admin.monitoring.standar');

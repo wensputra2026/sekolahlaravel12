@@ -27,14 +27,27 @@ trait HandlesGtkJurnal
         $bulan = (int) ($request->get('bulan') ?: now()->month);
         $tahun = (int) ($request->get('tahun') ?: now()->year);
 
-        $jurnal = DB::table('jurnal_mengajar')
+        $jurnalQuery = DB::table('jurnal_mengajar')
             ->leftJoin('guru_mapel', 'guru_mapel.id', '=', 'jurnal_mengajar.guru_mapel_id')
             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
-            ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
+            ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id');
+
+        $hasTpJoin = Schema::hasTable('tujuan_pembelajaran') && Schema::hasColumn('jurnal_mengajar', 'tujuan_pembelajaran_id');
+        if ($hasTpJoin) {
+            $jurnalQuery->leftJoin('tujuan_pembelajaran', 'tujuan_pembelajaran.id', '=', 'jurnal_mengajar.tujuan_pembelajaran_id');
+        }
+
+        $jurnal = $jurnalQuery
             ->where('jurnal_mengajar.gtk_id', $gtkId)
             ->whereMonth('jurnal_mengajar.tanggal', $bulan)
             ->whereYear('jurnal_mengajar.tanggal', $tahun)
-            ->select('jurnal_mengajar.*', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas')
+            ->select(array_filter([
+                'jurnal_mengajar.*',
+                'mata_pelajaran.nama as nama_mapel',
+                'kelas.nama as nama_kelas',
+                $hasTpJoin ? 'tujuan_pembelajaran.kode_tp as tp_kode' : null,
+                $hasTpJoin ? 'tujuan_pembelajaran.deskripsi as tp_deskripsi' : null,
+            ]))
             ->orderBy('jurnal_mengajar.tanggal', 'desc')
             ->orderBy('jurnal_mengajar.id', 'desc')
             ->paginate(10)
@@ -95,14 +108,40 @@ trait HandlesGtkJurnal
             ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
             ->where('guru_mapel.gtk_id', $gtkId)
             ->when($activeYear, fn ($q) => $q->where('guru_mapel.tahun_ajaran_id', $activeYear->id))
-            ->select('guru_mapel.id', 'guru_mapel.kelas_id', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas')
+            ->select('guru_mapel.id', 'guru_mapel.kelas_id', 'guru_mapel.mata_pelajaran_id', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas', 'kelas.tingkat')
             ->orderBy('kelas.nama')
             ->orderBy('mata_pelajaran.nama')
             ->get();
 
         $studentsByGuruMapel = [];
+        $tpsByGuruMapel = [];
+        $hasTpTable = Schema::hasTable('tujuan_pembelajaran');
+        $semStr = strtolower(trim((string) ($activeYear->semester ?? '')));
+        $semNum = str_contains($semStr, 'genap') || $semStr === '2' ? 2 : 1;
+        $gradingSvc = $hasTpTable ? app(\App\Services\KurikulumMerdekaGradingService::class) : null;
+
         foreach ($guruMapel as $gm) {
             $studentsByGuruMapel[$gm->id] = $this->fetchFilteredStudentsForGuruMapel($gm);
+            if ($hasTpTable && $gradingSvc && !empty($gm->mata_pelajaran_id)) {
+                $tingkat = $gradingSvc->normalizeTingkat($gm->tingkat ?? $gm->nama_kelas ?? 10);
+                $tpsByGuruMapel[$gm->id] = DB::table('tujuan_pembelajaran')
+                    ->where('mata_pelajaran_id', $gm->mata_pelajaran_id)
+                    ->where('tingkat', $tingkat)
+                    ->where('semester', $semNum)
+                    ->when($activeYear, fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id)->orWhereNull('tahun_ajaran_id')))
+                    ->where('is_active', true)
+                    ->orderBy('urutan')
+                    ->orderBy('id')
+                    ->get(['id', 'kode_tp', 'deskripsi'])
+                    ->map(fn ($t) => [
+                        'id' => (int) $t->id,
+                        'label' => ($t->kode_tp ?: ('TP#' . $t->id)) . ' — ' . Str::limit((string) $t->deskripsi, 75),
+                    ])
+                    ->values()
+                    ->all();
+            } else {
+                $tpsByGuruMapel[$gm->id] = [];
+            }
         }
 
         $dayMap = [
@@ -131,6 +170,7 @@ trait HandlesGtkJurnal
         return [
             'guruMapel' => $guruMapel,
             'studentsByGuruMapel' => $studentsByGuruMapel,
+            'tpsByGuruMapel' => $tpsByGuruMapel,
             'jadwalHariIni' => $jadwalHariIni,
             'allJadwal' => $allJadwal,
             'preselectedJadwal' => $preselectedJadwal,
@@ -169,6 +209,7 @@ trait HandlesGtkJurnal
 
         $v = $request->validate([
             'guru_mapel_id' => $isKbm ? 'required|integer' : 'nullable|integer',
+            'tujuan_pembelajaran_id' => 'nullable|integer',
             'tanggal' => 'required|date',
             'jam_mulai' => 'nullable|string|max:20',
             'jam_selesai' => 'nullable|string|max:20',
@@ -191,8 +232,9 @@ trait HandlesGtkJurnal
         }
 
         $kehadiran = $isKbm ? $request->input('kehadiran', []) : [];
+        $tpId = ($isKbm && !empty($v['tujuan_pembelajaran_id'])) ? (int) $v['tujuan_pembelajaran_id'] : null;
 
-        DB::table('jurnal_mengajar')->insert([
+        $insertData = [
             'gtk_id' => $gtk->id ?? null,
             'guru_mapel_id' => ($isKbm && !empty($v['guru_mapel_id'])) ? $v['guru_mapel_id'] : null,
             'tanggal' => $v['tanggal'],
@@ -206,9 +248,24 @@ trait HandlesGtkJurnal
             'kehadiran_json' => json_encode(is_array($kehadiran) ? $kehadiran : []),
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ];
+        if (Schema::hasColumn('jurnal_mengajar', 'tujuan_pembelajaran_id')) {
+            $insertData['tujuan_pembelajaran_id'] = $tpId;
+        }
+
+        $jurnalId = DB::table('jurnal_mengajar')->insertGetId($insertData);
 
         $this->logGtkActivity('tambah_jurnal', 'Menambah jurnal ' . ($isKbm ? 'mengajar' : 'harian') . ': ' . Str::limit($v['materi'], 60));
+
+        if ($isKbm && !empty($v['guru_mapel_id']) && $request->boolean('lanjut_asesmen')) {
+            return redirect()->route('gtk.erapor.index', array_filter([
+                'guru_mapel_id' => (int) $v['guru_mapel_id'],
+                'tab' => 'nilai',
+                'jurnal_id' => $jurnalId,
+                'tanggal' => $v['tanggal'],
+                'tp_id' => $tpId,
+            ]))->with('success', 'Jurnal mengajar & kehadiran siswa tersimpan. Silakan lanjutkan input nilai asesmen pertemuan ini.');
+        }
 
         return redirect()->route('gtk.jurnal')->with('success', $isKbm ? 'Jurnal mengajar & kehadiran siswa berhasil disimpan.' : 'Jurnal harian berhasil disimpan.');
     }
@@ -229,6 +286,7 @@ trait HandlesGtkJurnal
 
         $v = $request->validate([
             'guru_mapel_id' => $isKbm ? 'required|integer' : 'nullable|integer',
+            'tujuan_pembelajaran_id' => 'nullable|integer',
             'tanggal' => 'required|date',
             'jam_mulai' => 'nullable|string|max:20',
             'jam_selesai' => 'nullable|string|max:20',
@@ -239,6 +297,8 @@ trait HandlesGtkJurnal
             'foto_kegiatan' => 'nullable|image|max:4096',
             'kehadiran' => 'nullable|array',
         ]);
+
+        $tpId = ($isKbm && !empty($v['tujuan_pembelajaran_id'])) ? (int) $v['tujuan_pembelajaran_id'] : null;
 
         $update = [
             'guru_mapel_id' => ($isKbm && !empty($v['guru_mapel_id'])) ? $v['guru_mapel_id'] : null,
@@ -251,6 +311,9 @@ trait HandlesGtkJurnal
             'catatan' => $v['catatan'] ?? null,
             'updated_at' => now(),
         ];
+        if (Schema::hasColumn('jurnal_mengajar', 'tujuan_pembelajaran_id')) {
+            $update['tujuan_pembelajaran_id'] = $tpId;
+        }
 
         if ($request->has('kehadiran')) {
             $update['kehadiran_json'] = json_encode($request->input('kehadiran', []));
@@ -268,6 +331,16 @@ trait HandlesGtkJurnal
 
         DB::table('jurnal_mengajar')->where('id', $id)->update($update);
         $this->logGtkActivity('update_jurnal', 'Memperbarui jurnal mengajar tanggal ' . $v['tanggal']);
+
+        if ($isKbm && !empty($v['guru_mapel_id']) && $request->boolean('lanjut_asesmen')) {
+            return redirect()->route('gtk.erapor.index', array_filter([
+                'guru_mapel_id' => (int) $v['guru_mapel_id'],
+                'tab' => 'nilai',
+                'jurnal_id' => (int) $id,
+                'tanggal' => $v['tanggal'],
+                'tp_id' => $tpId,
+            ]))->with('success', 'Jurnal mengajar diperbarui. Silakan lanjutkan input nilai asesmen pertemuan ini.');
+        }
 
         return redirect()->route('gtk.jurnal')->with('success', 'Jurnal mengajar berhasil diperbarui.');
     }

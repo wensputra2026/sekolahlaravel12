@@ -69,6 +69,8 @@ class EnforcePortalAccess
         'admin/jurnal/*',
         'admin/asesmen',
         'admin/asesmen/*',
+        'admin/erapor-nilai',
+        'admin/erapor-nilai/*',
         'admin/remedial',
         'admin/remedial/*',
         'admin/kelulusan',

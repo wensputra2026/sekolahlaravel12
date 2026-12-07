@@ -17,6 +17,19 @@ trait HandlesGtkAsesmen
             return $this->downloadTemplateAsesmen($request);
         }
 
+        // Unified into the Kurikulum Merdeka Penilaian & Ekspor e-Rapor workspace (all penilaian_siswa data stays intact)
+        return redirect()->route('gtk.erapor.index', array_filter([
+            'guru_mapel_id' => $request->query('guru_mapel_id'),
+            'tab' => 'nilai',
+        ]));
+    }
+
+    public function asesmenLegacy(Request $request)
+    {
+        if ($request->boolean('download_template')) {
+            return $this->downloadTemplateAsesmen($request);
+        }
+
         $gtk = $this->resolveGtk($request);
         $activeYear = $this->activeYear();
         $gtkId = $gtk->id ?? 0;

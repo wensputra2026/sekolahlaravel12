@@ -98,6 +98,12 @@
                             </td>
                             <td class="py-3.5 px-4 text-gray-700 dark:text-gray-300 max-w-md">
                                 <div class="line-clamp-2 font-medium text-gray-800 dark:text-gray-200">{{ $j->materi }}</div>
+                                @if(!empty($j->tp_deskripsi))
+                                    <div class="mt-1 inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                                        <strong>{{ $j->tp_kode ?: 'TP' }}:</strong>
+                                        <span>{{ \Illuminate\Support\Str::limit($j->tp_deskripsi, 60) }}</span>
+                                    </div>
+                                @endif
                                 @if(!empty($j->foto_kegiatan))
                                     @php
                                         $cleanFoto = ltrim((string) $j->foto_kegiatan, '/');
@@ -137,6 +143,13 @@
                             </td>
                             <td class="py-3.5 px-4 text-end">
                                 <div class="inline-flex items-center gap-1.5">
+                                    @if(!empty($j->guru_mapel_id))
+                                        <a href="{{ route('gtk.erapor.index', array_filter(['guru_mapel_id' => $j->guru_mapel_id, 'tab' => 'nilai', 'jurnal_id' => $j->id, 'tanggal' => $j->tanggal, 'tp_id' => $j->tujuan_pembelajaran_id ?? null])) }}"
+                                           title="Input Nilai Asesmen Pertemuan Ini"
+                                           class="inline-flex items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-[11px] font-bold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 transition whitespace-nowrap">
+                                            <span>Input Nilai</span>
+                                        </a>
+                                    @endif
                                     <a href="{{ route('gtk.jurnal.edit', $j->id) }}" title="Edit Jurnal"
                                        class="rounded-lg border border-warning-200 bg-warning-50 p-1.5 text-warning-700 hover:bg-warning-100 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-300 transition">
                                         <x-svg.edit class="size-4" />

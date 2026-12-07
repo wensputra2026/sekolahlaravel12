@@ -5,7 +5,7 @@
     $isRefOpen = (request()->is('admin/master/ref*') || request()->is('admin/master/agama*'));
     $isAkadOpen = request()->is('admin/akademik*') || request()->is('calendar*') || request()->is('admin/materi*') || request()->is('admin/kelulusan*');
     $isPpdbOpen = request()->is('admin/ppdb*');
-    $isMonOpen = request()->is('admin/jurnal*') || request()->is('admin/asesmen*') || request()->is('admin/remedial*') || request()->is('admin/monitoring*');
+    $isMonOpen = request()->is('admin/jurnal*') || request()->is('admin/asesmen*') || request()->is('admin/erapor-nilai*') || request()->is('admin/remedial*') || request()->is('admin/monitoring*');
     $isAbsenOpen = request()->is('admin/absensi*');
     $isPubOpen = (request()->is('admin/halaman*') || request()->is('admin/post*') || request()->is('admin/agenda*') || request()->is('admin/polling*') || request()->is('admin/kategori*') || request()->is('admin/tag*') || request()->is('admin/quote*') || request()->is('admin/sambutan*') || request()->is('admin/struktur-organisasi*') || request()->is('admin/komentar*') || request()->is('admin/link*') || request()->is('admin/ekstrakurikuler*') || request()->is('admin/prestasi*') || request()->is('admin/fasilitas*'));
     $isMediaOpen = (request()->is('admin/galeri*') || request()->is('admin/slider*') || request()->is('admin/download*'));
@@ -145,6 +145,7 @@
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('admin/jurnal') }}" class="menu-dropdown-item {{ request()->is('admin/jurnal*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.book class="size-4 shrink-0 opacity-80" /><span>Jurnal Mengajar / Harian</span></a></li>
             <li><a href="{{ url('admin/asesmen') }}" class="menu-dropdown-item {{ request()->is('admin/asesmen*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.bar-chart class="size-4 shrink-0 opacity-80" /><span>Asesmen &amp; Nilai</span></a></li>
+            <li><a href="{{ url('admin/erapor-nilai') }}" class="menu-dropdown-item {{ request()->is('admin/erapor-nilai*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.graduation-cap class="size-4 shrink-0 opacity-80" /><span>Nilai &amp; Ekspor e-Rapor</span></a></li>
             <li><a href="{{ url('admin/remedial') }}" class="menu-dropdown-item {{ request()->is('admin/remedial*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.check-circle class="size-4 shrink-0 opacity-80" /><span>Remedial &amp; Pengayaan</span></a></li>
             <li><a href="{{ url('admin/monitoring') }}" class="menu-dropdown-item {{ request()->is('admin/monitoring*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.target class="size-4 shrink-0 opacity-80" /><span>8 Standar Pendidikan</span></a></li>
         </ul>

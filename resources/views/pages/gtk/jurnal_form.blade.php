@@ -27,6 +27,7 @@
         katUmum: @js(in_array($initialTempat, $umumKats, true) ? $initialTempat : $defaultDailyKat),
         spesifikUmum: @js((!in_array($initialTempat, $standardKats, true) && !in_array($initialTempat, $umumKats, true)) ? $initialTempat : ''),
         selectedGmid: @js($initialGmid),
+        selectedTpId: @js((string) old('tujuan_pembelajaran_id', $editItem->tujuan_pembelajaran_id ?? '')),
         tanggal: @js(old('tanggal', $editItem->tanggal ?? date('Y-m-d'))),
         jamMulai: @js(old('jam_mulai', $editItem?->jam_mulai ? substr($editItem->jam_mulai, 0, 5) : ($preselectedJadwal?->jam_mulai ? substr($preselectedJadwal->jam_mulai, 0, 5) : date('H:i')))),
         jamSelesai: @js(old('jam_selesai', $editItem?->jam_selesai ? substr($editItem->jam_selesai, 0, 5) : ($preselectedJadwal?->jam_selesai ? substr($preselectedJadwal->jam_selesai, 0, 5) : ''))),
@@ -35,10 +36,14 @@
         materiUmum: @js(old('materi', $editItem->materi ?? '')),
         metodeUmum: @js(old('metode', $editItem->metode ?? '')),
         studentsByGm: @js($studentsByGuruMapel),
+        tpsByGm: @js($tpsByGuruMapel ?? []),
         allJadwal: @js($allJadwal),
         kehadiran: @js($initialKehadiran),
         get currentStudents() {
             return this.studentsByGm[this.selectedGmid] || [];
+        },
+        get currentTps() {
+            return this.tpsByGm[this.selectedGmid] || [];
         },
         get finalTempat() {
             if (this.mode === 'kbm') return this.katKbm;
@@ -165,6 +170,17 @@
                             @endforeach
                         </select>
                     </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Tujuan Pembelajaran (TP) yang Diajarkan (Opsional — Terhubung ke Penilaian)</label>
+                    <select name="tujuan_pembelajaran_id" x-model="selectedTpId"
+                            class="h-10.5 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-xs sm:text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                        <option value="">-- Pilih TP (jika pertemuan ini membahas TP tertentu) --</option>
+                        <template x-for="tp in currentTps" :key="tp.id">
+                            <option :value="String(tp.id)" x-text="tp.label" :selected="String(tp.id) === String(selectedTpId)"></option>
+                        </template>
+                    </select>
                 </div>
 
                 <div>
@@ -322,10 +338,16 @@
             <!-- Actions -->
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
                 <a href="{{ route('gtk.jurnal') }}" class="rounded-xl border border-gray-200 px-4 py-2.5 text-xs sm:text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Batal</a>
-                <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-theme-xs hover:bg-brand-600 cursor-pointer">
-                    <x-svg.check class="size-4" />
-                    <span>{{ $isEdit ? 'Perbarui Jurnal' : 'Simpan Jurnal' }}</span>
-                </button>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="submit" name="lanjut_asesmen" value="1" x-show="mode === 'kbm'" x-cloak
+                            class="inline-flex items-center gap-2 rounded-xl border border-brand-500 bg-brand-50 px-4 py-2.5 text-xs sm:text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300 transition cursor-pointer">
+                        <span>Simpan &amp; Input Nilai Pertemuan Ini</span>
+                    </button>
+                    <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-theme-xs hover:bg-brand-600 cursor-pointer">
+                        <x-svg.check class="size-4" />
+                        <span>{{ $isEdit ? 'Perbarui Jurnal' : 'Simpan Jurnal' }}</span>
+                    </button>
+                </div>
             </div>
         </div>
     </form>

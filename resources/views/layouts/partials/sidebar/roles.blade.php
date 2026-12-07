@@ -95,7 +95,7 @@
         request()->is('admin/master/*') && !request()->is('admin/master/ref*') && !request()->is('admin/master/agama*')
     ) || request()->is('admin/alumni*') || request()->is('gtk/tata-usaha/gtk*') || request()->is('gtk/tata-usaha/siswa*') || request()->is('gtk/tata-usaha/jadwal*') || request()->is('gtk/tata-usaha/guru-wali*');
     $isTuAkadOpen = request()->is('calendar*') || request()->is('admin/akademik*') || request()->is('admin/materi*') || request()->is('gtk/tata-usaha/kelulusan*') || request()->is('admin/kelulusan*');
-    $isTuMonOpen = request()->is('gtk/tata-usaha/rekap-absen*') || request()->is('gtk/tata-usaha/jurnal*') || request()->is('gtk/jurnal*') || request()->is('gtk/tata-usaha/asesmen*') || request()->is('gtk/tata-usaha/remedial*') || request()->is('admin/absensi/*');
+    $isTuMonOpen = request()->is('gtk/tata-usaha/rekap-absen*') || request()->is('gtk/tata-usaha/jurnal*') || request()->is('gtk/jurnal*') || request()->is('gtk/tata-usaha/asesmen*') || request()->is('admin/erapor-nilai*') || request()->is('gtk/tata-usaha/remedial*') || request()->is('admin/absensi/*');
 @endphp
 <li class="pt-2 pb-1 list-none">
     <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-2.5 mb-2" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">
@@ -157,6 +157,7 @@
             <li><a href="{{ url('gtk/jurnal') }}" class="menu-dropdown-item {{ request()->is('gtk/jurnal*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.pencil class="size-4 opacity-80" /><span>Jurnal Mengajar / Harian</span></a></li>
             <li><a href="{{ url('gtk/tata-usaha/jurnal') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/jurnal*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.book class="size-4 opacity-80" /><span>Monitoring Jurnal / Harian</span></a></li>
             <li><a href="{{ url('gtk/tata-usaha/asesmen') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/asesmen*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.bar-chart class="size-4 opacity-80" /><span>Asesmen &amp; Nilai</span></a></li>
+            <li><a href="{{ url('admin/erapor-nilai') }}" class="menu-dropdown-item {{ request()->is('admin/erapor-nilai*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.graduation-cap class="size-4 opacity-80" /><span>Nilai &amp; Ekspor e-Rapor</span></a></li>
             <li><a href="{{ url('gtk/tata-usaha/remedial') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/remedial*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.check-circle class="size-4 opacity-80" /><span>Remedial &amp; Pengayaan</span></a></li>
         </ul>
     </div>
