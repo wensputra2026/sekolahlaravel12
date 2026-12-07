@@ -265,6 +265,37 @@ class BenlutuDataCenterSyncService
 
         $client = $this->httpClient($cfg['url'], $cfg['token'], $cfg['timeout'], $cfg['verify_ssl']);
 
+        // Strict academic year & semester guard: never pull active rombel/siswa/plotting into a mismatched semester
+        $needsPeriodMatch = array_intersect($selected, ['rombels', 'siswa', 'gtk']) !== [];
+        if ($needsPeriodMatch && $activeYear) {
+            try {
+                $semRes = $this->getJsonOrFail($client, '/semesters', ['active_only' => 1]);
+                $serverSem = $semRes['data'][0] ?? null;
+                if (is_array($serverSem) && !empty($serverSem['academic_year_code'])) {
+                    $srvCode = trim((string) $serverSem['academic_year_code']);
+                    $srvSemNum = (int) ($serverSem['semester_number'] ?? 0);
+                    $srvSemLabel = $srvSemNum === 1 ? 'ganjil' : ($srvSemNum === 2 ? 'genap' : strtolower(trim((string) ($serverSem['name'] ?? ''))));
+                    $webCode = trim((string) ($activeYear->year ?? ''));
+                    $webSemLabel = strtolower(trim((string) ($activeYear->semester ?? '')));
+                    $yearMatches = ($srvCode !== '' && $webCode !== '' && $srvCode === $webCode);
+                    $semMatches = ($srvSemLabel === '' || $webSemLabel === '' || str_contains($srvSemLabel, $webSemLabel) || str_contains($webSemLabel, $srvSemLabel));
+                    if (!$yearMatches || !$semMatches) {
+                        $srvName = trim((string) ($serverSem['name'] ?? ($srvCode . ' ' . ucfirst($srvSemLabel))));
+                        $webName = trim($webCode . ' ' . (string) ($activeYear->semester ?? ''));
+                        throw new \RuntimeException(
+                            "Tahun Ajaran / Semester tidak cocok! Periode aktif di BENLUTU DATA CENTER adalah {$srvName}, sedangkan target di Web Sekolah adalah {$webName}. Samakan Tahun Ajaran & Semester terlebih dahulu agar data antar semester tidak bercampur."
+                        );
+                    }
+                }
+            } catch (\RuntimeException $e) {
+                if (str_contains($e->getMessage(), 'Tahun Ajaran / Semester tidak cocok')) {
+                    throw $e;
+                }
+            } catch (\Throwable) {
+                // Non-fatal if older server doesn't expose /semesters
+            }
+        }
+
         $this->pendingTeachingAssignments = [];
 
         $runner = function () use ($selected, $client, $targetYearId, $syncGtkDetails, &$report): void {
@@ -383,6 +414,7 @@ class BenlutuDataCenterSyncService
             'email'          => $this->cleanStr($data['email'] ?? null),
             'telepon'        => $this->cleanStr($data['phone'] ?? null),
             'nama_kepsek'    => $this->cleanStr($data['principal_name'] ?? null),
+            'nip_kepsek'     => $this->cleanStr($data['principal_nip'] ?? null),
         ];
 
         // Only fill website if currently empty or localhost placeholder (never overwrite live domain)

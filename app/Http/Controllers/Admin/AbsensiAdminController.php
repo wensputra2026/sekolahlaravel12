@@ -23,8 +23,10 @@ class AbsensiAdminController extends Controller
             ->orderBy('nama')
             ->get(['id', 'nama', 'nip', 'hp', 'allow_outside_attendance']);
 
+        $activeYear = active_school_year();
         $siswaList = DB::table('siswa')
             ->where('status', 'Aktif')
+            ->when($activeYear, fn ($q) => $q->where('school_year_id', $activeYear->id))
             ->orderBy('nama')
             ->get(['id', 'nama', 'nisn', 'no_wa_ortu']);
 
@@ -184,8 +186,13 @@ class AbsensiAdminController extends Controller
             ]);
         }
 
+        $activeYear = active_school_year();
         $gtkList = DB::table('gtk')->orderBy('nama')->get(['id', 'nama', 'nip']);
-        $siswaList = DB::table('siswa')->where('status', 'Aktif')->orderBy('nama')->get(['id', 'nama', 'nisn']);
+        $siswaList = DB::table('siswa')
+            ->where('status', 'Aktif')
+            ->when($activeYear, fn ($q) => $q->where('school_year_id', $activeYear->id))
+            ->orderBy('nama')
+            ->get(['id', 'nama', 'nisn']);
         $dinasLuar = DB::table('dinas_luar')
             ->leftJoin('gtk', 'gtk.id', '=', 'dinas_luar.id_gtk')
             ->select('dinas_luar.*', 'gtk.nama as nama_gtk')

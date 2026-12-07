@@ -28,15 +28,14 @@ class DashboardController extends Controller
         $yearId = $activeYear ? $activeYear->id : 0;
         $tahun_ajaran_text = $activeYear ? ($activeYear->year . ' (' . ($activeYear->semester ?? 'Ganjil') . ')') : '2026/2027';
 
-        // 3. Count Metrics
+        // 3. Count Metrics (strictly scoped to active academic year & semester)
         $total_siswa = 0;
         if (Schema::hasTable('siswa')) {
-            if (Schema::hasColumn('siswa', 'school_year_id')) {
-                $total_siswa = DB::table('siswa')->where('school_year_id', $yearId)->count();
+            $sq = DB::table('siswa')->where('status', 'Aktif');
+            if ($yearId && Schema::hasColumn('siswa', 'school_year_id')) {
+                $sq->where('school_year_id', $yearId);
             }
-            if ($total_siswa === 0) {
-                $total_siswa = DB::table('siswa')->count();
-            }
+            $total_siswa = $sq->count();
         }
 
         $total_guru = Schema::hasTable('gtk') ? DB::table('gtk')->count() : 0;
@@ -44,14 +43,16 @@ class DashboardController extends Controller
 
         $total_kelas = 0;
         if (Schema::hasTable('kelas')) {
-            if (Schema::hasColumn('kelas', 'tahun_ajaran_id')) {
-                $total_kelas = DB::table('kelas')->where('tahun_ajaran_id', $yearId)->count();
-            } elseif (Schema::hasColumn('kelas', 'school_year_id')) {
-                $total_kelas = DB::table('kelas')->where('school_year_id', $yearId)->count();
+            $kq = DB::table('kelas');
+            if ($yearId && Schema::hasColumn('kelas', 'tahun_ajaran_id')) {
+                $kq->where('tahun_ajaran_id', $yearId);
+            } elseif ($yearId && Schema::hasColumn('kelas', 'school_year_id')) {
+                $kq->where('school_year_id', $yearId);
             }
-            if ($total_kelas === 0) {
-                $total_kelas = DB::table('kelas')->count();
+            if (Schema::hasColumn('kelas', 'status')) {
+                $kq->whereRaw("LOWER(COALESCE(status, 'aktif')) NOT IN ('nonaktif', 'inactive')");
             }
+            $total_kelas = $kq->count();
         }
 
         $total_berita = Schema::hasTable('posts') ? DB::table('posts')->count() : 0;
@@ -197,11 +198,9 @@ class DashboardController extends Controller
         if (Schema::hasTable('siswa')) {
             $siswaQuery = DB::table('siswa')->where('status', 'Aktif');
             if ($yearId && Schema::hasColumn('siswa', 'school_year_id')) {
-                $total_siswa = (clone $siswaQuery)->where('school_year_id', $yearId)->count();
+                $siswaQuery->where('school_year_id', $yearId);
             }
-            if ($total_siswa === 0) {
-                $total_siswa = $siswaQuery->count() ?: DB::table('siswa')->count();
-            }
+            $total_siswa = $siswaQuery->count();
         }
 
         $gtk_hadir = DB::table('absensi')->where('tanggal', $attendanceDate)->whereNotNull('id_gtk')->where('status', 'Hadir')->count();

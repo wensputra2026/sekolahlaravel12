@@ -23,12 +23,18 @@ class KelasController extends Controller
 
         $query = Kelas::query()
             ->with(['waliKelas', 'jurusan', 'tahunAjaran'])
-            ->withCount(['siswa' => function ($q) {
+            ->withCount(['siswa' => function ($q) use ($activeYear) {
                 $q->where('status', 'Aktif');
+                if ($activeYear) {
+                    $q->where('school_year_id', $activeYear->id);
+                }
             }]);
 
         if ($activeYear) {
             $query->where('tahun_ajaran_id', $activeYear->id);
+        }
+        if (!$request->boolean('show_inactive')) {
+            $query->whereRaw("LOWER(COALESCE(status, 'aktif')) NOT IN ('nonaktif', 'inactive')");
         }
 
         if ($request->filled('keyword')) {

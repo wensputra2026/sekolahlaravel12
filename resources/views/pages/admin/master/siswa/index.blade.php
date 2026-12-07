@@ -90,6 +90,14 @@
                     </select>
                 </div>
 
+                <select name="status" onchange="this.form.submit()"
+                    class="h-9 rounded-lg border border-gray-300 bg-transparent px-2.5 text-xs font-medium text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 cursor-pointer">
+                    <option value="Aktif" {{ ($selected_status ?? 'Aktif') === 'Aktif' ? 'selected' : '' }}>Status: Aktif</option>
+                    <option value="all" {{ ($selected_status ?? 'Aktif') === 'all' ? 'selected' : '' }}>Semua Status</option>
+                    <option value="Lulus" {{ ($selected_status ?? 'Aktif') === 'Lulus' ? 'selected' : '' }}>Status: Lulus</option>
+                    <option value="Nonaktif" {{ ($selected_status ?? 'Aktif') === 'Nonaktif' ? 'selected' : '' }}>Status: Nonaktif</option>
+                </select>
+
                 <select name="id_kelas" onchange="this.form.submit()"
                     class="h-9 rounded-lg border border-gray-300 bg-transparent px-2.5 text-xs font-medium text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 cursor-pointer">
                     <option value="">Semua Rombel / Kelas</option>

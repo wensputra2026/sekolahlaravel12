@@ -17,8 +17,11 @@ class GuruWaliController extends Controller
 
         $query = Gtk::query()
             ->where('jenis_ptk', 'Guru')
-            ->withCount(['anakWali' => function ($q) {
+            ->withCount(['anakWali' => function ($q) use ($activeYear) {
                 $q->where('status', 'Aktif');
+                if ($activeYear) {
+                    $q->where('school_year_id', $activeYear->id);
+                }
             }]);
 
         if ($request->filled('keyword')) {
@@ -42,8 +45,10 @@ class GuruWaliController extends Controller
     public function studentsJson($id_gtk)
     {
         $gtk = Gtk::findOrFail($id_gtk);
+        $activeYear = TahunAjaran::current();
         $students = Siswa::with('kelas')
             ->where('status', 'Aktif')
+            ->when($activeYear, fn ($q) => $q->where('school_year_id', $activeYear->id))
             ->orderBy('nama', 'asc')
             ->get()
             ->map(fn ($s) => [
@@ -68,16 +73,18 @@ class GuruWaliController extends Controller
         $gtk = Gtk::findOrFail($id_gtk);
         $activeYear = TahunAjaran::current();
 
-        // Students currently assigned to THIS Guru Wali
+        // Students currently assigned to THIS Guru Wali (strictly active academic year)
         $students_in_wali = Siswa::with('kelas')
             ->where('guru_wali_id', $id_gtk)
             ->where('status', 'Aktif')
+            ->when($activeYear, fn ($q) => $q->where('school_year_id', $activeYear->id))
             ->orderBy('nama', 'asc')
             ->get();
 
         // Students available (either have no guru wali or different guru wali)
         $students_available = Siswa::with('kelas')
             ->where('status', 'Aktif')
+            ->when($activeYear, fn ($q) => $q->where('school_year_id', $activeYear->id))
             ->where(function ($q) use ($id_gtk) {
                 $q->whereNull('guru_wali_id')
                   ->orWhere('guru_wali_id', '!=', $id_gtk);
@@ -97,16 +104,19 @@ class GuruWaliController extends Controller
     public function save(Request $request, $id_gtk)
     {
         $gtk = Gtk::findOrFail($id_gtk);
+        $activeYear = TahunAjaran::current();
         $selectedStudentIds = $request->input('student_ids', []);
 
-        // 1. Remove students who were previously assigned to this guru wali but not selected now
+        // 1. Remove students in active year who were previously assigned to this guru wali but not selected now
         Siswa::where('guru_wali_id', $id_gtk)
+            ->when($activeYear, fn ($q) => $q->where('school_year_id', $activeYear->id))
             ->whereNotIn('id', $selectedStudentIds)
             ->update(['guru_wali_id' => null]);
 
-        // 2. Assign selected students to this guru wali
+        // 2. Assign selected students in active year to this guru wali
         if (!empty($selectedStudentIds)) {
             Siswa::whereIn('id', $selectedStudentIds)
+                ->when($activeYear, fn ($q) => $q->where('school_year_id', $activeYear->id))
                 ->update(['guru_wali_id' => $id_gtk]);
         }
 

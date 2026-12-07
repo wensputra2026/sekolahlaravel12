@@ -27,14 +27,16 @@ class SiswaController extends Controller
         $tahunAjaranAll = TahunAjaran::orderBy('year', 'desc')->orderBy('id', 'desc')->get();
 
         $selectedYearId = $request->get('school_year_id', $activeYear?->id);
+        $selectedStatus = $request->get('status', 'Aktif');
 
         $query = Siswa::query()->with(['kelas', 'guruWali']);
 
         if ($selectedYearId && $selectedYearId !== 'all') {
-            $query->where(function ($q) use ($selectedYearId) {
-                $q->where('school_year_id', $selectedYearId)
-                  ->orWhereHas('kelas', fn ($kq) => $kq->where('tahun_ajaran_id', $selectedYearId));
-            });
+            $query->where('school_year_id', $selectedYearId);
+        }
+
+        if ($selectedStatus && $selectedStatus !== 'all') {
+            $query->where('status', $selectedStatus);
         }
 
         if ($request->filled('id_kelas')) {
@@ -60,6 +62,7 @@ class SiswaController extends Controller
         $filterYearForKelas = ($selectedYearId && $selectedYearId !== 'all') ? $selectedYearId : $activeYear?->id;
         $kelasList = Kelas::query()
             ->when($filterYearForKelas, fn ($q) => $q->where('tahun_ajaran_id', $filterYearForKelas))
+            ->whereRaw("LOWER(COALESCE(status, 'aktif')) NOT IN ('nonaktif', 'inactive')")
             ->orderBy('nama', 'asc')
             ->get();
 
@@ -69,6 +72,7 @@ class SiswaController extends Controller
             'kelasList' => $kelasList,
             'selected_kelas' => $request->id_kelas,
             'selected_year' => $selectedYearId,
+            'selected_status' => $selectedStatus,
             'tahun_ajaran_all' => $tahunAjaranAll,
             'keyword' => $request->keyword,
             'perPage' => $perPage,
