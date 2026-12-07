@@ -108,7 +108,7 @@
                 <form method="POST" action="{{ route($routePrefix . '.nilai.import_excel') }}" enctype="multipart/form-data" class="flex flex-wrap sm:flex-nowrap items-center gap-2">
                     @csrf
                     <input type="hidden" name="guru_mapel_id" value="{{ $selectedGm->id }}">
-                    <input type="file" name="daily_excel_file" accept=".xlsx,.xls" required
+                    <input type="file" name="daily_excel_file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" required
                         class="h-10 max-w-[230px] rounded-xl border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-700 file:me-2 file:rounded-lg file:border-0 file:bg-brand-50 file:px-2.5 file:py-1 file:text-[11px] file:font-bold file:text-brand-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
                     <button type="submit"
                         class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-success-600 px-4 text-xs font-bold text-white hover:bg-success-700 shadow-theme-xs transition cursor-pointer shrink-0">

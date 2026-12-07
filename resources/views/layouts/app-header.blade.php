@@ -78,7 +78,7 @@
             ['name' => 'Jurnal Mengajar / Harian', 'cat' => 'GTK', 'url' => url('gtk/jurnal')],
             ['name' => 'Jadwal Mengajar', 'cat' => 'GTK', 'url' => url('gtk/jadwal')],
             ['name' => 'Materi Belajar (LMS)', 'cat' => 'GTK', 'url' => url('gtk/materi')],
-            ['name' => 'Asesmen & Nilai Siswa', 'cat' => 'GTK', 'url' => url('gtk/asesmen')],
+            ['name' => 'Penilaian & Ekspor e-Rapor', 'cat' => 'GTK', 'url' => url('gtk/erapor-nilai')],
             ['name' => 'Remedial & Pengayaan', 'cat' => 'GTK', 'url' => url('gtk/remedial')],
             ['name' => 'Perangkat Pembelajaran', 'cat' => 'GTK', 'url' => url('gtk/perangkat')],
             ['name' => 'Siswa Bimbingan (Guru Wali)', 'cat' => 'GTK', 'url' => url('gtk/guru-wali')],

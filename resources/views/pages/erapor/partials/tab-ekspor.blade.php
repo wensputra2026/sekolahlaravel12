@@ -19,7 +19,7 @@
             <form method="POST" action="{{ route($routePrefix . '.nilai.upload_template') }}" enctype="multipart/form-data" class="space-y-3">
                 @csrf
                 <input type="hidden" name="guru_mapel_id" value="{{ $selectedGm->id }}">
-                <input type="file" name="template_file" accept=".xlsx" required
+                <input type="file" name="template_file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required
                     class="block w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-xs text-gray-700 file:me-3 file:rounded-lg file:border-0 file:bg-brand-500 file:px-3.5 file:py-1.5 file:text-xs file:font-bold file:text-white hover:file:bg-brand-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
                 <button type="submit" class="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-500 px-5 text-xs font-bold text-white hover:bg-brand-600 shadow-theme-xs transition cursor-pointer">
                     <span>{{ $nilaiTemplate ? 'Perbarui Template Resmi f_nilai_*.xlsx' : 'Unggah & Sinkronkan Template Resmi' }}</span>

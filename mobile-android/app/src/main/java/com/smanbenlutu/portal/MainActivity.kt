@@ -660,9 +660,39 @@ class MainActivity : AppCompatActivity() {
                 pendingCameraPhotoUri = null
 
                 return try {
-                    val contentIntent = fileChooserParams.createIntent()
-                    val acceptTypes = fileChooserParams.acceptTypes.joinToString(",").lowercase()
-                    val wantsImage = acceptTypes.isBlank() || acceptTypes.contains("image") || acceptTypes.contains("*/*")
+                    val acceptTypes = fileChooserParams.acceptTypes
+                        .map { it.trim().lowercase() }
+                        .filter { it.isNotBlank() }
+                    val acceptJoined = acceptTypes.joinToString(",")
+                    val wantsImage = acceptTypes.isEmpty() || acceptJoined.contains("image") || acceptJoined.contains("*/*")
+
+                    // Android OEM file pickers often disable .xlsx/.xls/.pdf when Intent.type is a raw extension (".xlsx").
+                    // Normalize extension accept types to "*/*" + official EXTRA_MIME_TYPES so Excel/document uploads always work.
+                    val contentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        val resolvedMimes = linkedSetOf<String>()
+                        for (t in acceptTypes) {
+                            when {
+                                t == ".xlsx" -> resolvedMimes.add("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                                t == ".xls" -> resolvedMimes.add("application/vnd.ms-excel")
+                                t == ".pdf" -> resolvedMimes.add("application/pdf")
+                                t == ".csv" -> resolvedMimes.add("text/csv")
+                                t == ".doc" -> resolvedMimes.add("application/msword")
+                                t == ".docx" -> resolvedMimes.add("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+                                t == ".jpg" || t == ".jpeg" -> resolvedMimes.add("image/jpeg")
+                                t == ".png" -> resolvedMimes.add("image/png")
+                                t.contains("/") -> resolvedMimes.add(t)
+                            }
+                        }
+                        if (resolvedMimes.isNotEmpty() && !resolvedMimes.contains("*/*")) {
+                            // Include octet-stream when Excel/office docs are requested so OEM pickers never grey them out
+                            if (acceptJoined.contains("xls") || acceptJoined.contains("spreadsheet")) {
+                                resolvedMimes.add("application/octet-stream")
+                            }
+                            putExtra(Intent.EXTRA_MIME_TYPES, resolvedMimes.toTypedArray())
+                        }
+                    }
 
                     val chooser = Intent(Intent.ACTION_CHOOSER).apply {
                         putExtra(Intent.EXTRA_INTENT, contentIntent)

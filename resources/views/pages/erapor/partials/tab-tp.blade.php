@@ -96,7 +96,7 @@
             <form method="POST" action="{{ route($routePrefix . '.tp.upload_template') }}" enctype="multipart/form-data" class="space-y-2.5">
                 @csrf
                 <input type="hidden" name="guru_mapel_id" value="{{ $selectedGm->id }}">
-                <input type="file" name="tp_template_file" accept=".xlsx" required
+                <input type="file" name="tp_template_file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required
                     class="block w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700 file:me-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-brand-700 hover:file:bg-brand-100 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="submit" class="inline-flex h-9 items-center justify-center rounded-xl border border-brand-500 bg-brand-50 px-3.5 text-xs font-bold text-brand-700 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300 transition cursor-pointer">
