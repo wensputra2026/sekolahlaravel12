@@ -83,17 +83,21 @@ class LoginController extends Controller
             }
         }
 
-        if (!$user) {
-            RateLimiter::hit($throttleKey, 60);
-            throw ValidationException::withMessages([
-                'email' => 'Email, NISN, atau kata sandi tidak sesuai.',
-            ]);
+        $matchedHash = $user ? Hash::check($password, $user->password) : false;
+        $matchedLegacyPlain = $user && !$matchedHash && !empty($user->password_plain) && hash_equals((string) $user->password_plain, $password);
+
+        // 4. Fallback: Real-time SSO / User Login GTK verification against BENLUTU DATA CENTER
+        // Strictly for GTK accounts (never overrides Admin/Superadmin/Operator/Siswa)
+        if ((!$user || (!$matchedHash && !$matchedLegacyPlain && !$user->isAdmin() && !$user->isSiswa()))) {
+            $ssoUser = app(\App\Services\BenlutuDataCenterSyncService::class)->verifyGtkSsoAndSync($loginInput, $password);
+            if ($ssoUser) {
+                $user = $ssoUser;
+                $matchedHash = true;
+                $matchedLegacyPlain = false;
+            }
         }
 
-        $matchedHash = Hash::check($password, $user->password);
-        $matchedLegacyPlain = !$matchedHash && !empty($user->password_plain) && hash_equals((string) $user->password_plain, $password);
-
-        if (!$matchedHash && !$matchedLegacyPlain) {
+        if (!$user || (!$matchedHash && !$matchedLegacyPlain)) {
             RateLimiter::hit($throttleKey, 60);
             throw ValidationException::withMessages([
                 'email' => 'Email, NISN, atau kata sandi tidak sesuai.',

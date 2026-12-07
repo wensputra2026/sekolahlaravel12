@@ -448,6 +448,7 @@ Route::prefix('admin')->group(function () {
     Route::post('/users/toggle_status/{id}', [UserController::class, 'toggleStatus'])->name('admin.users.toggle_status');
     Route::post('/users/generate_class_users', [UserController::class, 'generateClassUsers'])->name('admin.users.generate_siswa');
     Route::post('/users/generate_gtk_users', [UserController::class, 'generateGtkUsers'])->name('admin.users.generate_gtk');
+    Route::post('/users/sync_sso_gtk', [UserController::class, 'syncSsoGtk'])->name('admin.users.sync_sso_gtk');
 
     Route::get('/utility', [UtilityController::class, 'index'])->name('admin.utility.index');
     Route::get('/utility/dapodik', [SyncDataController::class, 'index'])->name('admin.utility.dapodik');

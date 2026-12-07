@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\BenlutuDataCenterSyncService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -368,5 +369,29 @@ class UserController extends Controller
         }
 
         return redirect()->back()->with('success', "Berhasil membuat {$created} akun GTK baru.");
+    }
+
+    public function syncSsoGtk(BenlutuDataCenterSyncService $bdcSync)
+    {
+        try {
+            $report = $bdcSync->syncAll(['sso_gtk']);
+            $st = $report['entities']['sso_gtk'] ?? null;
+            if (!empty($report['errors'])) {
+                return redirect()->back()->with('error', 'Sinkronisasi SSO / User Login GTK gagal: ' . implode(' | ', $report['errors']));
+            }
+
+            $msg = sprintf(
+                'Sinkronisasi SSO / User Login GTK berhasil: %d diambil, %d akun baru dibuat, %d diperbarui, %d tetap sama%s.',
+                (int) ($st['fetched'] ?? 0),
+                (int) ($st['created'] ?? 0),
+                (int) ($st['updated'] ?? 0),
+                (int) ($st['unchanged'] ?? 0),
+                !empty($st['skipped']) ? ", {$st['skipped']} dilewati" : ''
+            );
+
+            return redirect()->back()->with('success', $msg);
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Gagal menarik SSO / User Login GTK: ' . $e->getMessage());
+        }
     }
 }

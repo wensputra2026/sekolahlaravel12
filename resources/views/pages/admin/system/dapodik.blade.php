@@ -248,7 +248,7 @@
                     running: false,
                     mode: 'commit',
                     confirmModal: false,
-                    selectedCount: 8,
+                    selectedCount: 10,
                     openConfirm() {
                         if (this.running) return;
                         this.selectedCount = this.$refs.pullForm.querySelectorAll('.bdc-entity-cb:checked').length;
@@ -274,6 +274,7 @@
                         <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="school" checked> Profil Sekolah</label>
                         <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="subjects" checked> Mata Pelajaran</label>
                         <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="gtk" checked> Data GTK + Riwayat F-PTK</label>
+                        <label class="flex items-center gap-2 font-medium text-brand-700 dark:text-brand-300"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="sso_gtk" checked> SSO / User Login GTK</label>
                         <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="rombels" checked> Rombel / Kelas &amp; Wali</label>
                         <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="siswa" checked> Peserta Didik Aktif</label>
                         <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="guru_wali" checked> Anggota Guru Wali (Bimbingan)</label>

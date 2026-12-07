@@ -6,10 +6,12 @@ use App\Models\Gtk;
 use App\Models\Kelas;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
+use App\Models\User;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -25,7 +27,7 @@ use Illuminate\Support\Str;
  */
 class BenlutuDataCenterSyncService
 {
-    public const VALID_ENTITIES = ['school', 'subjects', 'gtk', 'rombels', 'siswa', 'guru_wali', 'ekstrakurikuler', 'alumni', 'sarpras'];
+    public const VALID_ENTITIES = ['school', 'subjects', 'gtk', 'sso_gtk', 'rombels', 'siswa', 'guru_wali', 'ekstrakurikuler', 'alumni', 'sarpras'];
 
     /** @var array<int, array<int, array<string, mixed>>> Buffered teaching_assignments keyed by local gtk_id */
     private array $pendingTeachingAssignments = [];
@@ -195,22 +197,37 @@ class BenlutuDataCenterSyncService
             } catch (\Throwable) {
             }
 
+            // Also verify SSO / User Login GTK access (scope: sso:gtk)
+            $ssoGtkOk = false;
+            $ssoGtkTotal = 0;
+            try {
+                $ssoRes = $this->httpClient($url, $token, $cfg['timeout'], $cfg['verify_ssl'])->get('/sso/gtk', ['per_page' => 1]);
+                if ($ssoRes->successful()) {
+                    $ssoGtkOk = true;
+                    $ssoGtkTotal = (int) ($ssoRes->json('meta.total') ?? 0);
+                }
+            } catch (\Throwable) {
+            }
+
             return [
-                'ok'           => true,
-                'http_status'  => $res->status(),
-                'duration_ms'  => $ms,
-                'data_mode'    => $dataMode,
-                'school_name'  => (string) ($school['name'] ?? '-'),
-                'npsn'         => (string) ($school['npsn'] ?? '-'),
-                'sarpras_ok'   => $sarprasOk,
-                'sarpras_info' => $sarprasCounts,
-                'message'      => sprintf(
-                    'Koneksi BERHASIL (%d ms) — %s (NPSN %s), Mode: %s%s.',
+                'ok'            => true,
+                'http_status'   => $res->status(),
+                'duration_ms'   => $ms,
+                'data_mode'     => $dataMode,
+                'school_name'   => (string) ($school['name'] ?? '-'),
+                'npsn'          => (string) ($school['npsn'] ?? '-'),
+                'sarpras_ok'    => $sarprasOk,
+                'sarpras_info'  => $sarprasCounts,
+                'sso_gtk_ok'    => $ssoGtkOk,
+                'sso_gtk_total' => $ssoGtkTotal,
+                'message'       => sprintf(
+                    'Koneksi BERHASIL (%d ms) — %s (NPSN %s), Mode: %s%s%s.',
                     $ms,
                     (string) ($school['name'] ?? '-'),
                     (string) ($school['npsn'] ?? '-'),
                     strtoupper($dataMode),
-                    $sarprasOk ? ', Sarpras: Aktif' : ', Sarpras: Belum Diizinkan'
+                    $sarprasOk ? ', Sarpras: Aktif' : ', Sarpras: Belum Diizinkan',
+                    $ssoGtkOk ? ", SSO GTK: Aktif ({$ssoGtkTotal} akun)" : ', SSO GTK: Belum Diizinkan'
                 ),
             ];
         } catch (\Throwable $e) {
@@ -307,10 +324,11 @@ class BenlutuDataCenterSyncService
 
                 try {
                     $stats = match ($entity) {
-                        'school'   => $this->syncSchoolProfile($client),
-                        'subjects' => $this->syncSubjects($client),
-                        'gtk'      => $this->syncTeachers($client, $targetYearId, $syncGtkDetails),
-                        'rombels'   => $this->syncRombels($client, $targetYearId),
+                        'school'          => $this->syncSchoolProfile($client),
+                        'subjects'        => $this->syncSubjects($client),
+                        'gtk'             => $this->syncTeachers($client, $targetYearId, $syncGtkDetails, !in_array('sso_gtk', $selected, true)),
+                        'sso_gtk'         => $this->syncGtkSsoAccounts($client),
+                        'rombels'         => $this->syncRombels($client, $targetYearId),
                         'siswa'           => $this->syncActiveStudents($client, $targetYearId),
                         'guru_wali'       => $this->syncGuruWali($client, $targetYearId),
                         'ekstrakurikuler' => $this->syncEkstrakurikuler($client),
@@ -547,7 +565,7 @@ class BenlutuDataCenterSyncService
         return $stats;
     }
 
-    private function syncTeachers(PendingRequest $client, ?int $targetYearId, bool $syncDetails): array
+    private function syncTeachers(PendingRequest $client, ?int $targetYearId, bool $syncDetails, bool $inlineSyncSso = true): array
     {
         $stats = $this->initEntityStats('Data GTK & Riwayat F-PTK');
         $gtkCols = array_flip(Schema::getColumnListing('gtk'));
@@ -560,6 +578,7 @@ class BenlutuDataCenterSyncService
         $stats['fetched'] = count($items);
 
         $historySynced = 0;
+        $ssoInlineSynced = 0;
 
         foreach ($items as $t) {
             $nama = $this->cleanStr($t['full_name'] ?? null);
@@ -637,6 +656,7 @@ class BenlutuDataCenterSyncService
                 'kode_pos'                       => $this->cleanStr($t['postal_code'] ?? null),
                 'lintang'                        => $this->cleanStr($t['latitude'] ?? null),
                 'bujur'                          => $this->cleanStr($t['longitude'] ?? null),
+                'username'                       => $this->cleanStr($t['sso_username'] ?? null) ? strtolower((string) $this->cleanStr($t['sso_username'] ?? null)) : null,
             ];
 
             $payload = [];
@@ -673,6 +693,20 @@ class BenlutuDataCenterSyncService
                 $stats['created']++;
             }
 
+            // Auto-sync GTK SSO username & password into local `users` when `/teachers` includes sso:gtk payload
+            if ($inlineSyncSso && !empty($t['sso_username']) && (!empty($t['sso_password_hash']) || !empty($t['sso_password']))) {
+                $ssoOutcome = $this->upsertGtkSsoUser($gtk, [
+                    'full_name'         => $nama,
+                    'sso_username'      => (string) $t['sso_username'],
+                    'sso_password'      => $t['sso_password'] ?? null,
+                    'sso_password_hash' => $t['sso_password_hash'] ?? null,
+                    'sso_is_active'     => (bool) ($t['sso_is_active'] ?? true),
+                ]);
+                if (in_array($ssoOutcome, ['created', 'updated'], true)) {
+                    $ssoInlineSynced++;
+                }
+            }
+
             // Optionally pull F-PTK detail history + education/rank histories + teaching assignments for this teacher
             // Uses inline batch payload from ?include_details=1 (1 HTTP call total, prevents VPS 502 timeouts),
             // falling back to per-teacher GET /teachers/{id} only if server is on an older version.
@@ -700,11 +734,333 @@ class BenlutuDataCenterSyncService
             }
         }
 
+        $notes = [];
         if ($historySynced > 0) {
-            $stats['note'] = "{$historySynced} baris riwayat F-PTK disinkronkan aman.";
+            $notes[] = "{$historySynced} baris riwayat F-PTK disinkronkan aman.";
+        }
+        if ($ssoInlineSynced > 0) {
+            $notes[] = "{$ssoInlineSynced} akun SSO/Login GTK otomatis disinkronkan.";
+        }
+        if ($notes !== []) {
+            $stats['note'] = implode(' ', $notes);
         }
 
         return $stats;
+    }
+
+    /**
+     * Pull SSO / User Login GTK accounts from BENLUTU DATA CENTER (`GET /api/v1/sso/gtk`)
+     * and upsert into local `users` (role GTK) & `gtk.username/password` so GTK can log in immediately.
+     * STRICTLY GTK only: NEVER modifies Admin, Superadmin, Operator, or Siswa accounts.
+     */
+    private function syncGtkSsoAccounts(PendingRequest $client): array
+    {
+        $stats = $this->initEntityStats('SSO / User Login GTK');
+
+        if (!Schema::hasTable('users') || !Schema::hasTable('gtk')) {
+            $stats['note'] = 'Tabel users atau gtk tidak ditemukan.';
+            return $stats;
+        }
+
+        $items = $this->fetchAllPages($client, '/sso/gtk', [
+            'active_only' => 0,
+            'per_page'    => 200,
+        ]);
+        $stats['fetched'] = count($items);
+
+        $unmatched = 0;
+        foreach ($items as $item) {
+            $ssoUsername = strtolower(trim((string) ($item['sso_username'] ?? '')));
+            if ($ssoUsername === '') {
+                $stats['skipped']++;
+                continue;
+            }
+
+            $nip = $this->cleanId($item['nip'] ?? null);
+            $nuptk = $this->cleanId($item['nuptk'] ?? null);
+            $nik = $this->cleanId($item['nik'] ?? null);
+            $fullName = $this->cleanStr($item['full_name'] ?? null) ?: $ssoUsername;
+
+            $gtk = $this->findExistingGtkForSso($nip, $nuptk, $nik, $fullName, $ssoUsername, $this->cleanStr($item['email'] ?? null));
+            if (!$gtk) {
+                $unmatched++;
+                $stats['skipped']++;
+                continue;
+            }
+
+            $outcome = $this->upsertGtkSsoUser($gtk, [
+                'full_name'         => $fullName,
+                'sso_username'      => $ssoUsername,
+                'sso_password'      => $item['sso_password'] ?? null,
+                'sso_password_hash' => $item['sso_password_hash'] ?? null,
+                'sso_is_active'     => (bool) ($item['sso_is_active'] ?? true),
+            ]);
+
+            if (isset($stats[$outcome])) {
+                $stats[$outcome]++;
+            }
+        }
+
+        $stats['note'] = sprintf(
+            'Akun login GTK tersinkron ke tabel users & gtk (khusus GTK, bukan siswa/admin)%s.',
+            $unmatched > 0 ? "; {$unmatched} akun SSO belum ada di tabel gtk lokal" : ''
+        );
+
+        return $stats;
+    }
+
+    /**
+     * Real-time SSO / User Login GTK verification against BENLUTU DATA CENTER (`POST /api/v1/sso/gtk/verify`).
+     * Used as seamless fallback during sign-in when a GTK's password was updated on the Data Center
+     * or their local user account has not been pulled yet. Strictly GTK-only (never Admin/Siswa).
+     */
+    public function verifyGtkSsoAndSync(string $loginInput, string $password): ?User
+    {
+        $cleanInput = strtolower(trim($loginInput));
+        if ($cleanInput === '' || $password === '') {
+            return null;
+        }
+
+        $cfg = $this->getConfig();
+        $url = $this->normalizeApiUrl((string) ($cfg['url'] ?? ''));
+        $token = trim((string) ($cfg['token'] ?? ''));
+        if ($url === '' || $token === '' || preg_match('#^https?://#i', $token)) {
+            return null;
+        }
+
+        try {
+            $req = Http::baseUrl(rtrim($url, '/'))
+                ->withToken($token)
+                ->acceptJson()
+                ->timeout(4);
+            if (empty($cfg['verify_ssl'])) {
+                $req = $req->withoutVerifying();
+            }
+
+            $res = $req->post('/sso/gtk/verify', [
+                'username' => $cleanInput,
+                'password' => $password,
+            ]);
+
+            if (!$res->successful() || $res->json('authenticated') !== true) {
+                return null;
+            }
+
+            $data = $res->json('data');
+            if (!is_array($data) || empty($data['username'])) {
+                return null;
+            }
+
+            $ssoUsername = strtolower(trim((string) $data['username']));
+            $fullName = $this->cleanStr($data['full_name'] ?? null) ?: $ssoUsername;
+            $gtk = $this->findExistingGtkForSso(
+                $this->cleanId($data['nip'] ?? null),
+                $this->cleanId($data['nuptk'] ?? null),
+                null,
+                $fullName,
+                $ssoUsername,
+                $this->cleanStr($data['email'] ?? null)
+            );
+
+            if (!$gtk) {
+                return null;
+            }
+
+            $this->upsertGtkSsoUser($gtk, [
+                'full_name'         => $fullName,
+                'sso_username'      => $ssoUsername,
+                'sso_password'      => $password,
+                'sso_password_hash' => Hash::make($password),
+                'sso_is_active'     => true,
+            ]);
+
+            $user = User::where('id_gtk', $gtk->id)->first()
+                ?? User::whereRaw('LOWER(email) = ?', [$ssoUsername])->first();
+
+            if ($user && !$user->isAdmin() && !$user->isSiswa()) {
+                return $user;
+            }
+        } catch (\Throwable) {
+            // Fail closed & silently if Data Center is offline or unreachable
+        }
+
+        return null;
+    }
+
+    /**
+     * Find local GTK row matching an SSO record (by NIP, NUPTK, NIK, username, email, or normalized name).
+     */
+    private function findExistingGtkForSso(?string $nip, ?string $nuptk, ?string $nik, string $nama, string $ssoUsername, ?string $email): ?Gtk
+    {
+        $gtk = $this->findExistingGtk($nip, $nuptk, $nik, $nama);
+        if ($gtk) {
+            return $gtk;
+        }
+
+        if ($ssoUsername !== '') {
+            if (Schema::hasColumn('gtk', 'username')) {
+                $g = Gtk::whereRaw('LOWER(TRIM(username)) = ?', [$ssoUsername])->first();
+                if ($g) return $g;
+            }
+            if (Schema::hasColumn('gtk', 'email')) {
+                $g = Gtk::whereRaw('LOWER(TRIM(email)) = ?', [$ssoUsername])->first();
+                if ($g) return $g;
+            }
+            // Also check via existing users.email -> id_gtk link
+            $linkedGtkId = DB::table('users')
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$ssoUsername])
+                ->whereNotNull('id_gtk')
+                ->value('id_gtk');
+            if ($linkedGtkId) {
+                $g = Gtk::find((int) $linkedGtkId);
+                if ($g) return $g;
+            }
+        }
+
+        if ($email) {
+            $cleanEmail = strtolower(trim($email));
+            if ($cleanEmail !== '' && Schema::hasColumn('gtk', 'email')) {
+                $g = Gtk::whereRaw('LOWER(TRIM(email)) = ?', [$cleanEmail])->first();
+                if ($g) return $g;
+            }
+        }
+
+        $targetNorm = $this->normalizeLooseName($nama);
+        if ($targetNorm !== '') {
+            foreach (Gtk::all(['id', 'nama']) as $cand) {
+                if ($this->normalizeLooseName((string) $cand->nama) === $targetNorm) {
+                    return Gtk::find($cand->id);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Upsert a GTK's SSO credentials into local `users` (role GTK) and `gtk.username`/`gtk.password`.
+     * Uses DB::table('users') directly so bcrypt hashes ($2y$...) from Data Center are NEVER double-hashed.
+     *
+     * @return 'created'|'updated'|'unchanged'|'skipped'
+     */
+    private function upsertGtkSsoUser(Gtk $gtk, array $sso): string
+    {
+        $username = strtolower(trim((string) ($sso['sso_username'] ?? '')));
+        if ($username === '') {
+            return 'skipped';
+        }
+
+        $isActive = (bool) ($sso['sso_is_active'] ?? true);
+        $plainPwd = isset($sso['sso_password']) && is_string($sso['sso_password']) && $sso['sso_password'] !== ''
+            ? $sso['sso_password']
+            : null;
+        $bcryptHash = isset($sso['sso_password_hash']) && is_string($sso['sso_password_hash']) && str_starts_with($sso['sso_password_hash'], '$2')
+            ? $sso['sso_password_hash']
+            : ($plainPwd !== null ? Hash::make($plainPwd) : null);
+
+        // Keep gtk.username & gtk.password synced cleanly
+        $gtkUpdates = [];
+        if (Schema::hasColumn('gtk', 'username') && strtolower(trim((string) ($gtk->username ?? ''))) !== $username) {
+            $gtkUpdates['username'] = $username;
+        }
+        if ($isActive && $bcryptHash !== null && Schema::hasColumn('gtk', 'password')) {
+            $curGtkPass = (string) ($gtk->password ?? '');
+            $gtkPassMatches = $plainPwd !== null
+                ? ($curGtkPass !== '' && Hash::check($plainPwd, $curGtkPass))
+                : ($curGtkPass === $bcryptHash);
+            if (!$gtkPassMatches) {
+                $gtkUpdates['password'] = $bcryptHash;
+            }
+        }
+        if ($gtkUpdates !== []) {
+            DB::table('gtk')->where('id', $gtk->id)->update($gtkUpdates);
+        }
+
+        $protectedRoles = ['admin', 'superadmin', 'administrator', 'operator', 'siswa'];
+
+        // Find existing user linked to this GTK first, then by email
+        $existingUser = DB::table('users')->where('id_gtk', $gtk->id)->first();
+        if (!$existingUser) {
+            $existingUser = DB::table('users')->whereRaw('LOWER(TRIM(email)) = ?', [$username])->first();
+        }
+
+        if ($existingUser) {
+            $roleLower = strtolower(trim((string) ($existingUser->role ?? '')));
+            if (in_array($roleLower, $protectedRoles, true) || !empty($existingUser->id_siswa)) {
+                return 'skipped';
+            }
+
+            $changes = [];
+            if (empty($existingUser->id_gtk)) {
+                $changes['id_gtk'] = (int) $gtk->id;
+            }
+
+            if (strtolower(trim((string) ($existingUser->email ?? ''))) !== $username) {
+                $emailTaken = DB::table('users')
+                    ->whereRaw('LOWER(TRIM(email)) = ?', [$username])
+                    ->where('id', '<>', $existingUser->id)
+                    ->exists();
+                if (!$emailTaken) {
+                    $changes['email'] = $username;
+                }
+            }
+
+            $targetStatus = $isActive ? 'active' : 'inactive';
+            if (strtolower((string) ($existingUser->status ?? '')) !== $targetStatus) {
+                $changes['status'] = $targetStatus;
+            }
+
+            if ($isActive && $bcryptHash !== null) {
+                $curHash = (string) ($existingUser->password ?? '');
+                $passwordMatches = $plainPwd !== null
+                    ? ($curHash !== '' && Hash::check($plainPwd, $curHash))
+                    : ($curHash === $bcryptHash);
+                if (!$passwordMatches) {
+                    $changes['password'] = $bcryptHash;
+                }
+                if (Schema::hasColumn('users', 'password_plain') && !empty($existingUser->password_plain)) {
+                    $changes['password_plain'] = null;
+                }
+            }
+
+            if ($changes !== []) {
+                if (Schema::hasColumn('users', 'updated_at')) {
+                    $changes['updated_at'] = now();
+                }
+                DB::table('users')->where('id', $existingUser->id)->update($changes);
+                return 'updated';
+            }
+
+            return $gtkUpdates !== [] ? 'updated' : 'unchanged';
+        }
+
+        // Create new GTK user account only if SSO account is active and password hash is available
+        if (!$isActive || $bcryptHash === null) {
+            return 'skipped';
+        }
+
+        $emailTaken = DB::table('users')->whereRaw('LOWER(TRIM(email)) = ?', [$username])->exists();
+        if ($emailTaken) {
+            return 'skipped';
+        }
+
+        $userCols = array_flip(Schema::getColumnListing('users'));
+        $payload = array_intersect_key([
+            'id_gtk'               => (int) $gtk->id,
+            'name'                 => mb_substr((string) ($gtk->nama ?: ($sso['full_name'] ?? $username)), 0, 100),
+            'email'                => mb_substr($username, 0, 100),
+            'password'             => $bcryptHash,
+            'password_plain'       => null,
+            'must_change_password' => 0,
+            'role'                 => 'GTK',
+            'status'               => 'active',
+            'photo'                => 'default.png',
+            'created_at'           => now(),
+            'updated_at'           => now(),
+        ], $userCols);
+
+        DB::table('users')->insert($payload);
+        return 'created';
     }
 
     private function syncGtkFullDetailPayload(Gtk $gtk, array $gtkCols, array $detailData): int

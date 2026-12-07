@@ -76,6 +76,13 @@ window.__adminUsersPage = function () {
                     <span>Generate Akun</span>
                 </button>
             @elseif($group === 'gtk')
+                <form action="{{ route('admin.users.sync_sso_gtk') }}" method="POST" onsubmit="return confirm('Tarik & sinkronkan username dan password SSO / User Login GTK dari BENLUTU DATA CENTER?')">
+                    @csrf
+                    <button type="submit" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 shadow-theme-xs transition cursor-pointer">
+                        <x-svg.key class="size-4" />
+                        <span>Tarik SSO GTK</span>
+                    </button>
+                </form>
                 <form action="{{ route('admin.users.generate_gtk') }}" method="POST" onsubmit="return confirm('Generate akun otomatis untuk semua GTK yang belum memiliki akun?')">
                     @csrf
                     <button type="submit" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-success-500 px-3.5 text-xs font-semibold text-white hover:bg-success-600 shadow-theme-xs transition cursor-pointer">
