@@ -100,7 +100,7 @@ class SyncDataController extends Controller
     {
         $request->validate([
             'entities'       => 'nullable|array',
-            'entities.*'     => 'in:school,subjects,gtk,rombels,siswa,guru_wali,alumni,sarpras',
+            'entities.*'     => 'in:school,subjects,gtk,rombels,siswa,guru_wali,ekstrakurikuler,alumni,sarpras',
             'school_year_id' => 'nullable|integer|exists:school_years,id',
             'action_mode'    => 'nullable|in:commit,preview',
         ]);

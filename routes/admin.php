@@ -339,6 +339,7 @@ Route::prefix('admin')->group(function () {
     Route::post('/link/delete/{id}', [PublikasiController::class, 'delete_link'])->name('admin.link.delete');
 
     Route::get('/ekstrakurikuler', [PublikasiController::class, 'ekstrakurikuler'])->name('admin.ekstrakurikuler.index');
+    Route::post('/ekstrakurikuler/sync-bdc', [PublikasiController::class, 'sync_ekstrakurikuler_bdc'])->name('admin.ekstrakurikuler.sync_bdc');
     Route::get('/ekstrakurikuler/create', [PublikasiController::class, 'create_ekstrakurikuler'])->name('admin.ekstrakurikuler.create');
     Route::post('/ekstrakurikuler/store', [PublikasiController::class, 'store_ekstrakurikuler'])->name('admin.ekstrakurikuler.store');
     Route::get('/ekstrakurikuler/edit/{id}', [PublikasiController::class, 'edit_ekstrakurikuler'])->name('admin.ekstrakurikuler.edit');

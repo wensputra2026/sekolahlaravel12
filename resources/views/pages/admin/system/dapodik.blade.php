@@ -277,6 +277,7 @@
                         <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="rombels" checked> Rombel / Kelas &amp; Wali</label>
                         <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="siswa" checked> Peserta Didik Aktif</label>
                         <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="guru_wali" checked> Anggota Guru Wali (Bimbingan)</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="ekstrakurikuler" checked> Ekstrakurikuler (Pembina &amp; Anggota)</label>
                         <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="alumni" checked> Arsip Alumni / Keluar</label>
                         <label class="flex items-center gap-2"><input type="checkbox" class="bdc-entity-cb" name="entities[]" value="sarpras" checked> Sarpras (Ruang &amp; Alat)</label>
                     </div>

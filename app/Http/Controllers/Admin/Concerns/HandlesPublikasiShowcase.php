@@ -43,13 +43,51 @@ trait HandlesPublikasiShowcase
             $query->where(fn ($q) => $q->where('name', 'like', "%{$kw}%")->orWhere('description', 'like', "%{$kw}%"));
         }
 
-        $ekskul = $query->orderBy('name', 'asc')->paginate(10)->withQueryString();
+        $ekskul = $query->orderBy('name', 'asc')->paginate(15)->withQueryString();
+
+        $bdcMembersMap = [];
+        $bdcLastSynced = null;
+        if (Schema::hasTable('settings')) {
+            $rawMap = DB::table('settings')->where('setting_key', 'ekskul_bdc_members_map')->value('value');
+            if ($rawMap) {
+                $decoded = json_decode((string) $rawMap, true);
+                if (is_array($decoded)) {
+                    $bdcMembersMap = $decoded;
+                }
+            }
+            $bdcLastSynced = DB::table('settings')->where('setting_key', 'ekskul_bdc_last_synced_at')->value('value');
+        }
 
         return view('pages.admin.publikasi.ekstrakurikuler', [
             'title' => 'Ekstrakurikuler Sekolah',
             'ekskul' => $ekskul,
             'keyword' => $request->keyword,
+            'bdcMembersMap' => $bdcMembersMap,
+            'bdcLastSynced' => $bdcLastSynced,
         ]);
+    }
+
+    public function sync_ekstrakurikuler_bdc(\App\Services\BenlutuDataCenterSyncService $bdc)
+    {
+        try {
+            $report = $bdc->syncAll(['ekstrakurikuler'], ['dry_run' => false, 'sync_gtk_details' => false]);
+            $ek = $report['entities']['ekstrakurikuler'] ?? [];
+
+            if (!empty($ek['error'])) {
+                return redirect()->back()->with('error', 'Gagal menarik Ekstrakurikuler dari BENLUTU DATA CENTER: ' . $ek['error']);
+            }
+            if (!empty($report['errors'])) {
+                return redirect()->back()->with('error', 'Gagal sinkronisasi Ekstrakurikuler: ' . implode(' | ', $report['errors']));
+            }
+
+            $note = trim((string) ($ek['note'] ?? ''));
+            $msg = 'Sinkronisasi Ekstrakurikuler dari BENLUTU DATA CENTER berhasil! '
+                . ($note !== '' ? $note : sprintf('%d baru, %d diperbarui.', (int) ($ek['created'] ?? 0), (int) ($ek['updated'] ?? 0)));
+
+            return redirect()->back()->with('success', $msg);
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Gagal menghubungi BENLUTU DATA CENTER: ' . $e->getMessage());
+        }
     }
 
     public function create_ekstrakurikuler()

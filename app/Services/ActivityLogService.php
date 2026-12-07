@@ -311,6 +311,10 @@ class ActivityLogService
                 return ['atur_guru_wali', "{$actorName} [{$activeRole}] mengatur daftar siswa bimbingan Guru Wali via {$device} — {$outcome}"];
             }
 
+            if (str_starts_with($lower, 'admin/ekstrakurikuler/sync-bdc')) {
+                return ['sinkron_ekskul_bdc', "{$actorName} [{$activeRole}] menarik data Ekstrakurikuler (Pembina & Anggota) dari BENLUTU DATA CENTER via {$device} — {$outcome}"];
+            }
+
             if (str_starts_with($lower, 'gtk/sarpras/sync-bdc')) {
                 return ['sinkron_sarpras_bdc', "{$actorName} [{$activeRole}] menarik data Sarana, Prasarana & Profil Pelengkap dari BENLUTU DATA CENTER via {$device} — {$outcome}"];
             }
