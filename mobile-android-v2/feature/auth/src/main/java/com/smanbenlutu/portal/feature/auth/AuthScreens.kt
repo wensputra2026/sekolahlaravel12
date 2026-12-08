@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smanbenlutu.portal.designsystem.R as DesignR
+import com.smanbenlutu.portal.designsystem.components.SmanCard
+import com.smanbenlutu.portal.designsystem.components.SmanTopBar
 import com.smanbenlutu.portal.designsystem.theme.SmanBenColors
 import com.smanbenlutu.portal.domain.model.RoleOption
 import kotlinx.coroutines.delay
@@ -250,6 +252,8 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            var showForgotDialog by remember { mutableStateOf(false) }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -264,6 +268,25 @@ fun LoginScreen(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable { showForgotDialog = true },
+                )
+            }
+
+            if (showForgotDialog) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showForgotDialog = false },
+                    title = { Text("Lupa Kata Sandi", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Text(
+                            "Silakan hubungi Operator / Administrator SMA Negeri Benlutu untuk mengatur ulang kata sandi akun Anda.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = { showForgotDialog = false }) {
+                            Text("Mengerti")
+                        }
+                    },
                 )
             }
 
@@ -297,98 +320,88 @@ fun RoleSelectionScreen(
     viewModel: AuthViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val roles = state.session?.availableRoles.orEmpty().ifEmpty {
-        listOf(
-            RoleOption("admin", "Admin", "Pengelolaan sistem sekolah"),
-            RoleOption("gtk", "Guru / GTK", "Kegiatan mengajar & Guru Wali"),
-            RoleOption("kepala-sekolah", "Kepala Sekolah", "Monitoring & pengambilan keputusan"),
-            RoleOption("tata-usaha", "Tenaga Kependidikan", "Layanan administrasi sekolah"),
-            RoleOption("siswa", "Siswa", "Akses layanan akademik & belajar"),
-        )
-    }
+    val roles = state.session?.availableRoles.orEmpty()
 
     Scaffold(
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Brush.horizontalGradient(listOf(SmanBenColors.NavyDeep, SmanBenColors.BrandBlue)))
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali", tint = Color.White)
-                }
-                Text(
-                    text = "Pilih Peran Pengguna",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                )
-            }
-        }
+            SmanTopBar(
+                title = "Pilih Peran Pengguna",
+                subtitle = state.session?.user?.name ?: "Akun Multi-Peran",
+                onBack = onBack,
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(roles) { role ->
-                val tint = when (role.slug) {
-                    "admin" -> SmanBenColors.BrandBlue
-                    "kepala-sekolah" -> SmanBenColors.TealAccent
-                    "tata-usaha" -> SmanBenColors.BrandGold
-                    "siswa" -> SmanBenColors.BrandEmerald
-                    else -> SmanBenColors.IndigoAccent
-                }
-                val icon = when (role.slug) {
-                    "admin" -> Icons.Rounded.AdminPanelSettings
-                    "kepala-sekolah" -> Icons.Rounded.SupervisedUserCircle
-                    "siswa" -> Icons.Rounded.School
-                    else -> Icons.Rounded.Badge
-                }
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
+        if (state.isCheckingSession && roles.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(color = SmanBenColors.BrandNavy)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(roles) { role ->
+                    val tint = when (role.slug) {
+                        "admin" -> SmanBenColors.BrandBlue
+                        "kepala-sekolah" -> SmanBenColors.TealAccent
+                        "tata-usaha" -> SmanBenColors.BrandGold
+                        "siswa" -> SmanBenColors.BrandEmerald
+                        else -> SmanBenColors.IndigoAccent
+                    }
+                    val icon = when (role.slug) {
+                        "admin" -> Icons.Rounded.AdminPanelSettings
+                        "kepala-sekolah" -> Icons.Rounded.SupervisedUserCircle
+                        "siswa" -> Icons.Rounded.School
+                        else -> Icons.Rounded.Badge
+                    }
+                    SmanCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
+                        onClick = {
                             viewModel.selectRole(role.slug) { activeSlug ->
                                 onRoleSelected(activeSlug)
                             }
                         },
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
+                        Row(
                             modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(tint.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(role.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text(
-                                role.desc.ifBlank { "Akses portal peran ${role.name}" },
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(tint.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(role.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(
+                                    role.desc.ifBlank { "Akses portal peran ${role.name}" },
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Icon(
-                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }

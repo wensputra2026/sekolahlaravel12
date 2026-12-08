@@ -208,6 +208,11 @@ Route::prefix('api/v1')->name('api.v1.')->group(function () {
 
 Route::post('/signin', [LoginController::class, 'store'])->name('signin.store');
 
+// Single-use SSO handoff consumed by native mobile v2 WebView when opening full web modules
+Route::get('/mobile-sso/{token}', [\App\Http\Controllers\Api\V2\AuthController::class, 'consumeWebHandoff'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('mobile.sso.consume');
+
 Route::get('/signin/captcha', function () {
     $chars = '23456789ABCDEFGHKLMNPRSTUVWXY';
     $code = '';

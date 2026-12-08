@@ -101,14 +101,25 @@ beforeEach(function () {
         if ($tbl === 'absensi' && !Schema::hasTable('absensi')) {
             Schema::create('absensi', function (Blueprint $table) {
                 $table->id();
+                $table->unsignedBigInteger('user_id')->nullable();
                 $table->unsignedBigInteger('id_gtk')->nullable();
                 $table->unsignedBigInteger('id_siswa')->nullable();
                 $table->date('tanggal');
                 $table->string('jam')->nullable();
                 $table->string('jenis')->default('Masuk');
                 $table->string('status')->default('Hadir');
+                $table->string('latitude')->nullable();
+                $table->string('longitude')->nullable();
+                $table->string('foto')->nullable();
+                $table->string('lampiran')->nullable();
                 $table->decimal('jarak', 8, 2)->default(0);
                 $table->string('status_konfirmasi')->nullable();
+                $table->string('device_info')->nullable();
+                $table->text('keterangan')->nullable();
+                $table->boolean('face_verified')->default(false);
+                $table->decimal('face_score', 5, 2)->nullable();
+                $table->boolean('liveness_verified')->default(false);
+                $table->timestamps();
             });
         } elseif ($tbl === 'absensi_settings' && !Schema::hasTable('absensi_settings')) {
             Schema::create('absensi_settings', function (Blueprint $table) {
@@ -297,6 +308,34 @@ it('enforces access control, soft archive, siswa visibility, and sanctum api v2 
     $loginRes->assertOk()->assertJsonPath('success', true);
     $token = $loginRes->json('data.access_token');
     expect($token)->not->toBeEmpty();
+
+    // 1b. Test /api/v2/bootstrap, /dashboard, /jadwal, /informasi, /absensi/status, /absensi/rekap & /auth/web-token
+    $this->withToken($token)->getJson('/api/v2/bootstrap')
+        ->assertOk()
+        ->assertJsonPath('success', true)
+        ->assertJsonStructure(['data' => ['school', 'user' => ['avatar_url', 'role_label', 'identity_label'], 'quick_menus', 'menu_sections']]);
+
+    $this->withToken($token)->getJson('/api/v2/dashboard')
+        ->assertOk()
+        ->assertJsonPath('success', true)
+        ->assertJsonPath('data.active_role', 'gtk')
+        ->assertJsonStructure(['data' => ['role_kpis', 'quick_menus', 'menu_sections', 'today_attendance']]);
+
+    $this->withToken($token)->getJson('/api/v2/absensi/status')
+        ->assertOk()
+        ->assertJsonStructure(['data' => ['today_logs', 'recent_logs', 'month_stats']]);
+
+    $this->withToken($token)->getJson('/api/v2/absensi/rekap')
+        ->assertOk()
+        ->assertJsonStructure(['data' => ['bulan', 'stats', 'logs']]);
+
+    $this->withToken($token)->getJson('/api/v2/jadwal')->assertOk();
+    $this->getJson('/api/v2/informasi')->assertOk();
+
+    $ssoRes = $this->withToken($token)->postJson('/api/v2/auth/web-token', ['redirect' => '/gtk/jurnal'])
+        ->assertOk()
+        ->assertJsonStructure(['data' => ['sso_url', 'target_url']]);
+    expect($ssoRes->json('data.sso_url'))->toContain('/mobile-sso/');
 
     // 2. Test /api/v2/school-services includes confirmed CBT subdomain
     $this->getJson('/api/v2/school-services')

@@ -46,16 +46,31 @@ data class SwitchRoleResponseData(
 )
 
 @Serializable
+data class WebTokenRequest(val redirect: String = "/app")
+
+@Serializable
+data class WebTokenResponseData(
+    @SerialName("sso_url") val ssoUrl: String = "",
+    @SerialName("target_url") val targetUrl: String = "",
+    @SerialName("expires_in") val expiresIn: Int = 120,
+)
+
+@Serializable
 data class UserDto(
     val id: Long = 0,
     val name: String = "",
     val email: String = "",
     val role: String = "",
     @SerialName("active_role") val activeRole: String = "",
+    @SerialName("role_label") val roleLabel: String = "",
+    @SerialName("identity_label") val identityLabel: String = "ID",
+    @SerialName("identity_number") val identityNumber: String = "-",
+    @SerialName("sub_detail") val subDetail: String = "",
     @SerialName("avatar_url") val avatarUrl: String? = null,
     @SerialName("id_gtk") val idGtk: Long? = null,
     @SerialName("id_siswa") val idSiswa: Long? = null,
     @SerialName("is_guru_wali") val isGuruWali: Boolean = false,
+    @SerialName("needs_face_enroll") val needsFaceEnroll: Boolean = false,
     @SerialName("must_change_password") val mustChangePassword: Boolean = false,
 )
 
@@ -84,27 +99,84 @@ data class SchoolServiceDto(
 )
 
 @Serializable
-data class BootstrapData(
-    val school: SchoolInfoDto = SchoolInfoDto(),
-    @SerialName("active_role") val activeRole: String = "gtk",
-    @SerialName("available_roles") val availableRoles: List<RoleDto> = emptyList(),
-    @SerialName("active_year") val activeYear: SchoolYearDto? = null,
-    @SerialName("unread_notifications") val unreadNotifications: Int = 0,
-    val services: List<SchoolServiceDto> = emptyList(),
-)
-
-@Serializable
 data class SchoolInfoDto(
     val name: String = "SMA Negeri Benlutu",
+    val motto: String = "Ilmu Untuk Masa Depanku",
     val npsn: String? = null,
     @SerialName("logo_url") val logoUrl: String? = null,
 )
 
 @Serializable
+data class MenuShortcutDto(
+    val label: String = "",
+    val href: String = "",
+    val path: String = "",
+    val icon: String = "grid",
+    val tone: String = "navy",
+)
+
+@Serializable
+data class MenuSectionDto(
+    val heading: String = "",
+    val items: List<MenuShortcutDto> = emptyList(),
+)
+
+@Serializable
+data class RoleKpiDto(
+    val label: String = "",
+    val value: String = "0",
+    val sub: String = "",
+    val tone: String = "navy",
+    val href: String = "",
+)
+
+@Serializable
+data class TodayAttendanceDto(
+    @SerialName("checked_in") val checkedIn: Boolean = false,
+    @SerialName("checked_out") val checkedOut: Boolean = false,
+    val status: String = "Belum Absen Hari Ini",
+    val time: String? = null,
+    @SerialName("checkout_time") val checkoutTime: String? = null,
+    @SerialName("is_weekend") val isWeekend: Boolean = false,
+)
+
+@Serializable
+data class SiswaSeniorFlagsDto(
+    @SerialName("is_xii") val isXii: Boolean = false,
+    val kelulusan: Boolean = false,
+    val skl: Boolean = false,
+    @SerialName("e_ijazah") val eIjazah: Boolean = false,
+)
+
+@Serializable
+data class BootstrapData(
+    val school: SchoolInfoDto = SchoolInfoDto(),
+    val user: UserDto = UserDto(),
+    @SerialName("active_role") val activeRole: String = "gtk",
+    @SerialName("role_label") val roleLabel: String = "",
+    @SerialName("available_roles") val availableRoles: List<RoleDto> = emptyList(),
+    @SerialName("active_year") val activeYear: SchoolYearDto? = null,
+    @SerialName("unread_notifications") val unreadNotifications: Int = 0,
+    @SerialName("chat_enabled") val chatEnabled: Boolean = true,
+    @SerialName("quick_menus") val quickMenus: List<MenuShortcutDto> = emptyList(),
+    @SerialName("menu_sections") val menuSections: List<MenuSectionDto> = emptyList(),
+    val services: List<SchoolServiceDto> = emptyList(),
+)
+
+@Serializable
 data class DashboardData(
     @SerialName("active_role") val activeRole: String = "gtk",
+    @SerialName("role_label") val roleLabel: String = "",
+    val user: UserDto = UserDto(),
+    @SerialName("available_roles") val availableRoles: List<RoleDto> = emptyList(),
+    @SerialName("active_year") val activeYear: SchoolYearDto? = null,
+    @SerialName("today_attendance") val todayAttendance: TodayAttendanceDto? = null,
     val metrics: Map<String, Long> = emptyMap(),
+    @SerialName("role_kpis") val roleKpis: List<RoleKpiDto> = emptyList(),
     @SerialName("today_schedules") val todaySchedules: List<ScheduleDto> = emptyList(),
+    @SerialName("quick_menus") val quickMenus: List<MenuShortcutDto> = emptyList(),
+    @SerialName("menu_sections") val menuSections: List<MenuSectionDto> = emptyList(),
+    @SerialName("siswa_senior_flags") val siswaSeniorFlags: SiswaSeniorFlagsDto? = null,
 )
 
 @Serializable
@@ -118,12 +190,85 @@ data class ScheduleDto(
 )
 
 @Serializable
+data class ScheduleDayDto(
+    val hari: String = "",
+    val items: List<ScheduleDto> = emptyList(),
+)
+
+@Serializable
+data class JadwalWeeklyData(
+    val days: List<ScheduleDayDto> = emptyList(),
+    @SerialName("total_slots") val totalSlots: Int = 0,
+)
+
+@Serializable
+data class InfoPostDto(
+    val id: Long = 0,
+    val title: String = "",
+    val type: String = "",
+    val excerpt: String = "",
+    @SerialName("date_label") val dateLabel: String = "",
+    val location: String = "",
+    val url: String = "",
+)
+
+@Serializable
+data class InformasiData(
+    val berita: List<InfoPostDto> = emptyList(),
+    val pengumuman: List<InfoPostDto> = emptyList(),
+    val agendas: List<InfoPostDto> = emptyList(),
+)
+
+@Serializable
+data class AbsensiMonthStatsDto(
+    val hadir: Int = 0,
+    val terlambat: Int = 0,
+    val izin: Int = 0,
+    val sakit: Int = 0,
+    @SerialName("dinas_luar") val dinasLuar: Int = 0,
+    val total: Int = 0,
+)
+
+@Serializable
 data class AbsensiStatusData(
     @SerialName("server_date") val serverDate: String = "",
     @SerialName("server_time") val serverTime: String = "",
+    @SerialName("is_weekend") val isWeekend: Boolean = false,
     @SerialName("school_location") val schoolLocation: SchoolLocationDto = SchoolLocationDto(),
     @SerialName("face_config") val faceConfig: FaceConfigDto = FaceConfigDto(),
     @SerialName("today_logs") val todayLogs: List<AbsensiLogDto> = emptyList(),
+    @SerialName("recent_logs") val recentLogs: List<AbsensiLogDto> = emptyList(),
+    @SerialName("month_stats") val monthStats: AbsensiMonthStatsDto = AbsensiMonthStatsDto(),
+)
+
+@Serializable
+data class AbsensiRekapData(
+    val bulan: String = "",
+    val stats: AbsensiMonthStatsDto = AbsensiMonthStatsDto(),
+    val logs: List<AbsensiLogDto> = emptyList(),
+)
+
+@Serializable
+data class AbsensiSubmitRequest(
+    val jenis: String = "Masuk",
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+    @SerialName("liveness_verified") val livenessVerified: Int = 0,
+    @SerialName("native_face_verified") val nativeFaceVerified: Int = 0,
+    @SerialName("foto_base64") val fotoBase64: String? = null,
+    @SerialName("manual_status") val manualStatus: String? = null,
+    val keterangan: String? = null,
+)
+
+@Serializable
+data class AbsensiSubmitResponseData(
+    val id: Long = 0,
+    val tanggal: String = "",
+    val jenis: String = "",
+    val status: String = "",
+    val jam: String = "",
+    val jarak: Double = 0.0,
+    @SerialName("status_konfirmasi") val statusKonfirmasi: String = "",
 )
 
 @Serializable
@@ -144,11 +289,45 @@ data class FaceConfigDto(
 @Serializable
 data class AbsensiLogDto(
     val id: Long = 0,
+    val tanggal: String = "",
     val jenis: String = "",
     val status: String = "",
     val jam: String = "",
     val jarak: Double = 0.0,
     @SerialName("status_konfirmasi") val statusKonfirmasi: String? = null,
+    val keterangan: String? = null,
+)
+
+@Serializable
+data class PerpusBookDto(
+    val id: Long = 0,
+    @SerialName("kode_buku") val kodeBuku: String = "",
+    val isbn: String? = null,
+    val judul: String = "",
+    val pengarang: String? = null,
+    val stok: Int = 0,
+)
+
+@Serializable
+data class PerpusMemberDto(
+    val id: Long = 0,
+    @SerialName("nomor_anggota") val nomorAnggota: String = "",
+    val nama: String = "",
+    val jenis: String? = null,
+)
+
+@Serializable
+data class PerpusLookupData(
+    val code: String = "",
+    val buku: PerpusBookDto? = null,
+    val anggota: PerpusMemberDto? = null,
+)
+
+@Serializable
+data class PerpusTransaksiRequest(
+    val mode: String = "pinjam",
+    @SerialName("kode_anggota") val kodeAnggota: String,
+    @SerialName("kode_buku") val kodeBuku: String,
 )
 
 @Serializable
@@ -260,6 +439,7 @@ data class AppVersionDto(
     @SerialName("version_name") val versionName: String = "2.0.0",
     @SerialName("has_apk") val hasApk: Boolean = false,
     @SerialName("apk_url") val apkUrl: String? = null,
+    @SerialName("file_size_human") val fileSizeHuman: String = "",
     val sha256: String = "",
     @SerialName("force_update") val forceUpdate: Boolean = false,
     val changelog: String = "",

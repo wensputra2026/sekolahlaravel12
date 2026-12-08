@@ -11,10 +11,12 @@ import com.smanbenlutu.portal.data.repository.AttendanceRepositoryImpl
 import com.smanbenlutu.portal.data.repository.AuthRepositoryImpl
 import com.smanbenlutu.portal.data.repository.DashboardRepositoryImpl
 import com.smanbenlutu.portal.data.repository.GuruWaliRepositoryImpl
+import com.smanbenlutu.portal.data.repository.PerpustakaanRepositoryImpl
 import com.smanbenlutu.portal.domain.repository.AttendanceRepository
 import com.smanbenlutu.portal.domain.repository.AuthRepository
 import com.smanbenlutu.portal.domain.repository.DashboardRepository
 import com.smanbenlutu.portal.domain.repository.GuruWaliRepository
+import com.smanbenlutu.portal.domain.repository.PerpustakaanRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -94,4 +96,7 @@ abstract class RepositoryBindingsModule {
 
     @Binds
     abstract fun bindAttendanceRepo(impl: AttendanceRepositoryImpl): AttendanceRepository
+
+    @Binds
+    abstract fun bindPerpustakaanRepo(impl: PerpustakaanRepositoryImpl): PerpustakaanRepository
 }

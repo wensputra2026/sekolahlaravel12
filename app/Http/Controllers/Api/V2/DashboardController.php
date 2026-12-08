@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api\V2;
 use App\Http\Controllers\Api\V2\Concerns\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\TahunAjaran;
+use App\Models\User;
 use App\Services\MobileMenuRegistry;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,10 +17,17 @@ class DashboardController extends Controller
 {
     use ApiResponse;
 
+    public function __construct(
+        private readonly MobileMenuRegistry $menuRegistry,
+        private readonly AuthController $authController
+    ) {
+    }
+
     public function bootstrap(Request $request): JsonResponse
     {
+        /** @var User $user */
         $user = $request->user();
-        $activeRole = \App\Models\User::normalizeRoleSlug((string) ($request->header('X-Active-Role') ?: $user->role));
+        $activeRole = $this->authController->resolveActiveRole($request, $user);
         $year = TahunAjaran::current();
         $school = Schema::hasTable('school_identity') ? DB::table('school_identity')->first() : null;
 
@@ -26,13 +35,21 @@ class DashboardController extends Controller
             ? DB::table('user_notifications')->where('user_id', $user->id)->where('is_read', false)->count()
             : 0;
 
+        $logoUrl = function_exists('school_logo') ? school_logo() : asset('uploads/images/logo.png');
+        if ($logoUrl !== '' && !str_starts_with($logoUrl, 'http')) {
+            $logoUrl = url($logoUrl);
+        }
+
         return $this->ok([
             'school' => [
-                'name' => $school->nama_sekolah ?? 'SMA Negeri Benlutu',
+                'name' => trim((string) ($school->nama_sekolah ?? 'SMA Negeri Benlutu')) ?: 'SMA Negeri Benlutu',
+                'motto' => trim((string) ($school->motto ?? $school->tagline ?? 'Ilmu Untuk Masa Depanku')) ?: 'Ilmu Untuk Masa Depanku',
                 'npsn' => $school->npsn ?? null,
-                'logo_url' => function_exists('school_logo') ? school_logo() : null,
+                'logo_url' => $logoUrl,
             ],
+            'user' => $this->authController->formatUserPayload($user, $activeRole),
             'active_role' => $activeRole,
+            'role_label' => $this->menuRegistry->roleLabel($activeRole),
             'available_roles' => $user->getAvailableRoles(),
             'active_year' => $year ? [
                 'id' => (int) $year->id,
@@ -40,15 +57,18 @@ class DashboardController extends Controller
                 'semester' => $year->semester,
             ] : null,
             'unread_notifications' => $unreadNotifications,
-            'quick_menus' => app(MobileMenuRegistry::class)->forRole($activeRole, $user),
+            'chat_enabled' => function_exists('is_chat_enabled') ? is_chat_enabled() : true,
+            'quick_menus' => $this->normalizeMenuItems($this->menuRegistry->homeGrid($user, $activeRole)),
+            'menu_sections' => $this->normalizeMenuSections($this->menuRegistry->fullMenuSections($user, $activeRole)),
             'services' => $this->buildSchoolServicesPayload(),
         ]);
     }
 
     public function dashboard(Request $request): JsonResponse
     {
+        /** @var User $user */
         $user = $request->user();
-        $activeRole = \App\Models\User::normalizeRoleSlug((string) ($request->header('X-Active-Role') ?: $user->role));
+        $activeRole = $this->authController->resolveActiveRole($request, $user);
         $year = TahunAjaran::current();
         $today = now()->toDateString();
 
@@ -78,7 +98,7 @@ class DashboardController extends Controller
                 'hadir_bulan_ini' => $siswaId && Schema::hasTable('absensi')
                     ? DB::table('absensi')->where('id_siswa', $siswaId)->whereMonth('tanggal', now()->month)->count()
                     : 0,
-                'guru_wali_id' => $siswa?->guru_wali_id ? (int) $siswa->guru_wali_id : null,
+                'guru_wali_id' => $siswa?->guru_wali_id ? (int) $siswa->guru_wali_id : 0,
             ];
             if ($siswa && $siswa->id_kelas && Schema::hasTable('jadwal_pelajaran')) {
                 $hariMap = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 0 => 'Minggu'];
@@ -122,26 +142,203 @@ class DashboardController extends Controller
 
         return $this->ok([
             'active_role' => $activeRole,
+            'role_label' => $this->menuRegistry->roleLabel($activeRole),
+            'user' => $this->authController->formatUserPayload($user, $activeRole),
+            'available_roles' => $user->getAvailableRoles(),
+            'active_year' => $year ? [
+                'id' => (int) $year->id,
+                'year' => $year->year,
+                'semester' => $year->semester,
+                'status' => $year->status,
+            ] : null,
+            'today_attendance' => $user->isAdmin() ? null : $this->buildTodayAttendanceSummary($user),
             'metrics' => $metrics,
+            'role_kpis' => $this->buildRoleKpis($user, $activeRole, $year),
             'today_schedules' => $todaySchedules,
-            'quick_menus' => app(MobileMenuRegistry::class)->forRole($activeRole, $user),
+            'quick_menus' => $this->normalizeMenuItems($this->menuRegistry->homeGrid($user, $activeRole)),
+            'menu_sections' => $this->normalizeMenuSections($this->menuRegistry->fullMenuSections($user, $activeRole)),
+            'siswa_senior_flags' => $user->isSiswa() ? $this->menuRegistry->siswaSeniorFlags($user) : null,
+        ]);
+    }
+
+    public function jadwal(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $year = TahunAjaran::current();
+        $daysOrder = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+        $rows = collect();
+
+        if (Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
+            if ($user->isSiswa()) {
+                $siswaId = $user->getSiswaId();
+                $kelasId = $siswaId ? DB::table('siswa')->where('id', $siswaId)->value('id_kelas') : null;
+                if ($kelasId) {
+                    $rows = DB::table('jadwal_pelajaran as jp')
+                        ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
+                        ->join('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
+                        ->leftJoin('gtk', 'gtk.id', '=', 'gm.gtk_id')
+                        ->where('gm.kelas_id', $kelasId)
+                        ->when($year && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('gm.tahun_ajaran_id', $year->id))
+                        ->orderBy('jp.jam_mulai')
+                        ->get(['jp.id', 'jp.hari', 'jp.jam_mulai', 'jp.jam_selesai', 'mp.nama as mapel', 'gtk.nama as guru']);
+                }
+            } elseif ($gtkId = $user->getGtkId()) {
+                $rows = DB::table('jadwal_pelajaran as jp')
+                    ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
+                    ->join('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
+                    ->join('kelas', 'kelas.id', '=', 'gm.kelas_id')
+                    ->where('gm.gtk_id', $gtkId)
+                    ->when($year && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('gm.tahun_ajaran_id', $year->id))
+                    ->orderBy('jp.jam_mulai')
+                    ->get(['jp.id', 'jp.hari', 'jp.jam_mulai', 'jp.jam_selesai', 'mp.nama as mapel', 'kelas.nama as kelas']);
+            }
+        }
+
+        $grouped = [];
+        foreach ($daysOrder as $day) {
+            $dayRows = $rows->filter(fn ($r) => strcasecmp((string) $r->hari, $day) === 0)->values();
+            if ($dayRows->isNotEmpty()) {
+                $grouped[] = [
+                    'hari' => $day,
+                    'items' => $dayRows->map(fn ($r) => [
+                        'id' => (int) $r->id,
+                        'jam_mulai' => (string) $r->jam_mulai,
+                        'jam_selesai' => (string) $r->jam_selesai,
+                        'mapel' => (string) $r->mapel,
+                        'kelas' => $r->kelas ?? null,
+                        'guru' => $r->guru ?? null,
+                    ])->all(),
+                ];
+            }
+        }
+
+        return $this->ok([
+            'days' => $grouped,
+            'total_slots' => $rows->count(),
+        ]);
+    }
+
+    public function informasi(): JsonResponse
+    {
+        $berita = [];
+        $pengumuman = [];
+        $agendas = [];
+
+        if (Schema::hasTable('posts')) {
+            $berita = DB::table('posts')
+                ->where('status', 'Publish')
+                ->whereIn('type', ['berita', 'artikel'])
+                ->orderByDesc('published_at')
+                ->orderByDesc('id')
+                ->limit(15)
+                ->get(['id', 'title', 'slug', 'type', 'published_at', 'created_at', 'image', 'excerpt'])
+                ->map(fn ($p) => [
+                    'id' => (int) $p->id,
+                    'title' => (string) $p->title,
+                    'type' => (string) $p->type,
+                    'excerpt' => trim(strip_tags((string) ($p->excerpt ?? ''))),
+                    'date_label' => function_exists('format_tanggal_indo') ? format_tanggal_indo($p->published_at ?: $p->created_at) : substr((string) ($p->published_at ?: $p->created_at), 0, 10),
+                    'url' => url('/berita/' . $p->slug),
+                ])->all();
+
+            $pengumuman = DB::table('posts')
+                ->where('status', 'Publish')
+                ->where('type', 'pengumuman')
+                ->orderByDesc('published_at')
+                ->orderByDesc('id')
+                ->limit(15)
+                ->get(['id', 'title', 'slug', 'type', 'published_at', 'created_at', 'excerpt'])
+                ->map(fn ($p) => [
+                    'id' => (int) $p->id,
+                    'title' => (string) $p->title,
+                    'type' => 'pengumuman',
+                    'excerpt' => trim(strip_tags((string) ($p->excerpt ?? ''))),
+                    'date_label' => function_exists('format_tanggal_indo') ? format_tanggal_indo($p->published_at ?: $p->created_at) : substr((string) ($p->published_at ?: $p->created_at), 0, 10),
+                    'url' => route('public.announcements.detail', $p->slug),
+                ])->all();
+        }
+
+        if (Schema::hasTable('events')) {
+            $agendas = DB::table('events')
+                ->whereIn('status', ['Aktif', 'Active'])
+                ->orderByDesc('start_date')
+                ->limit(12)
+                ->get()
+                ->map(fn ($e) => [
+                    'id' => (int) $e->id,
+                    'title' => (string) ($e->title ?? $e->nama ?? 'Agenda Sekolah'),
+                    'location' => (string) ($e->location ?? $e->lokasi ?? 'SMA Negeri Benlutu'),
+                    'date_label' => function_exists('format_tanggal_indo') && !empty($e->start_date) ? format_tanggal_indo($e->start_date) : (string) ($e->start_date ?? '-'),
+                    'url' => url('/agenda'),
+                ])->all();
+        }
+
+        return $this->ok([
+            'berita' => $berita,
+            'pengumuman' => $pengumuman,
+            'agendas' => $agendas,
         ]);
     }
 
     public function notifications(Request $request): JsonResponse
     {
+        /** @var User $user */
         $user = $request->user();
+        $activeRole = $this->authController->resolveActiveRole($request, $user);
+
         $rows = Schema::hasTable('user_notifications')
             ? DB::table('user_notifications')
                 ->where('user_id', $user->id)
                 ->orderByDesc('id')
-                ->limit(40)
+                ->limit(30)
                 ->get()
             : collect();
 
+        $items = $rows->map(fn ($r) => [
+            'id' => (int) $r->id,
+            'notif_key' => $r->notif_key ?? ('db_' . $r->id),
+            'title' => (string) ($r->title ?? 'Notifikasi'),
+            'body' => (string) ($r->message ?? $r->body ?? ''),
+            'url' => $r->url ?? null,
+            'is_read' => (bool) ($r->is_read ?? false),
+        ])->values()->all();
+
+        if (count($items) < 5) {
+            $today = now()->toDateString();
+            if (($user->isAdmin() || in_array($activeRole, ['tata-usaha', 'kepala-sekolah'], true)) && Schema::hasTable('absensi')) {
+                $pendingIzin = DB::table('absensi')->where('tanggal', $today)->where('status_konfirmasi', 'Pending')->count();
+                if ($pendingIzin > 0) {
+                    $items[] = [
+                        'id' => 900001,
+                        'notif_key' => 'live_pending_izin_' . $today,
+                        'title' => "{$pendingIzin} Pengajuan Izin/Sakit Menunggu",
+                        'body' => 'Ketuk untuk meninjau persetujuan absensi hari ini.',
+                        'url' => url('/admin/absensi/logs'),
+                        'is_read' => false,
+                    ];
+                }
+            }
+            if (!$user->isAdmin() && !now()->isWeekend()) {
+                $att = $this->buildTodayAttendanceSummary($user);
+                if ($att && !$att['checked_in']) {
+                    $items[] = [
+                        'id' => 900002,
+                        'notif_key' => 'live_belum_absen_' . $today,
+                        'title' => 'Belum Absen Masuk Hari Ini',
+                        'body' => 'Ketuk menu Presensi untuk melakukan absensi GPS & wajah.',
+                        'url' => $user->isSiswa() ? '/siswa/absensi' : '/gtk/absensi',
+                        'is_read' => false,
+                    ];
+                }
+            }
+        }
+
+        $unread = collect($items)->where('is_read', false)->count();
+
         return $this->ok([
-            'unread_count' => $rows->where('is_read', false)->count(),
-            'items' => $rows->values(),
+            'unread_count' => $unread,
+            'items' => $items,
         ]);
     }
 
@@ -162,6 +359,187 @@ class DashboardController extends Controller
     public function schoolServices(): JsonResponse
     {
         return $this->ok($this->buildSchoolServicesPayload());
+    }
+
+    private function buildTodayAttendanceSummary(User $user): ?array
+    {
+        if (!Schema::hasTable('absensi')) {
+            return null;
+        }
+        $today = Carbon::now()->toDateString();
+        $query = DB::table('absensi')->where('tanggal', $today);
+        if ($user->isSiswa() && $user->getSiswaId()) {
+            $query->where('id_siswa', $user->getSiswaId());
+        } elseif ($user->getGtkId()) {
+            $query->where('id_gtk', $user->getGtkId());
+        } else {
+            return null;
+        }
+
+        $rows = $query->orderBy('id')->get();
+        if ($rows->isEmpty()) {
+            return [
+                'checked_in' => false,
+                'checked_out' => false,
+                'status' => now()->isWeekend() ? 'Hari Libur Akhir Pekan' : 'Belum Absen Hari Ini',
+                'time' => null,
+                'checkout_time' => null,
+                'is_weekend' => now()->isWeekend(),
+            ];
+        }
+
+        $first = $rows->first();
+        $checkoutRow = $rows->first(function ($r) {
+            $jenis = strtolower((string) ($r->jenis ?? ''));
+            return str_contains($jenis, 'pulang') || str_contains($jenis, 'keluar');
+        });
+
+        return [
+            'checked_in' => true,
+            'checked_out' => $checkoutRow !== null,
+            'status' => (string) ($first->status ?? 'Hadir'),
+            'time' => substr((string) ($first->jam ?? ''), 0, 5),
+            'checkout_time' => $checkoutRow ? substr((string) ($checkoutRow->jam ?? ''), 0, 5) : null,
+            'is_weekend' => now()->isWeekend(),
+        ];
+    }
+
+    private function buildRoleKpis(User $user, string $role, ?object $year): array
+    {
+        $today = now()->toDateString();
+        try {
+            return match ($role) {
+                'admin' => [
+                    ['label' => 'GTK Terdaftar', 'value' => number_format(Schema::hasTable('gtk') ? DB::table('gtk')->count() : 0), 'sub' => 'Pendidik & Tendik', 'tone' => 'navy', 'href' => url('/admin/master/gtk')],
+                    ['label' => 'Siswa Aktif', 'value' => number_format(Schema::hasTable('siswa') ? DB::table('siswa')->where('status', 'Aktif')->when($year && Schema::hasColumn('siswa', 'school_year_id'), fn ($q) => $q->where('school_year_id', $year->id))->count() : 0), 'sub' => 'Peserta Didik', 'tone' => 'blue', 'href' => url('/admin/master/siswa')],
+                    ['label' => 'Absensi Hari Ini', 'value' => number_format(Schema::hasTable('absensi') ? DB::table('absensi')->where('tanggal', $today)->count() : 0), 'sub' => 'Log tercatat', 'tone' => 'emerald', 'href' => url('/admin/absensi/logs')],
+                    ['label' => 'Perubahan Data', 'value' => number_format(Schema::hasTable('student_data_requests') ? DB::table('student_data_requests')->whereIn('status', ['Pending', 'Menunggu'])->count() : 0), 'sub' => 'Menunggu tinjauan', 'tone' => 'gold', 'href' => url('/admin/perubahan_data')],
+                ],
+                'kepala-sekolah' => [
+                    ['label' => 'GTK Hadir', 'value' => number_format(Schema::hasTable('absensi') ? DB::table('absensi')->where('tanggal', $today)->whereNotNull('id_gtk')->count() : 0), 'sub' => 'Hari ini', 'tone' => 'emerald', 'href' => url('/gtk/kepala-sekolah/monitoring-absensi')],
+                    ['label' => 'Siswa Hadir', 'value' => number_format(Schema::hasTable('absensi') ? DB::table('absensi')->where('tanggal', $today)->whereNotNull('id_siswa')->count() : 0), 'sub' => 'Hari ini', 'tone' => 'blue', 'href' => url('/gtk/kepala-sekolah/monitoring-absensi')],
+                    ['label' => 'Jurnal KBM', 'value' => number_format(Schema::hasTable('jurnal_guru') ? DB::table('jurnal_guru')->whereDate('tanggal', $today)->count() : 0), 'sub' => 'Terisi hari ini', 'tone' => 'navy', 'href' => url('/gtk/kepala-sekolah/monitoring-jurnal')],
+                    ['label' => 'Validasi Dok.', 'value' => number_format(Schema::hasTable('perangkat_ajar') ? DB::table('perangkat_ajar')->whereIn('status', ['Menunggu', 'Pending', 'Diajukan'])->count() : 0), 'sub' => 'Menunggu', 'tone' => 'gold', 'href' => url('/gtk/kepala-sekolah/validasi-dokumen')],
+                ],
+                'wali-kelas' => $this->buildWaliKelasKpis($user, $today),
+                'kurikulum' => [
+                    ['label' => 'Verif. Perangkat', 'value' => number_format(Schema::hasTable('perangkat_ajar') ? DB::table('perangkat_ajar')->whereIn('status', ['Menunggu', 'Pending', 'Diajukan'])->count() : 0), 'sub' => 'Menunggu verifikasi', 'tone' => 'gold', 'href' => url('/gtk/kurikulum/verifikasi_perangkat')],
+                    ['label' => 'Jurnal KBM', 'value' => number_format(Schema::hasTable('jurnal_guru') ? DB::table('jurnal_guru')->whereDate('tanggal', $today)->count() : 0), 'sub' => 'Terisi hari ini', 'tone' => 'navy', 'href' => url('/gtk/kurikulum/jurnal')],
+                    ['label' => 'Mata Pelajaran', 'value' => number_format(Schema::hasTable('mata_pelajaran') ? DB::table('mata_pelajaran')->count() : 0), 'sub' => 'Kurikulum aktif', 'tone' => 'blue', 'href' => url('/admin/master/mata_pelajaran')],
+                    ['label' => 'Slot Jadwal', 'value' => number_format(Schema::hasTable('jadwal_pelajaran') ? DB::table('jadwal_pelajaran')->count() : 0), 'sub' => 'Terjadwal KBM', 'tone' => 'teal', 'href' => url('/gtk/kurikulum')],
+                ],
+                'perpustakaan' => [
+                    ['label' => 'Koleksi Buku', 'value' => number_format(Schema::hasTable('perpus_buku') ? DB::table('perpus_buku')->count() : 0), 'sub' => 'Judul terdaftar', 'tone' => 'navy', 'href' => url('/gtk/perpustakaan/buku')],
+                    ['label' => 'Sedang Dipinjam', 'value' => number_format(Schema::hasTable('perpus_peminjaman') ? DB::table('perpus_peminjaman')->whereIn('status', ['Dipinjam', 'Aktif', 'Pinjam'])->count() : 0), 'sub' => 'Sirkulasi aktif', 'tone' => 'gold', 'href' => url('/gtk/perpustakaan/pinjam')],
+                ],
+                'tata-usaha' => [
+                    ['label' => 'Surat Masuk', 'value' => number_format(Schema::hasTable('surat_masuk') ? DB::table('surat_masuk')->count() : 0), 'sub' => 'Arsip masuk', 'tone' => 'navy', 'href' => url('/gtk/tata-usaha/surat-masuk')],
+                    ['label' => 'Surat Keluar', 'value' => number_format(Schema::hasTable('surat_keluar') ? DB::table('surat_keluar')->count() : 0), 'sub' => 'Arsip keluar', 'tone' => 'blue', 'href' => url('/gtk/tata-usaha/surat-keluar')],
+                    ['label' => 'Perubahan Data', 'value' => number_format(Schema::hasTable('student_data_requests') ? DB::table('student_data_requests')->whereIn('status', ['Pending', 'Menunggu'])->count() : 0), 'sub' => 'Menunggu proses', 'tone' => 'gold', 'href' => url('/gtk/tata-usaha/perubahan-data')],
+                    ['label' => 'GTK Hadir', 'value' => number_format(Schema::hasTable('absensi') ? DB::table('absensi')->where('tanggal', $today)->whereNotNull('id_gtk')->count() : 0), 'sub' => 'Hari ini', 'tone' => 'emerald', 'href' => url('/gtk/tata-usaha/rekap-absen-gtk')],
+                ],
+                'sarpras' => [
+                    ['label' => 'Aset Inventaris', 'value' => number_format(Schema::hasTable('sarpras_inventaris') ? DB::table('sarpras_inventaris')->count() : 0), 'sub' => 'Item terdata', 'tone' => 'navy', 'href' => url('/gtk/sarpras/inventaris')],
+                    ['label' => 'Ruangan', 'value' => number_format(Schema::hasTable('sarpras_ruang') ? DB::table('sarpras_ruang')->count() : 0), 'sub' => 'Prasarana sekolah', 'tone' => 'teal', 'href' => url('/gtk/sarpras/ruang')],
+                ],
+                'bk' => [
+                    ['label' => 'Sesi Konseling', 'value' => number_format(Schema::hasTable('bk_konseling') ? DB::table('bk_konseling')->count() : 0), 'sub' => 'Layanan BK tercatat', 'tone' => 'navy', 'href' => url('/gtk/bk/konseling')],
+                    ['label' => 'Catatan Disiplin', 'value' => number_format(Schema::hasTable('bk_pelanggaran') ? DB::table('bk_pelanggaran')->count() : 0), 'sub' => 'Pembinaan siswa', 'tone' => 'rose', 'href' => url('/gtk/bk/pelanggaran')],
+                ],
+                'humas' => [
+                    ['label' => 'Agenda Aktif', 'value' => number_format(Schema::hasTable('events') ? DB::table('events')->whereIn('status', ['Aktif', 'Active'])->count() : 0), 'sub' => 'Jadwal publikasi', 'tone' => 'navy', 'href' => url('/gtk/humas/agenda')],
+                    ['label' => 'Prestasi Sekolah', 'value' => number_format(Schema::hasTable('achievements') ? DB::table('achievements')->count() : 0), 'sub' => 'Capaian', 'tone' => 'gold', 'href' => url('/gtk/humas/prestasi')],
+                ],
+                'kesiswaan' => [
+                    ['label' => 'Ekstrakurikuler', 'value' => number_format(Schema::hasTable('extracurriculars') ? DB::table('extracurriculars')->count() : 0), 'sub' => 'Unit kegiatan', 'tone' => 'teal', 'href' => url('/gtk/kesiswaan/ekskul')],
+                    ['label' => 'Prestasi Siswa', 'value' => number_format(Schema::hasTable('achievements') ? DB::table('achievements')->count() : 0), 'sub' => 'Pencapaian', 'tone' => 'gold', 'href' => url('/gtk/kesiswaan/prestasi')],
+                ],
+                'bendahara-bos' => [
+                    ['label' => 'Total Pemasukan', 'value' => 'Rp ' . number_format((float) (Schema::hasTable('bos_pemasukan') ? DB::table('bos_pemasukan')->sum('jumlah') : 0), 0, ',', '.'), 'sub' => 'Dana BOS', 'tone' => 'emerald', 'href' => url('/gtk/bendahara-bos/pemasukan')],
+                    ['label' => 'Total Pengeluaran', 'value' => 'Rp ' . number_format((float) (Schema::hasTable('bos_pengeluaran') ? DB::table('bos_pengeluaran')->sum('jumlah') : 0), 0, ',', '.'), 'sub' => 'Realisasi belanja', 'tone' => 'rose', 'href' => url('/gtk/bendahara-bos/pengeluaran')],
+                ],
+                'siswa' => $this->buildSiswaKpis($user),
+                default => $this->buildGtkDefaultKpis($user, $year),
+            };
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    private function buildWaliKelasKpis(User $user, string $today): array
+    {
+        $gtkId = $user->getGtkId();
+        $kelas = ($gtkId && Schema::hasTable('kelas'))
+            ? DB::table('kelas')->where('wali_kelas_id', $gtkId)->orderByDesc('id')->first()
+            : null;
+        $siswaIds = ($kelas && Schema::hasTable('siswa'))
+            ? DB::table('siswa')->where('id_kelas', $kelas->id)->where('status', 'Aktif')->pluck('id')
+            : collect();
+        $hadirKelas = ($siswaIds->isNotEmpty() && Schema::hasTable('absensi'))
+            ? DB::table('absensi')->where('tanggal', $today)->whereIn('id_siswa', $siswaIds)->distinct('id_siswa')->count('id_siswa')
+            : 0;
+
+        return [
+            ['label' => 'Kelas Binaan', 'value' => (string) ($kelas->nama ?? '-'), 'sub' => $siswaIds->count() . ' siswa aktif', 'tone' => 'navy', 'href' => url('/gtk/wali-kelas')],
+            ['label' => 'Hadir Hari Ini', 'value' => $hadirKelas . '/' . $siswaIds->count(), 'sub' => 'Absensi kelas', 'tone' => 'emerald', 'href' => url('/gtk/wali-kelas/rekap-harian')],
+        ];
+    }
+
+    private function buildSiswaKpis(User $user): array
+    {
+        $siswaId = $user->getSiswaId();
+        $hadirBulan = ($siswaId && Schema::hasTable('absensi'))
+            ? DB::table('absensi')->where('id_siswa', $siswaId)->whereMonth('tanggal', now()->month)->whereYear('tanggal', now()->year)->count()
+            : 0;
+        $nilaiCount = ($siswaId && Schema::hasTable('penilaian_siswa'))
+            ? DB::table('penilaian_siswa')->where('siswa_id', $siswaId)->count()
+            : 0;
+
+        return [
+            ['label' => 'Absen Bulan Ini', 'value' => (string) $hadirBulan, 'sub' => 'Riwayat kehadiran', 'tone' => 'emerald', 'href' => url('/siswa/absensi')],
+            ['label' => 'Nilai Tercatat', 'value' => (string) $nilaiCount, 'sub' => 'Asesmen & tugas', 'tone' => 'blue', 'href' => url('/siswa/nilai')],
+        ];
+    }
+
+    private function buildGtkDefaultKpis(User $user, ?object $year): array
+    {
+        $gtkId = $user->getGtkId();
+        $bimbingan = ($gtkId && Schema::hasTable('siswa') && Schema::hasColumn('siswa', 'guru_wali_id'))
+            ? DB::table('siswa')->where('guru_wali_id', $gtkId)->where('status', 'Aktif')->when($year && Schema::hasColumn('siswa', 'school_year_id'), fn ($q) => $q->where('school_year_id', $year->id))->count()
+            : 0;
+        $absenBulan = ($gtkId && Schema::hasTable('absensi'))
+            ? DB::table('absensi')->where('id_gtk', $gtkId)->whereMonth('tanggal', now()->month)->whereYear('tanggal', now()->year)->count()
+            : 0;
+
+        return [
+            ['label' => 'Absen Bulan Ini', 'value' => (string) $absenBulan, 'sub' => 'Riwayat kehadiran', 'tone' => 'emerald', 'href' => url('/gtk/absensi/rekap')],
+            ['label' => 'Siswa Dampingan', 'value' => (string) $bimbingan, 'sub' => 'Perwalian Guru Wali', 'tone' => 'blue', 'href' => url('/gtk/guru-wali')],
+        ];
+    }
+
+    private function normalizeMenuItems(array $items): array
+    {
+        return array_values(array_map(function ($it) {
+            $href = (string) ($it['href'] ?? '');
+            $parsedPath = parse_url($href, PHP_URL_PATH) ?: '/';
+            $query = parse_url($href, PHP_URL_QUERY);
+            $relPath = $parsedPath . ($query ? ('?' . $query) : '');
+            return [
+                'label' => (string) ($it['label'] ?? ''),
+                'href' => $href,
+                'path' => $relPath,
+                'icon' => (string) ($it['icon'] ?? 'grid'),
+                'tone' => (string) ($it['tone'] ?? 'navy'),
+            ];
+        }, $items));
+    }
+
+    private function normalizeMenuSections(array $sections): array
+    {
+        return array_values(array_map(fn ($sec) => [
+            'heading' => (string) ($sec['heading'] ?? 'Menu'),
+            'items' => $this->normalizeMenuItems($sec['items'] ?? []),
+        ], $sections));
     }
 
     private function buildSchoolServicesPayload(): array

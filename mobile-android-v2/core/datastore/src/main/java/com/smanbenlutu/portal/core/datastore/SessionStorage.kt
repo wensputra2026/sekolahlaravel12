@@ -34,6 +34,11 @@ class SessionStorage @Inject constructor(
     private val keyUserName = stringPreferencesKey("user_name")
     private val keyUserEmail = stringPreferencesKey("user_email")
     private val keyUserRole = stringPreferencesKey("user_role")
+    private val keyRoleLabel = stringPreferencesKey("user_role_label")
+    private val keyAvatarUrl = stringPreferencesKey("user_avatar_url")
+    private val keyIdentityLabel = stringPreferencesKey("user_identity_label")
+    private val keyIdentityNumber = stringPreferencesKey("user_identity_number")
+    private val keySubDetail = stringPreferencesKey("user_sub_detail")
     private val keySeenNotifIds = stringPreferencesKey("seen_notif_ids")
     private val keyLastSyncMs = longPreferencesKey("last_sync_ms")
 
@@ -53,14 +58,50 @@ class SessionStorage @Inject constructor(
 
     suspend fun getActiveRole(): String? = activeRoleFlow.first()
 
-    suspend fun saveSession(token: String, activeRole: String, userName: String, userEmail: String, rawRole: String) {
+    suspend fun saveSession(
+        token: String,
+        activeRole: String,
+        userName: String,
+        userEmail: String,
+        rawRole: String,
+        roleLabel: String = "",
+        avatarUrl: String? = null,
+        identityLabel: String = "ID",
+        identityNumber: String = "-",
+        subDetail: String = "",
+    ) {
         context.sessionDataStore.edit { prefs ->
             prefs[keyToken] = encryptString(token)
             prefs[keyActiveRole] = activeRole
             prefs[keyUserName] = userName
             prefs[keyUserEmail] = userEmail
             prefs[keyUserRole] = rawRole
+            prefs[keyRoleLabel] = roleLabel
+            if (!avatarUrl.isNullOrBlank()) prefs[keyAvatarUrl] = avatarUrl else prefs.remove(keyAvatarUrl)
+            prefs[keyIdentityLabel] = identityLabel
+            prefs[keyIdentityNumber] = identityNumber
+            prefs[keySubDetail] = subDetail
             prefs[keyLastSyncMs] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun updateProfileCache(
+        activeRole: String,
+        userName: String,
+        roleLabel: String,
+        avatarUrl: String?,
+        identityLabel: String,
+        identityNumber: String,
+        subDetail: String,
+    ) {
+        context.sessionDataStore.edit { prefs ->
+            prefs[keyActiveRole] = activeRole
+            prefs[keyUserName] = userName
+            prefs[keyRoleLabel] = roleLabel
+            if (!avatarUrl.isNullOrBlank()) prefs[keyAvatarUrl] = avatarUrl else prefs.remove(keyAvatarUrl)
+            prefs[keyIdentityLabel] = identityLabel
+            prefs[keyIdentityNumber] = identityNumber
+            prefs[keySubDetail] = subDetail
         }
     }
 
@@ -77,6 +118,11 @@ class SessionStorage @Inject constructor(
             prefs.remove(keyUserName)
             prefs.remove(keyUserEmail)
             prefs.remove(keyUserRole)
+            prefs.remove(keyRoleLabel)
+            prefs.remove(keyAvatarUrl)
+            prefs.remove(keyIdentityLabel)
+            prefs.remove(keyIdentityNumber)
+            prefs.remove(keySubDetail)
         }
     }
 
@@ -118,23 +164,18 @@ class SessionStorage @Inject constructor(
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val iv = cipher.iv
         val enc = cipher.doFinal(plain.toByteArray(StandardCharsets.UTF_8))
-        val combined = ByteArray(1 + iv.size + enc.size)
-        combined[0] = iv.size.toByte()
-        System.arraycopy(iv, 0, combined, 1, iv.size)
-        System.arraycopy(enc, 0, combined, 1 + iv.size, enc.size)
-        return Base64.encodeToString(combined, Base64.NO_WRAP)
+        return Base64.encodeToString(iv + enc, Base64.NO_WRAP)
     }
 
-    private fun decryptString(blob: String): String? {
+    private fun decryptString(encoded: String): String? {
         return runCatching {
-            val raw = Base64.decode(blob, Base64.NO_WRAP)
-            if (raw.size < 14) return null
-            val ivLen = raw[0].toInt() and 0xFF
-            val iv = raw.copyOfRange(1, 1 + ivLen)
-            val enc = raw.copyOfRange(1 + ivLen, raw.size)
+            val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+            if (bytes.size <= GCM_IV_LENGTH) return null
+            val iv = bytes.copyOfRange(0, GCM_IV_LENGTH)
+            val cipherText = bytes.copyOfRange(GCM_IV_LENGTH, bytes.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(enc), StandardCharsets.UTF_8)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            String(cipher.doFinal(cipherText), StandardCharsets.UTF_8)
         }.getOrNull()
     }
 
@@ -142,5 +183,7 @@ class SessionStorage @Inject constructor(
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "smanben_v2_token_aes"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val GCM_IV_LENGTH = 12
+        private const val GCM_TAG_BITS = 128
     }
 }

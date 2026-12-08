@@ -3,12 +3,10 @@ package com.smanbenlutu.portal.feature.services
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Computer
@@ -29,103 +26,154 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.smanbenlutu.portal.core.common.AppResult
 import com.smanbenlutu.portal.core.common.SchoolConfig
+import com.smanbenlutu.portal.designsystem.components.SmanCard
+import com.smanbenlutu.portal.designsystem.components.SmanTopBar
 import com.smanbenlutu.portal.designsystem.theme.SmanBenColors
+import com.smanbenlutu.portal.domain.model.SchoolServiceLink
+import com.smanbenlutu.portal.domain.repository.DashboardRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
-private data class ServiceCardItem(
-    val title: String,
-    val subtitle: String,
-    val url: String,
-    val icon: ImageVector,
-    val tint: Color,
+data class SchoolServicesUiState(
+    val isLoading: Boolean = true,
+    val items: List<SchoolServiceLink> = emptyList(),
 )
 
+@HiltViewModel
+class SchoolServicesViewModel @Inject constructor(
+    private val dashboardRepository: DashboardRepository,
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(SchoolServicesUiState())
+    val uiState: StateFlow<SchoolServicesUiState> = _uiState.asStateFlow()
+
+    init {
+        load()
+    }
+
+    fun load() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val items = when (val res = dashboardRepository.fetchSchoolServices()) {
+                is AppResult.Success -> res.data
+                else -> listOf(
+                    SchoolServiceLink("website", "Website Sekolah", SchoolConfig.BASE_URL),
+                    SchoolServiceLink("ppdb", "PPDB Online", "${SchoolConfig.BASE_URL}ppdb"),
+                    SchoolServiceLink("cbt", "CBT / Ujian", SchoolConfig.CBT_URL),
+                    SchoolServiceLink("dokumen", "Dokumen & Unduhan", "${SchoolConfig.BASE_URL}unduhan"),
+                )
+            }
+            _uiState.update { it.copy(isLoading = false, items = items) }
+        }
+    }
+}
+
+private fun serviceIconAndTint(key: String): Pair<ImageVector, Color> = when (key.lowercase()) {
+    "website" -> Icons.Rounded.Language to SmanBenColors.BrandBlue
+    "ppdb" -> Icons.Rounded.HowToReg to SmanBenColors.BrandEmerald
+    "perpustakaan" -> Icons.Rounded.Book to SmanBenColors.BrandGold
+    "elearning" -> Icons.Rounded.School to SmanBenColors.IndigoAccent
+    "cbt" -> Icons.Rounded.Computer to SmanBenColors.ErrorRed
+    "dokumen" -> Icons.Rounded.Description to SmanBenColors.TealAccent
+    "galeri" -> Icons.Rounded.Collections to SmanBenColors.PurpleAccent
+    else -> Icons.Rounded.ContactPhone to SmanBenColors.SkyAccent
+}
+
 @Composable
-fun SchoolServicesScreen(onBack: () -> Unit) {
+fun SchoolServicesScreen(
+    onOpenInPortal: (title: String, url: String) -> Unit,
+    onBack: () -> Unit,
+    viewModel: SchoolServicesViewModel = hiltViewModel(),
+) {
     val context = LocalContext.current
-    val items = listOf(
-        ServiceCardItem("Website Sekolah", "Profil & Berita", SchoolConfig.BASE_URL, Icons.Rounded.Language, SmanBenColors.BrandBlue),
-        ServiceCardItem("PPDB Online", "Pendaftaran Siswa Baru", "${SchoolConfig.BASE_URL}ppdb", Icons.Rounded.HowToReg, SmanBenColors.BrandEmerald),
-        ServiceCardItem("Perpustakaan", "Katalog & Peminjaman", "${SchoolConfig.BASE_URL}gtk/perpustakaan", Icons.Rounded.Book, SmanBenColors.BrandGold),
-        ServiceCardItem("e-Learning", "Pembelajaran Daring", "${SchoolConfig.BASE_URL}siswa/materi", Icons.Rounded.School, SmanBenColors.IndigoAccent),
-        ServiceCardItem("CBT", "Ujian Berbasis Komputer", SchoolConfig.CBT_URL, Icons.Rounded.Computer, SmanBenColors.ErrorRed),
-        ServiceCardItem("Dokumen", "Surat & Arsip Sekolah", "${SchoolConfig.BASE_URL}unduhan", Icons.Rounded.Description, SmanBenColors.TealAccent),
-        ServiceCardItem("Galeri", "Foto & Video Kegiatan", "${SchoolConfig.BASE_URL}galeri", Icons.Rounded.Collections, SmanBenColors.PurpleAccent),
-        ServiceCardItem("Kontak", "Hubungi Sekolah", "${SchoolConfig.BASE_URL}kontak", Icons.Rounded.ContactPhone, SmanBenColors.BrandBlueLight),
-    )
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Brush.horizontalGradient(listOf(SmanBenColors.NavyDeep, SmanBenColors.BrandBlue)))
-                    .padding(horizontal = 8.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali", tint = Color.White)
-                }
-                Text("Layanan Sekolah", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            }
-        }
+            SmanTopBar(
+                title = "Layanan Sekolah",
+                subtitle = "Portal Terintegrasi SMAN Benlutu",
+                onBack = onBack,
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(items) { svc ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(svc.url)))
+        if (state.isLoading) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = SmanBenColors.BrandNavy)
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(state.items) { item ->
+                    val (icon, tint) = serviceIconAndTint(item.key)
+                    SmanCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
+                        onClick = {
+                            if (item.key.equals("cbt", ignoreCase = true)) {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
+                            } else {
+                                onOpenInPortal(item.label, item.url)
+                            }
                         },
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(
+                        Column(
                             modifier = Modifier
-                                .size(50.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(svc.tint.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(svc.icon, contentDescription = svc.title, tint = svc.tint, modifier = Modifier.size(28.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(tint.copy(alpha = 0.13f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(icon, contentDescription = item.label, tint = tint, modifier = Modifier.size(25.dp))
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                            )
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Text(svc.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center)
-                        Text(svc.subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     }
                 }
             }

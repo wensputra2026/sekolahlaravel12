@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smanbenlutu.portal.designsystem.components.OfflineModeBanner
+import com.smanbenlutu.portal.designsystem.components.SmanTopBar
 import com.smanbenlutu.portal.designsystem.components.StatMetricTile
 import com.smanbenlutu.portal.designsystem.components.StatusPill
 import com.smanbenlutu.portal.designsystem.theme.SmanBenColors
@@ -73,18 +74,11 @@ fun GuruWaliScreen(
 
     Scaffold(
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Brush.horizontalGradient(listOf(SmanBenColors.NavyDeep, SmanBenColors.BrandBlue)))
-                    .padding(horizontal = 8.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali", tint = Color.White)
-                }
-                Text("Guru Wali", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            }
+            SmanTopBar(
+                title = "Guru Wali",
+                subtitle = "Pendampingan 8 Tugas Utama",
+                onBack = onBack,
+            )
         }
     ) { padding ->
         LazyColumn(
@@ -252,21 +246,11 @@ fun GuruWaliDetailScreen(
 
     Scaffold(
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Brush.horizontalGradient(listOf(SmanBenColors.NavyDeep, SmanBenColors.BrandBlue)))
-                    .padding(horizontal = 8.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali", tint = Color.White)
-                }
-                Column {
-                    Text(siswaNama, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Riwayat Pendampingan Berkelanjutan", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
-                }
-            }
+            SmanTopBar(
+                title = siswaNama,
+                subtitle = "Riwayat Pendampingan Berkelanjutan",
+                onBack = onBack,
+            )
         },
         floatingActionButton = {
             if (state.canWriteSelected) {

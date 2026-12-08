@@ -8,12 +8,12 @@ plugins {
 
 val appVersionCode: Int = (project.findProperty("VERSION_CODE") as String?)
     ?.toIntOrNull()
-    ?: 9
+    ?: 10
 
 val appVersionName: String = (project.findProperty("VERSION_NAME") as String?)
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
-    ?: "2.0.0"
+    ?: "2.0.1"
 
 android {
     namespace = "com.smanbenlutu.portal"

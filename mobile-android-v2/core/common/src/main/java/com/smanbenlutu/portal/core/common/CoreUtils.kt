@@ -11,7 +11,9 @@ import kotlin.math.sqrt
 object SchoolConfig {
     const val BASE_URL = "https://smanben.sch.id/"
     const val CBT_URL = "https://cbt.smanben.sch.id/"
-    const val USER_AGENT_TAG = "SMANBenlutuApp/2.0 (AndroidNative)"
+    const val APP_VERSION_NAME = "2.0.1"
+    const val APP_VERSION_CODE = 10
+    const val USER_AGENT_TAG = "SMANBenlutuApp/2.0.1 (AndroidNative)"
 }
 
 sealed interface AppResult<out T> {

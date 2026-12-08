@@ -16,6 +16,7 @@ import com.smanbenlutu.portal.feature.dashboard.DashboardScreen
 import com.smanbenlutu.portal.feature.guruwali.GuruWaliDetailScreen
 import com.smanbenlutu.portal.feature.guruwali.GuruWaliScreen
 import com.smanbenlutu.portal.feature.library.LibraryScanScreen
+import com.smanbenlutu.portal.feature.services.PortalWebScreen
 import com.smanbenlutu.portal.feature.services.SchoolServicesScreen
 
 object Routes {
@@ -23,15 +24,21 @@ object Routes {
     const val LOGIN = "login"
     const val ROLE_SELECT = "role_select"
     const val DASHBOARD = "dashboard"
-    const val ATTENDANCE = "attendance"
+    const val ATTENDANCE = "attendance/{tab}"
     const val GURU_WALI = "guru_wali"
     const val GURU_WALI_DETAIL = "guru_wali_detail/{siswaId}/{siswaNama}"
     const val ACADEMIC = "academic"
     const val LIBRARY_SCAN = "library_scan"
     const val SERVICES = "services"
+    const val PORTAL_WEB = "portal_web/{title}/{target}"
+
+    fun attendance(tab: Int = 0): String = "attendance/$tab"
 
     fun guruWaliDetail(siswaId: Long, siswaNama: String): String =
         "guru_wali_detail/$siswaId/${Uri.encode(siswaNama)}"
+
+    fun portalWeb(title: String, target: String): String =
+        "portal_web/${Uri.encode(title.ifBlank { "Portal Sekolah" })}/${Uri.encode(target.ifBlank { "/app" })}"
 }
 
 @Composable
@@ -44,9 +51,8 @@ fun SmanBenNavHost() {
     ) {
         composable(Routes.SPLASH) {
             SplashScreen(
-                onAuthenticated = { hasMulti ->
-                    val dest = if (hasMulti) Routes.ROLE_SELECT else Routes.DASHBOARD
-                    navController.navigate(dest) {
+                onAuthenticated = {
+                    navController.navigate(Routes.DASHBOARD) {
                         popUpTo(Routes.SPLASH) { inclusive = true }
                     }
                 },
@@ -82,12 +88,15 @@ fun SmanBenNavHost() {
 
         composable(Routes.DASHBOARD) {
             DashboardScreen(
-                onOpenAttendance = { navController.navigate(Routes.ATTENDANCE) },
+                onOpenAttendance = { tab -> navController.navigate(Routes.attendance(tab)) },
                 onOpenGuruWali = { navController.navigate(Routes.GURU_WALI) },
                 onOpenLibraryScan = { navController.navigate(Routes.LIBRARY_SCAN) },
                 onOpenSchoolServices = { navController.navigate(Routes.SERVICES) },
                 onOpenAcademic = { navController.navigate(Routes.ACADEMIC) },
                 onOpenRoleSwitcher = { navController.navigate(Routes.ROLE_SELECT) },
+                onOpenPortalWeb = { title, urlOrPath ->
+                    navController.navigate(Routes.portalWeb(title, urlOrPath))
+                },
                 onLoggedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -96,8 +105,18 @@ fun SmanBenNavHost() {
             )
         }
 
-        composable(Routes.ATTENDANCE) {
-            AttendanceScreen(onBack = { navController.popBackStack() })
+        composable(
+            route = Routes.ATTENDANCE,
+            arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 }),
+        ) { backStackEntry ->
+            val tab = backStackEntry.arguments?.getInt("tab") ?: 0
+            AttendanceScreen(
+                initialTab = tab,
+                onOpenFullRekap = {
+                    navController.navigate(Routes.portalWeb("Rekap Absensi", "/gtk/absensi/rekap"))
+                },
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable(Routes.GURU_WALI) {
@@ -126,15 +145,46 @@ fun SmanBenNavHost() {
         }
 
         composable(Routes.ACADEMIC) {
-            AcademicOverviewScreen(onBack = { navController.popBackStack() })
+            AcademicOverviewScreen(
+                onOpenInPortal = { title, path ->
+                    navController.navigate(Routes.portalWeb(title, path))
+                },
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable(Routes.LIBRARY_SCAN) {
-            LibraryScanScreen(onBack = { navController.popBackStack() })
+            LibraryScanScreen(
+                onOpenFullLibrary = {
+                    navController.navigate(Routes.portalWeb("Perpustakaan Sekolah", "/gtk/perpustakaan"))
+                },
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable(Routes.SERVICES) {
-            SchoolServicesScreen(onBack = { navController.popBackStack() })
+            SchoolServicesScreen(
+                onOpenInPortal = { title, url ->
+                    navController.navigate(Routes.portalWeb(title, url))
+                },
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = Routes.PORTAL_WEB,
+            arguments = listOf(
+                navArgument("title") { type = NavType.StringType },
+                navArgument("target") { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            val title = Uri.decode(backStackEntry.arguments?.getString("title") ?: "Portal Sekolah")
+            val target = Uri.decode(backStackEntry.arguments?.getString("target") ?: "/app")
+            PortalWebScreen(
+                title = title,
+                targetUrlOrPath = target,
+                onBack = { navController.popBackStack() },
+            )
         }
     }
 }

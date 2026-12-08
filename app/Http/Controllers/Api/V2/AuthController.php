@@ -7,8 +7,12 @@ use App\Http\Controllers\Controller;
 use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Services\ActivityLogService;
+use App\Services\MobileMenuRegistry;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -18,6 +22,10 @@ use Illuminate\Support\Str;
 class AuthController extends Controller
 {
     use ApiResponse;
+
+    public function __construct(private readonly MobileMenuRegistry $menuRegistry)
+    {
+    }
 
     public function login(Request $request): JsonResponse
     {
@@ -80,6 +88,11 @@ class AuthController extends Controller
             return $this->fail('Akun Anda sedang nonaktif. Hubungi administrator sekolah.', 403);
         }
 
+        $available = $user->getAvailableRoles();
+        $defaultRole = $user->isAdmin()
+            ? 'admin'
+            : ($user->isSiswa() ? 'siswa' : (string) ($available[0]['slug'] ?? 'gtk'));
+
         $deviceName = trim((string) ($v['device_name'] ?? 'SMANBenlutuMobileV2'));
         $token = $user->createToken($deviceName, ['*'])->plainTextToken;
 
@@ -88,14 +101,14 @@ class AuthController extends Controller
             "{$user->name} masuk melalui SMAN BENLUTU MOBILE v2.0 ({$deviceName})",
             $user,
             $request,
-            ['app_version' => $v['app_version'] ?? '2.0']
+            ['app_version' => $v['app_version'] ?? '2.0.0']
         );
 
         return $this->ok([
             'token_type' => 'Bearer',
             'access_token' => $token,
-            'user' => $this->formatUserPayload($user),
-            'available_roles' => $user->getAvailableRoles(),
+            'user' => $this->formatUserPayload($user, $defaultRole),
+            'available_roles' => $available,
             'active_year' => $this->formatActiveYear(),
         ], 'Login berhasil.');
     }
@@ -104,17 +117,11 @@ class AuthController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-
-        $activeRole = User::normalizeRoleSlug((string) ($request->header('X-Active-Role') ?: $user->role));
-        $available = $user->getAvailableRoles();
-        $allowedSlugs = array_column($available, 'slug');
-        if (!in_array($activeRole, $allowedSlugs, true) && !empty($allowedSlugs)) {
-            $activeRole = $allowedSlugs[0];
-        }
+        $activeRole = $this->resolveActiveRole($request, $user);
 
         return $this->ok([
             'user' => $this->formatUserPayload($user, $activeRole),
-            'available_roles' => $available,
+            'available_roles' => $user->getAvailableRoles(),
             'active_role' => $activeRole,
             'active_year' => $this->formatActiveYear(),
         ]);
@@ -150,6 +157,70 @@ class AuthController extends Controller
         ], 'Peran aktif berhasil diperbarui.');
     }
 
+    /**
+     * Issue a short-lived single-use SSO handoff URL so the native Android app
+     * can open any full Laravel web module inside its in-app WebView without re-login.
+     */
+    public function webToken(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $activeRole = $this->resolveActiveRole($request, $user);
+        $rawTarget = trim((string) $request->input('redirect', '/app'));
+        $safeRedirect = $this->sanitizeRedirectTarget($rawTarget, $request);
+
+        $nonce = Str::random(48);
+        Cache::put('mobile_web_sso:' . $nonce, [
+            'user_id' => (int) $user->id,
+            'role' => $activeRole,
+            'redirect' => $safeRedirect,
+        ], now()->addMinutes(2));
+
+        return $this->ok([
+            'sso_url' => url('/mobile-sso/' . $nonce),
+            'target_url' => url($safeRedirect),
+            'expires_in' => 120,
+        ]);
+    }
+
+    /**
+     * Web-middleware endpoint called by Android WebView to establish a live Laravel session.
+     */
+    public function consumeWebHandoff(Request $request, string $token): RedirectResponse
+    {
+        $payload = Cache::pull('mobile_web_sso:' . $token);
+        if (!is_array($payload) || empty($payload['user_id'])) {
+            return redirect()->route('signin')->with('error', 'Sesi jembatan portal sudah kedaluwarsa. Silakan buka ulang menu.');
+        }
+
+        $user = User::find((int) $payload['user_id']);
+        if (!$user || strtolower((string) $user->status) !== 'active') {
+            return redirect()->route('signin')->with('error', 'Akun tidak aktif.');
+        }
+
+        Auth::login($user, true);
+        $request->session()->regenerate();
+
+        $available = $user->getAvailableRoles();
+        $allowedSlugs = array_column($available, 'slug');
+        $requestedRole = User::normalizeRoleSlug((string) ($payload['role'] ?? $user->role));
+        $finalRole = ($user->isAdmin() || in_array($requestedRole, $allowedSlugs, true))
+            ? $requestedRole
+            : (string) ($allowedSlugs[0] ?? ($user->isSiswa() ? 'siswa' : 'gtk'));
+
+        session([
+            'current_role' => $finalRole,
+            'available_roles' => $available,
+            'isLoggedIn' => true,
+        ]);
+
+        $target = (string) ($payload['redirect'] ?? '/app');
+
+        return redirect($target)
+            ->withCookie(cookie('smanben_last_role', $finalRole, 60 * 24 * 30))
+            ->withCookie(cookie('smanben_native_app', '1', 60 * 24 * 30));
+    }
+
     public function logout(Request $request): JsonResponse
     {
         /** @var User $user */
@@ -162,6 +233,119 @@ class AuthController extends Controller
         ActivityLogService::log('logout', "{$user->name} keluar dari SMAN BENLUTU MOBILE v2.0", $user, $request);
 
         return $this->ok(null, 'Berhasil keluar.');
+    }
+
+    public function formatUserPayload(User $user, ?string $activeRole = null): array
+    {
+        $gtkId = method_exists($user, 'getGtkId') ? $user->getGtkId() : $user->id_gtk;
+        $siswaId = method_exists($user, 'getSiswaId') ? $user->getSiswaId() : $user->id_siswa;
+
+        $resolvedRole = $activeRole
+            ? User::normalizeRoleSlug($activeRole)
+            : ($user->isAdmin() ? 'admin' : ($user->isSiswa() ? 'siswa' : 'gtk'));
+
+        $isGuruWali = $gtkId && Schema::hasTable('siswa') && Schema::hasColumn('siswa', 'guru_wali_id')
+            ? DB::table('siswa')->where('guru_wali_id', $gtkId)->where('status', 'Aktif')->exists()
+            : false;
+
+        $identityLabel = 'Akun';
+        $identityNumber = (string) ($user->email ?: $user->name ?: '-');
+        $subDetail = $this->menuRegistry->roleLabel($resolvedRole);
+        $needsFaceEnroll = false;
+
+        if ($user->isAdmin()) {
+            $identityLabel = 'Akun';
+            $identityNumber = (string) ($user->email ?: '-');
+            $subDetail = $user->isSuperAdmin() ? 'Super Administrator' : ($user->isOperator() ? 'Operator Sekolah' : 'Administrator');
+        } elseif ($user->isSiswa() && $siswaId && Schema::hasTable('siswa')) {
+            $identityLabel = 'NISN';
+            $siswa = DB::table('siswa')
+                ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
+                ->where('siswa.id', $siswaId)
+                ->first(['siswa.nisn', 'siswa.nipd', 'kelas.nama as nama_kelas', 'siswa.face_descriptor']);
+            $identityNumber = (string) ($siswa?->nisn ?: ($siswa?->nipd ?: '-'));
+            if (!empty($siswa?->nama_kelas)) {
+                $subDetail = 'Siswa • Kelas ' . $siswa->nama_kelas;
+            }
+            $needsFaceEnroll = Schema::hasColumn('siswa', 'face_descriptor') && empty($siswa?->face_descriptor);
+        } elseif ($gtkId && Schema::hasTable('gtk')) {
+            $identityLabel = 'NIP / NUPTK';
+            $gtk = DB::table('gtk')->where('id', $gtkId)->first(['nip', 'nuptk', 'jabatan', 'jenis_ptk', 'face_descriptor']);
+            $identityNumber = (string) (($gtk->nip ?? null) ?: (($gtk->nuptk ?? null) ?: '-'));
+            $pos = ($gtk->jabatan ?? null) ?: ($gtk->jenis_ptk ?? null);
+            if (!empty($pos)) {
+                $subDetail = (string) $pos;
+            }
+            $needsFaceEnroll = Schema::hasColumn('gtk', 'face_descriptor') && empty($gtk?->face_descriptor);
+        }
+
+        $avatarUrl = (string) ($user->avatar_url ?? '');
+        if ($avatarUrl !== '' && !str_starts_with($avatarUrl, 'http://') && !str_starts_with($avatarUrl, 'https://')) {
+            $avatarUrl = url($avatarUrl);
+        }
+
+        return [
+            'id' => (int) $user->id,
+            'name' => (string) ($user->full_name ?: $user->name),
+            'email' => (string) ($user->email ?? ''),
+            'role' => (string) $user->role,
+            'active_role' => $resolvedRole,
+            'role_label' => $this->menuRegistry->roleLabel($resolvedRole),
+            'identity_label' => $identityLabel,
+            'identity_number' => $identityNumber,
+            'sub_detail' => $subDetail,
+            'avatar_url' => $avatarUrl !== '' ? $avatarUrl : null,
+            'id_gtk' => $gtkId ? (int) $gtkId : null,
+            'id_siswa' => $siswaId ? (int) $siswaId : null,
+            'is_guru_wali' => $isGuruWali,
+            'needs_face_enroll' => $needsFaceEnroll,
+            'must_change_password' => (bool) ($user->must_change_password ?? false),
+        ];
+    }
+
+    public function resolveActiveRole(Request $request, User $user): string
+    {
+        $available = $user->getAvailableRoles();
+        $allowedSlugs = array_column($available, 'slug');
+        $rawHeader = (string) ($request->header('X-Active-Role') ?: '');
+        if ($rawHeader !== '') {
+            $candidate = User::normalizeRoleSlug($rawHeader);
+            if ($user->isAdmin() && $candidate === 'admin') {
+                return 'admin';
+            }
+            if (in_array($candidate, $allowedSlugs, true)) {
+                return $candidate;
+            }
+        }
+        return $user->isAdmin()
+            ? 'admin'
+            : ($user->isSiswa() ? 'siswa' : (string) ($allowedSlugs[0] ?? 'gtk'));
+    }
+
+    private function sanitizeRedirectTarget(string $rawTarget, Request $request): string
+    {
+        if ($rawTarget === '') {
+            return '/app';
+        }
+        if (str_starts_with($rawTarget, '/')) {
+            return str_starts_with($rawTarget, '//') ? '/app' : $rawTarget;
+        }
+        $parsed = parse_url($rawTarget);
+        if (!is_array($parsed) || empty($parsed['host'])) {
+            return '/app';
+        }
+        $allowedHosts = array_filter([
+            strtolower((string) $request->getHost()),
+            strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
+            'smanben.sch.id',
+            'www.smanben.sch.id',
+        ]);
+        if (!in_array(strtolower((string) $parsed['host']), $allowedHosts, true)) {
+            return '/app';
+        }
+        $path = ($parsed['path'] ?? '/app') ?: '/app';
+        $query = !empty($parsed['query']) ? ('?' . $parsed['query']) : '';
+        return $path . $query;
     }
 
     private function resolveUserByLoginInput(string $loginInput): ?User
@@ -207,28 +391,6 @@ class AuthController extends Controller
         }
 
         return null;
-    }
-
-    private function formatUserPayload(User $user, ?string $activeRole = null): array
-    {
-        $gtkId = method_exists($user, 'getGtkId') ? $user->getGtkId() : $user->id_gtk;
-        $siswaId = method_exists($user, 'getSiswaId') ? $user->getSiswaId() : $user->id_siswa;
-        $isGuruWali = $gtkId && Schema::hasTable('siswa') && Schema::hasColumn('siswa', 'guru_wali_id')
-            ? DB::table('siswa')->where('guru_wali_id', $gtkId)->where('status', 'Aktif')->exists()
-            : false;
-
-        return [
-            'id' => (int) $user->id,
-            'name' => $user->name,
-            'email' => $user->email,
-            'role' => $user->role,
-            'active_role' => $activeRole ?? User::normalizeRoleSlug((string) $user->role),
-            'avatar_url' => $user->avatar_url ?? null,
-            'id_gtk' => $gtkId ? (int) $gtkId : null,
-            'id_siswa' => $siswaId ? (int) $siswaId : null,
-            'is_guru_wali' => $isGuruWali,
-            'must_change_password' => (bool) ($user->must_change_password ?? false),
-        ];
     }
 
     private function formatActiveYear(): ?array
