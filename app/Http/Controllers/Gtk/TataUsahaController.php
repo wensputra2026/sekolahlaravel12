@@ -541,34 +541,46 @@ class TataUsahaController extends Controller
         ]);
     }
 
+    private function normalizeGtkDate(?string $raw): ?string
+    {
+        $val = trim((string) $raw);
+        if ($val === '' || $val === '0000-00-00' || $val === '-') {
+            return null;
+        }
+        if (preg_match('/^(\d{8})$/', $val)) {
+            if (preg_match('/^(19|20)\d{2}/', $val)) {
+                return substr($val, 0, 4) . '-' . substr($val, 4, 2) . '-' . substr($val, 6, 2);
+            }
+            return substr($val, 4, 4) . '-' . substr($val, 2, 2) . '-' . substr($val, 0, 2);
+        }
+        return $val;
+    }
+
     private function computeGtkTenure(object $row): object
     {
-        $rawTmt = !empty($row->tmt_pengangkatan) ? trim((string) $row->tmt_pengangkatan) : (!empty($row->tanggal_cpns) ? trim((string) $row->tanggal_cpns) : null);
-        $normalized = null;
+        // Prioritas utama: TMT Tugas (Penugasan di sekolah ini), fallback ke Tgl Surat Tugas / TMT Pengangkatan / CPNS bila TMT Tugas kosong
+        $rawTmt = $this->normalizeGtkDate($row->tmt_tugas ?? null)
+            ?? $this->normalizeGtkDate($row->tanggal_surat_tugas ?? null)
+            ?? $this->normalizeGtkDate($row->tmt_pengangkatan ?? null)
+            ?? $this->normalizeGtkDate($row->tanggal_cpns ?? null);
 
-        if ($rawTmt && $rawTmt !== '0000-00-00') {
-            if (preg_match('/^(\d{8})$/', $rawTmt)) {
-                if (preg_match('/^(19|20)\d{2}/', $rawTmt)) {
-                    $normalized = substr($rawTmt, 0, 4) . '-' . substr($rawTmt, 4, 2) . '-' . substr($rawTmt, 6, 2);
-                } else {
-                    $normalized = substr($rawTmt, 4, 4) . '-' . substr($rawTmt, 2, 2) . '-' . substr($rawTmt, 0, 2);
-                }
-            } else {
-                $normalized = $rawTmt;
-            }
-        }
-
-        $row->tmt_awal = $normalized;
+        $row->no_surat_tugas_display = !empty($row->no_surat_tugas) ? trim((string) $row->no_surat_tugas) : '-';
+        $row->tgl_surat_tugas_display = $this->normalizeGtkDate($row->tanggal_surat_tugas ?? null);
+        $row->tmt_awal = $rawTmt;
         $row->tanggal_akhir = now()->toDateString();
         $row->masa_kerja = '-';
 
-        if ($normalized) {
+        if ($rawTmt) {
             try {
-                $start = Carbon::parse($normalized);
+                $start = Carbon::parse($rawTmt);
                 $end = Carbon::now();
-                $diff = $start->diff($end);
                 $row->tmt_awal = $start->toDateString();
-                $row->masa_kerja = "{$diff->y} Tahun, {$diff->m} Bulan, {$diff->d} Hari";
+                if ($start->greaterThan($end)) {
+                    $row->masa_kerja = '0 Tahun, 0 Bulan, 0 Hari';
+                } else {
+                    $diff = $start->diff($end);
+                    $row->masa_kerja = "{$diff->y} Tahun, {$diff->m} Bulan, {$diff->d} Hari";
+                }
             } catch (\Throwable $e) {
                 $row->tmt_awal = null;
                 $row->masa_kerja = 'Format TMT Salah';
@@ -584,58 +596,76 @@ class TataUsahaController extends Controller
         $query = DB::table('gtk');
         if ($request->filled('keyword')) {
             $kw = $request->keyword;
-            $query->where(fn ($q) => $q->where('nama', 'like', "%{$kw}%")->orWhere('nip', 'like', "%{$kw}%")->orWhere('nuptk', 'like', "%{$kw}%"));
+            $query->where(fn ($q) => $q->where('nama', 'like', "%{$kw}%")->orWhere('nip', 'like', "%{$kw}%")->orWhere('nuptk', 'like', "%{$kw}%")->orWhere('no_surat_tugas', 'like', "%{$kw}%"));
         }
 
         $paginator = $query->orderBy('nama')->paginate(10)->withQueryString();
         $paginator->getCollection()->transform(fn ($r) => $this->computeGtkTenure($r));
 
+        $qs = $request->filled('keyword') ? ('?keyword=' . urlencode((string) $request->keyword)) : '';
+
         return view('pages.gtk.shared.crud_table', [
             'title' => 'Rekap Masa Kerja GTK',
-            'subtitle' => 'Perhitungan otomatis masa kerja kepegawaian dari TMT Pengangkatan / CPNS hingga hari ini.',
+            'subtitle' => 'Perhitungan otomatis masa kerja penempatan di sekolah ini berdasarkan TMT Tugas (Penugasan) hingga hari ini.',
             'searchable' => true,
             'headerActions' => [
-                ['label' => 'Export Excel', 'url' => url('gtk/tata-usaha/masa-kerja/excel')],
-                ['label' => 'Cetak PDF', 'url' => url('gtk/tata-usaha/masa-kerja/print'), 'target' => '_blank'],
+                ['label' => 'Export Excel', 'url' => url('gtk/tata-usaha/masa-kerja/excel') . $qs],
+                ['label' => 'Cetak PDF', 'url' => url('gtk/tata-usaha/masa-kerja/print') . $qs, 'target' => '_blank'],
             ],
             'rows' => $paginator,
             'columns' => [
                 ['key' => 'nama', 'label' => 'Nama Lengkap', 'class' => 'font-semibold text-gray-800 dark:text-white'],
                 ['key' => 'nip_nuptk', 'label' => 'NIP / NUPTK', 'class' => 'font-mono text-xs'],
                 ['key' => 'status_kepegawaian', 'label' => 'Status', 'type' => 'badge'],
+                ['key' => 'no_surat_tugas_display', 'label' => 'No. Surat Tugas', 'class' => 'font-mono text-xs'],
+                ['key' => 'tgl_surat_tugas_display', 'label' => 'Tgl Surat Tugas', 'type' => 'date'],
                 ['key' => 'tmt_awal', 'label' => 'TMT Tugas', 'type' => 'date'],
                 ['key' => 'tanggal_akhir', 'label' => 'Tanggal Akhir', 'type' => 'date'],
-                ['key' => 'masa_kerja', 'label' => 'Masa Kerja', 'type' => 'badge'],
+                ['key' => 'masa_kerja', 'label' => 'Masa Kerja di Sekolah', 'type' => 'badge'],
             ],
         ]);
     }
 
-    public function printMasaKerja()
+    public function printMasaKerja(Request $request)
     {
-        $rows = DB::table('gtk')->orderBy('nama')->get()->map(fn ($r) => $this->computeGtkTenure($r));
+        $query = DB::table('gtk');
+        if ($request->filled('keyword')) {
+            $kw = $request->keyword;
+            $query->where(fn ($q) => $q->where('nama', 'like', "%{$kw}%")->orWhere('nip', 'like', "%{$kw}%")->orWhere('nuptk', 'like', "%{$kw}%")->orWhere('no_surat_tugas', 'like', "%{$kw}%"));
+        }
+        $rows = $query->orderBy('nama')->get()->map(fn ($r) => $this->computeGtkTenure($r));
 
         return view('pages.shared.print_report', [
-            'title' => 'Laporan Masa Kerja GTK',
-            'subtitle' => 'Per Tanggal: ' . format_tanggal_indo(now()),
+            'title' => 'Laporan Masa Kerja Penempatan GTK',
+            'subtitle' => 'Berdasarkan TMT Tugas (Penugasan) • Per Tanggal: ' . format_tanggal_indo(now()),
             'rows' => $rows,
             'columns' => [
                 ['key' => 'nama', 'label' => 'Nama Lengkap'],
                 ['key' => 'nip_nuptk', 'label' => 'NIP / NUPTK'],
-                ['key' => 'status_kepegawaian', 'label' => 'Status Kepegawaian'],
+                ['key' => 'status_kepegawaian', 'label' => 'Status'],
+                ['key' => 'no_surat_tugas_display', 'label' => 'No. Surat Tugas'],
+                ['key' => 'tgl_surat_tugas_display', 'label' => 'Tgl Surat Tugas', 'type' => 'date'],
                 ['key' => 'tmt_awal', 'label' => 'TMT Tugas', 'type' => 'date'],
                 ['key' => 'tanggal_akhir', 'label' => 'Tanggal Akhir', 'type' => 'date'],
-                ['key' => 'masa_kerja', 'label' => 'Masa Kerja'],
+                ['key' => 'masa_kerja', 'label' => 'Masa Kerja di Sekolah'],
             ],
         ]);
     }
 
-    public function exportMasaKerjaExcel()
+    public function exportMasaKerjaExcel(Request $request)
     {
-        $rows = DB::table('gtk')->orderBy('nama')->get()->map(fn ($r) => $this->computeGtkTenure($r));
+        $query = DB::table('gtk');
+        if ($request->filled('keyword')) {
+            $kw = $request->keyword;
+            $query->where(fn ($q) => $q->where('nama', 'like', "%{$kw}%")->orWhere('nip', 'like', "%{$kw}%")->orWhere('nuptk', 'like', "%{$kw}%")->orWhere('no_surat_tugas', 'like', "%{$kw}%"));
+        }
+        $rows = $query->orderBy('nama')->get()->map(fn ($r) => $this->computeGtkTenure($r));
         $data = $rows->map(fn ($r) => [
             $r->nama,
             (string) $r->nip_nuptk,
             $r->status_kepegawaian ?: '-',
+            $r->no_surat_tugas_display,
+            $r->tgl_surat_tugas_display ? format_tanggal_indo($r->tgl_surat_tugas_display) : '-',
             $r->tmt_awal ? format_tanggal_indo($r->tmt_awal) : '-',
             format_tanggal_indo($r->tanggal_akhir),
             $r->masa_kerja,
@@ -643,10 +673,10 @@ class TataUsahaController extends Controller
 
         return \App\Support\ExcelHelper::download(
             'Laporan_Masa_Kerja_GTK_' . date('Ymd_Hi') . '.xlsx',
-            ['Nama Lengkap', 'NIP / NUPTK', 'Status Kepegawaian', 'TMT Tugas', 'Tanggal Akhir', 'Masa Kerja'],
+            ['Nama Lengkap', 'NIP / NUPTK', 'Status Kepegawaian', 'No. Surat Tugas', 'Tgl Surat Tugas', 'TMT Tugas', 'Tanggal Akhir', 'Masa Kerja di Sekolah'],
             $data,
             'Masa Kerja GTK',
-            'Laporan Masa Kerja GTK Per Tanggal ' . format_tanggal_indo(now())
+            'Laporan Masa Kerja Penempatan GTK (TMT Tugas) Per Tanggal ' . format_tanggal_indo(now())
         );
     }
 

@@ -176,6 +176,8 @@ Route::prefix('admin/alumni')->name('admin.alumni.')->group(function () {
     Route::get('/import_view', [AlumniController::class, 'import_view'])->name('import_view');
     Route::post('/import', [AlumniController::class, 'import'])->name('import');
     Route::get('/download_template', [AlumniController::class, 'download_template'])->name('download_template');
+    Route::get('/export-excel', [AlumniController::class, 'exportExcel'])->name('export_excel');
+    Route::get('/export-pdf', [AlumniController::class, 'exportPdf'])->name('export_pdf');
 });
 
 // Referensi: Data Agama

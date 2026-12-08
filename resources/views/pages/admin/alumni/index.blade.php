@@ -35,7 +35,7 @@
 
         <!-- Top Table Controls -->
         <div class="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 border-b border-gray-100 dark:border-gray-800">
-            <form action="{{ route('admin.alumni.index') }}" method="GET" class="flex flex-wrap items-center gap-3">
+            <form action="{{ route('admin.alumni.index') }}" method="GET" class="flex flex-wrap items-center gap-2.5">
                 <div class="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
                     <span>Show</span>
                     <select name="per_page" onchange="this.form.submit()"
@@ -49,22 +49,47 @@
 
                 <select name="tahun_lulus" onchange="this.form.submit()"
                     class="h-9 rounded-lg border border-gray-300 bg-transparent px-2.5 text-xs font-medium text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 cursor-pointer">
-                    <option value="">Semua Angkatan / Tahun Lulus</option>
+                    <option value="">Semua Tahun Ajaran / Angkatan</option>
                     @foreach($tahunLulusList as $th)
-                        <option value="{{ $th }}" {{ $selected_tahun == $th ? 'selected' : '' }}>Tahun {{ $th }}</option>
+                        @php $taStr = is_numeric($th) ? (((int) $th - 1) . '/' . $th) : null; @endphp
+                        <option value="{{ $th }}" {{ (string) $selected_tahun === (string) $th ? 'selected' : '' }}>
+                            {{ $taStr ? "TA {$taStr} — Lulus {$th}" : "Tahun {$th}" }}
+                        </option>
                     @endforeach
                 </select>
 
                 <div class="relative">
-                    <input type="text" name="keyword" value="{{ $keyword }}" placeholder="Cari nama / NISN / NIPD..."
-                        class="h-9 w-48 sm:w-64 rounded-lg border border-gray-300 bg-transparent ps-8 pe-3 text-xs text-gray-800 focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:text-white">
+                    <input type="text" name="keyword" value="{{ $keyword }}" placeholder="Cari nama / NISN / NIPD / PT..."
+                        class="h-9 w-48 sm:w-60 rounded-lg border border-gray-300 bg-transparent ps-8 pe-3 text-xs text-gray-800 focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:text-white">
                     <span class="absolute inset-y-0 start-2.5 flex items-center text-gray-400">
                         <x-svg.search class="size-3.5" />
                     </span>
                 </div>
+
+                <button type="submit"
+                    class="h-9 rounded-lg border border-brand-200 bg-brand-50 px-3 text-xs font-semibold text-brand-600 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-400 transition cursor-pointer">
+                    Filter
+                </button>
+                @if(!empty($selected_tahun) || !empty($keyword))
+                    <a href="{{ route('admin.alumni.index') }}"
+                        class="inline-flex h-9 items-center rounded-lg border border-gray-200 px-3 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 transition">
+                        Reset
+                    </a>
+                @endif
             </form>
 
+            @php $exportQuery = array_filter(['tahun_lulus' => $selected_tahun, 'keyword' => $keyword], fn ($v) => $v !== null && $v !== ''); @endphp
             <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ route('admin.alumni.export_excel', $exportQuery) }}"
+                    class="inline-flex items-center gap-1.5 rounded-xl border border-success-200 bg-success-50 px-3.5 py-2 text-xs font-semibold text-success-700 hover:bg-success-100 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-400 transition">
+                    <x-svg.download class="size-3.5" />
+                    <span>Export Excel</span>
+                </a>
+                <a href="{{ route('admin.alumni.export_pdf', $exportQuery) }}" target="_blank" rel="noopener"
+                    class="inline-flex items-center gap-1.5 rounded-xl border border-error-200 bg-error-50 px-3.5 py-2 text-xs font-semibold text-error-700 hover:bg-error-100 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400 transition">
+                    <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                    <span>Export PDF (Kop)</span>
+                </a>
                 <a href="{{ route('admin.alumni.import_view') }}"
                     class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 transition">
                     <x-svg.download class="size-3.5" />
@@ -77,6 +102,29 @@
                 </a>
             </div>
         </div>
+
+        @if(isset($stats))
+        <div class="flex flex-wrap items-center gap-3 px-4 py-2.5 sm:px-6 bg-gray-50/60 dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-800 text-xs text-gray-600 dark:text-gray-400">
+            <span class="font-semibold text-gray-800 dark:text-white">
+                {{ !empty($selected_tahun) && is_numeric($selected_tahun) ? ('TA ' . ((int) $selected_tahun - 1) . '/' . $selected_tahun . ' (Lulus ' . $selected_tahun . ')') : 'Semua Angkatan' }}:
+            </span>
+            <span class="inline-flex items-center gap-1 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 px-2.5 py-0.5 font-semibold text-gray-800 dark:text-gray-200">
+                Total: {{ number_format($stats['total']) }}
+            </span>
+            <span class="inline-flex items-center gap-1 rounded-full bg-blue-50 dark:bg-blue-500/10 px-2.5 py-0.5 font-medium text-blue-700 dark:text-blue-400">
+                L: {{ number_format($stats['laki']) }}
+            </span>
+            <span class="inline-flex items-center gap-1 rounded-full bg-pink-50 dark:bg-pink-500/10 px-2.5 py-0.5 font-medium text-pink-700 dark:text-pink-400">
+                P: {{ number_format($stats['perempuan']) }}
+            </span>
+            <span class="inline-flex items-center gap-1 rounded-full bg-brand-50 dark:bg-brand-500/10 px-2.5 py-0.5 font-medium text-brand-700 dark:text-brand-400">
+                Kuliah: {{ number_format($stats['kuliah']) }}
+            </span>
+            <span class="inline-flex items-center gap-1 rounded-full bg-success-50 dark:bg-success-500/10 px-2.5 py-0.5 font-medium text-success-700 dark:text-success-400">
+                Bekerja: {{ number_format($stats['bekerja']) }}
+            </span>
+        </div>
+        @endif
 
         <!-- Table View -->
         <div class="max-w-full overflow-x-auto">
