@@ -28,4 +28,9 @@ class TahunAjaran extends Model
     {
         return static::current();
     }
+
+    public function guruWaliPenugasan()
+    {
+        return $this->hasMany(GuruWaliPenugasan::class, 'school_year_id');
+    }
 }

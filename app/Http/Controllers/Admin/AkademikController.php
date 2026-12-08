@@ -123,6 +123,17 @@ class AkademikController extends Controller
                     'status' => 'Lulus',
                     'updated_at' => now(),
                 ]);
+                if (\Illuminate\Support\Facades\Schema::hasTable('guru_wali_penugasan')) {
+                    DB::table('guru_wali_penugasan')
+                        ->where('siswa_id', $id)
+                        ->where('status', 'aktif')
+                        ->update([
+                            'status' => 'lulus',
+                            'tanggal_selesai' => now()->toDateString(),
+                            'alasan_perubahan' => 'Peserta didik lulus',
+                            'updated_at' => now(),
+                        ]);
+                }
 
                 // Check or insert into alumni table
                 $existingAlumni = DB::table('alumni')->where('nipd', $siswa->nipd)->first();
@@ -174,6 +185,13 @@ class AkademikController extends Controller
                 }
                 $count++;
             }
+
+            if ($id_tahun_ajaran) {
+                $targetYearObj = TahunAjaran::find($id_tahun_ajaran);
+                if ($targetYearObj) {
+                    app(\App\Services\GuruWaliService::class)->inheritContinuityForYear($targetYearObj, auth()->id());
+                }
+            }
         } elseif ($action === 'naik' || $action === 'tinggal') {
             if (empty($id_kelas_tujuan)) {
                 return redirect()->back()->with('error', 'Pilih kelas tujuan!');
@@ -214,6 +232,13 @@ class AkademikController extends Controller
                     DB::table('siswa')->insert($newData);
                 }
                 $count++;
+            }
+
+            if ($id_tahun_ajaran) {
+                $targetYearObj = TahunAjaran::find($id_tahun_ajaran);
+                if ($targetYearObj) {
+                    app(\App\Services\GuruWaliService::class)->inheritContinuityForYear($targetYearObj, auth()->id());
+                }
             }
         }
 

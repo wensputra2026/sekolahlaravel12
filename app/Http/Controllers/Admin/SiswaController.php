@@ -780,6 +780,8 @@ class SiswaController extends Controller
             $msg .= " {$duplicates} dilewati (sudah terdaftar di TA aktif).";
         }
 
+        app(\App\Services\GuruWaliService::class)->inheritContinuityForYear($activeYear, auth()->id());
+
         return redirect()->route('admin.master.siswa.index')->with('success', $msg);
     }
 

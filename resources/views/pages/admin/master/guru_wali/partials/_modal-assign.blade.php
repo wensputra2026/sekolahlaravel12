@@ -12,12 +12,21 @@
 
         <form :action="saveAction" method="POST" class="flex flex-1 flex-col overflow-hidden">
             @csrf
-            <div class="border-b border-gray-100 bg-gray-50/60 px-5 py-3 dark:border-gray-800 dark:bg-white/[0.02] flex flex-wrap items-center gap-2">
-                <input type="text" x-model="searchText" placeholder="Cari nama siswa, NISN, atau kelas..." class="h-9 flex-1 min-w-[180px] rounded-xl border border-gray-300 bg-white px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white" />
-                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 cursor-pointer">
-                    <input type="checkbox" x-model="onlyUnassigned" class="rounded border-gray-300 text-brand-600">
-                    <span>Hanya yang belum punya wali</span>
-                </label>
+            <div class="border-b border-gray-100 bg-gray-50/60 px-5 py-3 dark:border-gray-800 dark:bg-white/[0.02] space-y-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <input type="text" x-model="searchText" placeholder="Cari nama siswa, NISN, atau kelas..." class="h-9 flex-1 min-w-[180px] rounded-xl border border-gray-300 bg-white px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white" />
+                    <label class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 cursor-pointer">
+                        <input type="checkbox" x-model="onlyUnassigned" class="rounded border-gray-300 text-brand-600">
+                        <span>Hanya yang belum punya wali</span>
+                    </label>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <select name="periode_type" class="h-9 rounded-xl border border-gray-300 bg-white px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                        <option value="tahunan" {{ ($policy['assignment_mode'] ?? 'tahunan') === 'tahunan' ? 'selected' : '' }}>Mode Tahunan (Ganjil + Genap)</option>
+                        <option value="semester" {{ ($policy['assignment_mode'] ?? 'tahunan') === 'semester' ? 'selected' : '' }}>Mode Semester Ini Saja</option>
+                    </select>
+                    <input type="text" name="alasan_perubahan" placeholder="Alasan/Catatan perubahan (opsional)..." class="h-9 rounded-xl border border-gray-300 bg-white px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white" />
+                </div>
             </div>
 
             <div class="flex-1 overflow-y-auto p-4 custom-scrollbar">

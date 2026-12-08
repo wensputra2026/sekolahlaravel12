@@ -49,6 +49,48 @@
                     </div>
                 </div>
 
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Tugas Utama (Kepmendikdasmen 221)</label>
+                        <select x-model="tugasKe" class="h-9 w-full rounded-xl border border-gray-300 bg-white px-2.5 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                            @foreach($tugasList ?? [] as $num => $meta)
+                                <option value="{{ $num }}">Tugas #{{ $num }}: {{ $meta['judul'] }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Program Prioritas Nasional (Opsional)</label>
+                        <select x-model="programPrioritasId" class="h-9 w-full rounded-xl border border-gray-300 bg-white px-2.5 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                            <option value="">-- Umum / Non-Spesifik --</option>
+                            @foreach($programs ?? [] as $prog)
+                                <option value="{{ $prog->id }}">{{ $prog->nama_program }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Metode &amp; Status Tindak Lanjut</label>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <select x-model="metode" class="h-9 rounded-xl border border-gray-300 bg-white px-2 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                <option value="tatap_muka">Tatap Muka</option>
+                                <option value="kelompok">Kelompok</option>
+                                <option value="konsultasi_online">Online/Chat</option>
+                                <option value="observasi">Observasi</option>
+                                <option value="komunikasi_ortu">Kom. Ortu</option>
+                            </select>
+                            <select x-model="statusTindakLanjut" class="h-9 rounded-xl border border-gray-300 bg-white px-2 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                <option value="selesai">Selesai</option>
+                                <option value="dipantau">Dipantau</option>
+                                <option value="terbuka">Terbuka</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <label class="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
+                    <input type="checkbox" x-model="visibilitasSiswa" class="rounded border-gray-300 text-brand-600">
+                    <span>Tampilkan catatan &amp; kirim notifikasi ke Portal Siswa/Orang Tua</span>
+                </label>
+
                 <!-- Template Cepat -->
                 <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-[11px] font-semibold text-gray-400 me-1">Template:</span>
@@ -123,6 +165,7 @@
                             <div class="min-w-0 flex-1 space-y-1">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="text-xs font-semibold text-brand-600 dark:text-brand-400" x-text="row.tanggal_indo"></span>
+                                    <span class="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" x-text="'Tugas #' + (row.tugas_ke || 1)"></span>
                                     <span class="text-xs font-bold text-gray-800 dark:text-white" x-text="row.topik"></span>
                                 </div>
                                 <div x-show="row.permasalahan_html" class="text-xs text-gray-600 dark:text-gray-300"><strong class="text-gray-700 dark:text-gray-200">Masalah:</strong> <span class="[&_ul]:list-disc [&_ul]:ps-5" x-html="row.permasalahan_html"></span></div>

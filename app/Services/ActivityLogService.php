@@ -171,7 +171,10 @@ class ActivityLogService
         $raw = (string) ($description ?? '');
         $pos = strpos($raw, ' [META]');
         if ($pos === false) {
-            return ['text' => $raw, 'meta' => []];
+            return [
+                'text' => self::translateLegacyDescription($raw),
+                'meta' => [],
+            ];
         }
 
         $text = trim(substr($raw, 0, $pos));
@@ -179,9 +182,46 @@ class ActivityLogService
         $decoded = json_decode($json, true);
 
         return [
-            'text' => $text,
+            'text' => self::translateLegacyDescription($text),
             'meta' => is_array($decoded) ? $decoded : [],
         ];
+    }
+
+    /**
+     * Normalize legacy English activity log phrases at display time without mutating historical DB rows.
+     */
+    public static function translateLegacyDescription(string $text): string
+    {
+        $trimmed = trim($text);
+        if ($trimmed === '') {
+            return $trimmed;
+        }
+
+        $exactMap = [
+            'User logged in' => 'Pengguna masuk (login) ke sistem',
+            'User logged out' => 'Pengguna keluar (logout) dari sistem',
+            'Logged in' => 'Pengguna masuk (login) ke sistem',
+            'Logged out' => 'Pengguna keluar (logout) dari sistem',
+            'Login successful' => 'Login ke sistem berhasil',
+            'Password changed' => 'Pengguna mengubah kata sandi akun',
+            'Profile updated' => 'Pengguna memperbarui data profil',
+        ];
+
+        if (isset($exactMap[$trimmed])) {
+            return $exactMap[$trimmed];
+        }
+
+        $lower = strtolower($trimmed);
+        if (str_starts_with($lower, 'user logged in via ')) {
+            $via = trim(substr($trimmed, strlen('User logged in via ')));
+            return 'Pengguna masuk (login) ke sistem melalui ' . $via;
+        }
+        if (str_starts_with($lower, 'user logged out via ')) {
+            $via = trim(substr($trimmed, strlen('User logged out via ')));
+            return 'Pengguna keluar (logout) dari sistem melalui ' . $via;
+        }
+
+        return $trimmed;
     }
 
     public static function detectDevice(?Request $request): string

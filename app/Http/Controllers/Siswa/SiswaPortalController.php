@@ -599,10 +599,19 @@ class SiswaPortalController extends Controller
 
         $catatanWali = collect();
         if (!empty($candidateIds) && Schema::hasTable('catatan_pendampingan')) {
+            $sKey = $siswa ? app(\App\Services\GuruWaliService::class)->studentKeyFor($siswa) : null;
             $catatanWali = DB::table('catatan_pendampingan')
                 ->leftJoin('gtk', 'gtk.id', '=', 'catatan_pendampingan.guru_wali_id')
-                ->whereIn('catatan_pendampingan.siswa_id', $candidateIds)
-                ->select('catatan_pendampingan.*', 'gtk.nama as nama_guru_wali')
+                ->leftJoin('master_program_prioritas as mpp', 'mpp.id', '=', 'catatan_pendampingan.program_prioritas_id')
+                ->where(function ($q) use ($candidateIds, $sKey) {
+                    $q->whereIn('catatan_pendampingan.siswa_id', $candidateIds);
+                    if ($sKey && Schema::hasColumn('catatan_pendampingan', 'student_key')) {
+                        $q->orWhere('catatan_pendampingan.student_key', $sKey);
+                    }
+                })
+                ->when(Schema::hasColumn('catatan_pendampingan', 'archived_at'), fn ($q) => $q->whereNull('catatan_pendampingan.archived_at'))
+                ->when(Schema::hasColumn('catatan_pendampingan', 'visibilitas_siswa'), fn ($q) => $q->where('catatan_pendampingan.visibilitas_siswa', 1))
+                ->select('catatan_pendampingan.*', 'gtk.nama as nama_guru_wali', 'mpp.nama_program as nama_program_prioritas')
                 ->orderByDesc('catatan_pendampingan.tanggal')
                 ->orderByDesc('catatan_pendampingan.id')
                 ->get();

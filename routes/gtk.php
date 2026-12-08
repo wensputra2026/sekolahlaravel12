@@ -76,6 +76,12 @@ Route::prefix('gtk')->group(function () {
     Route::post('/guru-wali/simpan_catatan', [GtkCoreController::class, 'storeCatatanPendampingan']);
     Route::post('/guru-wali/catatan/delete/{id}', [GtkCoreController::class, 'deleteCatatanPendampingan'])->name('gtk.guru_wali.catatan.delete');
     Route::post('/guru-wali/hapus_catatan/{id}', [GtkCoreController::class, 'deleteCatatanPendampingan']);
+    Route::post('/guru-wali/rencana/store', [GtkCoreController::class, 'storeRencanaGuruWali'])->name('gtk.guru_wali.rencana.store');
+    Route::post('/guru-wali/kolaborasi/store', [GtkCoreController::class, 'storeKolaborasiGuruWali'])->name('gtk.guru_wali.kolaborasi.store');
+    Route::post('/guru-wali/kolaborasi/{id}/reply', [GtkCoreController::class, 'replyKolaborasiGuruWali'])->name('gtk.guru_wali.kolaborasi.reply');
+    Route::post('/guru-wali/komunikasi-ortu/store', [GtkCoreController::class, 'storeKomunikasiOrtuGuruWali'])->name('gtk.guru_wali.komunikasi_ortu.store');
+    Route::post('/guru-wali/laporan/store', [GtkCoreController::class, 'storeLaporanGuruWali'])->name('gtk.guru_wali.laporan.store');
+    Route::get('/guru-wali/laporan/cetak', [GtkCoreController::class, 'exportLaporanGuruWali'])->name('gtk.guru_wali.laporan.cetak');
 
     Route::get('/perangkat', [GtkCoreController::class, 'perangkat'])->name('gtk.perangkat');
     Route::get('/perangkat-ajar', [GtkCoreController::class, 'perangkat']);

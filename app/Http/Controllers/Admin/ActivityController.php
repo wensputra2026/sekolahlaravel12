@@ -195,10 +195,10 @@ class ActivityController extends Controller
     {
         $a = strtolower($action);
         if ($a === 'login') {
-            return ['label' => 'Login', 'tone' => 'success'];
+            return ['label' => 'Masuk Sistem', 'tone' => 'success'];
         }
         if ($a === 'logout') {
-            return ['label' => 'Logout', 'tone' => 'gray'];
+            return ['label' => 'Keluar Sistem', 'tone' => 'gray'];
         }
         if (str_contains($a, 'absensi')) {
             return ['label' => 'Absensi', 'tone' => 'brand'];

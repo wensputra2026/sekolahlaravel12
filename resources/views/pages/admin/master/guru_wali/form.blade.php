@@ -14,13 +14,36 @@
                 Atur Anak Wali: {{ $gtk->nama }}
             </h1>
             <p class="mt-1 text-xs text-gray-500 sm:text-sm dark:text-gray-400">
-                NIP: {{ $gtk->nip ?: ($gtk->nuptk ?: '-') }} &bull; Jabatan: {{ $gtk->jabatan ?? 'Guru' }}
+                NIP: {{ $gtk->nip ?: ($gtk->nuptk ?: '-') }} &bull; Jabatan: {{ $gtk->jabatan_tampil ?? ($gtk->tugas_tambahan ?: ($gtk->jenis_ptk ?? 'Guru')) }}
             </p>
         </div>
     </div>
 
     <form action="{{ route('admin.master.guru_wali.save', $gtk->id) }}" method="POST">
         @csrf
+
+        <div class="mb-5 grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900 text-xs">
+            <div>
+                <label class="block font-semibold text-gray-600 dark:text-gray-300 mb-1">Mode Periode Penugasan</label>
+                <select name="periode_type" class="h-9 w-full rounded-xl border border-gray-300 bg-white px-3 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                    <option value="tahunan" {{ ($policy['assignment_mode'] ?? 'tahunan') === 'tahunan' ? 'selected' : '' }}>Mode Tahunan (1 Tahun Pelajaran)</option>
+                    <option value="semester" {{ ($policy['assignment_mode'] ?? 'tahunan') === 'semester' ? 'selected' : '' }}>Mode Semester (Semester Aktif Saja)</option>
+                </select>
+            </div>
+            <div>
+                <label class="block font-semibold text-gray-600 dark:text-gray-300 mb-1">SK Penugasan (Opsional)</label>
+                <select name="sk_id" class="h-9 w-full rounded-xl border border-gray-300 bg-white px-3 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                    <option value="">-- Tanpa SK Khusus --</option>
+                    @foreach($skList ?? [] as $sk)
+                        <option value="{{ $sk->id }}">{{ $sk->nomor_sk }} ({{ $sk->tahun_pelajaran }})</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label class="block font-semibold text-gray-600 dark:text-gray-300 mb-1">Alasan / Catatan Perubahan</label>
+                <input type="text" name="alasan_perubahan" placeholder="Contoh: Penetapan SK awal tahun..." class="h-9 w-full rounded-xl border border-gray-300 bg-white px-3 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+            </div>
+        </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 

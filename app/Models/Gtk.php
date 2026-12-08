@@ -25,4 +25,14 @@ class Gtk extends Model
     {
         return $this->hasMany(Siswa::class, 'guru_wali_id');
     }
+
+    public function penugasanGuruWali()
+    {
+        return $this->hasMany(GuruWaliPenugasan::class, 'gtk_id');
+    }
+
+    public function catatanPendampingan()
+    {
+        return $this->hasMany(CatatanPendampingan::class, 'guru_wali_id');
+    }
 }

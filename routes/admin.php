@@ -107,8 +107,15 @@ Route::prefix('admin/master/guru_wali')->name('admin.master.guru_wali.')->group(
     Route::get('/json/{id}', [GuruWaliController::class, 'studentsJson'])->name('json');
     Route::get('/input/{id}', [GuruWaliController::class, 'input'])->name('input');
     Route::post('/save/{id}', [GuruWaliController::class, 'save'])->name('save');
+    Route::post('/policy', [GuruWaliController::class, 'savePolicy'])->name('policy');
+    Route::post('/sk/store', [GuruWaliController::class, 'storeSk'])->name('sk.store');
+    Route::post('/inherit', [GuruWaliController::class, 'inheritContinuity'])->name('inherit');
     Route::post('/sync-bdc', [GuruWaliController::class, 'syncFromBdc'])->name('sync_bdc');
     Route::post('/import-dapodik', [GuruWaliController::class, 'importAbsensiDapodik'])->name('import_dapodik');
+    Route::post('/import-dapodik/preview', [GuruWaliController::class, 'previewDapodikImport'])->name('import_dapodik.preview');
+    Route::post('/import-dapodik/confirm', [GuruWaliController::class, 'confirmDapodikImport'])->name('import_dapodik.confirm');
+    Route::get('/export/excel', [GuruWaliController::class, 'exportExcel'])->name('export.excel');
+    Route::get('/export/pdf', [GuruWaliController::class, 'exportPdf'])->name('export.pdf');
 });
 
 // Master Data: GTK

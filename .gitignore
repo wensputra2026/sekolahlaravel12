@@ -34,6 +34,12 @@
 /mobile-android/build
 /mobile-android/app/build
 /mobile-android/dist
+/mobile-android-v2/.gradle
+/mobile-android-v2/.idea
+/mobile-android-v2/local.properties
+/mobile-android-v2/**/build
+/mobile-android-v2/dist
+/avatar
 Homestead.json
 Homestead.yaml
 Thumbs.db

@@ -2793,15 +2793,23 @@ class BenlutuDataCenterSyncService
                     continue;
                 }
 
-                if ((int) ($student->guru_wali_id ?? 0) === $gtkId) {
+                $gwSvc = app(\App\Services\GuruWaliService::class);
+                $targetYearObj = $targetYearId ? \App\Models\TahunAjaran::find($targetYearId) : \App\Models\TahunAjaran::current();
+                $res = $gwSvc->upsertSingleAssignment(
+                    $gtkId,
+                    $student,
+                    $targetYearObj,
+                    'bdc_sync',
+                    null,
+                    null,
+                    'Sinkronisasi anggota Guru Wali dari BENLUTU DATA CENTER'
+                );
+
+                if ($res === 'unchanged') {
                     $stats['unchanged']++;
                     continue;
                 }
 
-                DB::table('siswa')->where('id', $student->id)->update([
-                    'guru_wali_id' => $gtkId,
-                    'updated_at' => now(),
-                ]);
                 $student->guru_wali_id = $gtkId;
                 $stats['updated']++;
             }

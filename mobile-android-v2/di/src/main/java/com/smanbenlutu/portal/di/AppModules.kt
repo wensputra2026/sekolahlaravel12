@@ -1,0 +1,97 @@
+package com.smanbenlutu.portal.di
+
+import android.content.Context
+import androidx.room.Room
+import com.smanbenlutu.portal.core.common.SchoolConfig
+import com.smanbenlutu.portal.core.database.SmanBenDao
+import com.smanbenlutu.portal.core.database.SmanBenDatabase
+import com.smanbenlutu.portal.core.network.AuthInterceptor
+import com.smanbenlutu.portal.core.network.SmanBenApiService
+import com.smanbenlutu.portal.data.repository.AttendanceRepositoryImpl
+import com.smanbenlutu.portal.data.repository.AuthRepositoryImpl
+import com.smanbenlutu.portal.data.repository.DashboardRepositoryImpl
+import com.smanbenlutu.portal.data.repository.GuruWaliRepositoryImpl
+import com.smanbenlutu.portal.domain.repository.AttendanceRepository
+import com.smanbenlutu.portal.domain.repository.AuthRepository
+import com.smanbenlutu.portal.domain.repository.DashboardRepository
+import com.smanbenlutu.portal.domain.repository.GuruWaliRepository
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object NetworkAndDatabaseModule {
+
+    @Provides
+    @Singleton
+    fun provideJson(): Json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(authInterceptor: AuthInterceptor): OkHttpClient {
+        val logging = HttpLoggingInterceptor().apply {
+            level = HttpLoggingInterceptor.Level.BASIC
+        }
+        return OkHttpClient.Builder()
+            .addInterceptor(authInterceptor)
+            .addInterceptor(logging)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideRetrofit(okHttpClient: OkHttpClient, json: Json): Retrofit =
+        Retrofit.Builder()
+            .baseUrl(SchoolConfig.BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideSmanBenApiService(retrofit: Retrofit): SmanBenApiService =
+        retrofit.create(SmanBenApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideDatabase(@ApplicationContext context: Context): SmanBenDatabase =
+        Room.databaseBuilder(context, SmanBenDatabase::class.java, "smanben_v2_cache.db")
+            .fallbackToDestructiveMigration()
+            .build()
+
+    @Provides
+    fun provideDao(db: SmanBenDatabase): SmanBenDao = db.dao()
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RepositoryBindingsModule {
+    @Binds
+    abstract fun bindAuthRepo(impl: AuthRepositoryImpl): AuthRepository
+
+    @Binds
+    abstract fun bindDashboardRepo(impl: DashboardRepositoryImpl): DashboardRepository
+
+    @Binds
+    abstract fun bindGuruWaliRepo(impl: GuruWaliRepositoryImpl): GuruWaliRepository
+
+    @Binds
+    abstract fun bindAttendanceRepo(impl: AttendanceRepositoryImpl): AttendanceRepository
+}

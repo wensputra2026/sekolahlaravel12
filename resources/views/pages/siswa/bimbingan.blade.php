@@ -87,7 +87,13 @@
                     @forelse($catatanWali as $c)
                         <div class="mb-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs dark:border-gray-800 dark:bg-gray-900/50 space-y-2.5">
                             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2 dark:border-gray-800">
-                                <div class="font-bold text-sm text-gray-900 dark:text-white">{{ $c->topik }}</div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">Tugas #{{ $c->tugas_ke ?? 1 }}</span>
+                                    @if(!empty($c->nama_program_prioritas))
+                                        <span class="rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success-700 dark:bg-success-500/15 dark:text-success-300">{{ $c->nama_program_prioritas }}</span>
+                                    @endif
+                                    <div class="font-bold text-sm text-gray-900 dark:text-white">{{ $c->topik }}</div>
+                                </div>
                                 <div class="flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
                                     <span class="rounded-lg bg-brand-50 px-2 py-0.5 font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{{ format_tanggal_indo($c->tanggal) }}</span>
                                     @if(!empty($c->nama_guru_wali))
