@@ -105,7 +105,7 @@
 </li>
 <li class="relative"><a href="{{ url('gtk/tata-usaha') }}" class="menu-item group {{ request()->is('gtk/tata-usaha') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.dashboard class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Dashboard TU</span></span></a></li>
 <li class="relative" x-data="{ open: {{ $isTuSuratOpen ? 'true' : 'false' }} }">
-    <button type="button" @click="open = !open" class="menu-item group w-full {{ $isTuSuratOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.envelope class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Persuratan &amp; Adm.</span></span>{!! $_chevron !!}</button>
+    <button type="button" @click="open = !open" class="menu-item group w-full {{ $isTuSuratOpen ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.envelope class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Persuratan &amp; Administrasi</span></span>{!! $_chevron !!}</button>
     <div @if(!$isTuSuratOpen) x-cloak @endif x-show="open && ($store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen)">
         <ul class="mt-2 space-y-1 ms-9">
             <li><a href="{{ url('gtk/tata-usaha/surat-masuk') }}" class="menu-dropdown-item {{ request()->is('gtk/tata-usaha/surat-masuk*') ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive' }}"><x-svg.envelope class="size-4 opacity-80" /><span>Surat Masuk</span></a></li>
@@ -190,7 +190,7 @@
 </li>
 <li class="pt-3 pb-1 px-3 list-none" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen"><span class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Sirkulasi</span></li>
 <li class="relative"><a href="{{ url('gtk/sarpras/peminjaman') }}" class="menu-item group {{ request()->is('gtk/sarpras/peminjaman*') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.calendar class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Peminjaman</span></span></a></li>
-<li class="relative"><a href="{{ url('gtk/sarpras/laporan_peminjaman') }}" class="menu-item group {{ request()->is('gtk/sarpras/laporan_peminjaman*') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.file class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Lap. Peminjaman</span></span></a></li>
+<li class="relative"><a href="{{ url('gtk/sarpras/laporan_peminjaman') }}" class="menu-item group {{ request()->is('gtk/sarpras/laporan_peminjaman*') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.file class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Laporan Peminjaman</span></span></a></li>
 
 @elseif($currentRole === 'kesiswaan')
 <li class="pt-2 pb-1 list-none">

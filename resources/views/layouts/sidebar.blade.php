@@ -1,5 +1,5 @@
 <aside id="sidebar"
-    class="sidebar flex h-screen flex-col border-r border-gray-200 bg-white transition-[width,padding,transform] duration-200 shrink-0 dark:border-gray-800 dark:bg-gray-900 rtl:border-r-0 rtl:border-l w-[290px] md:w-[220px] xl:w-[290px] px-5 md:px-3 xl:px-5 max-md:fixed max-md:top-0 max-md:start-0 max-md:z-99999 md:relative md:top-auto md:start-auto md:z-30 md:translate-x-0!"
+    class="sidebar flex h-screen flex-col border-r border-gray-200 bg-white transition-[width,padding,transform] duration-200 shrink-0 dark:border-gray-800 dark:bg-gray-900 rtl:border-r-0 rtl:border-l w-[280px] md:w-[260px] xl:w-[290px] px-4 md:px-3 xl:px-4 max-md:fixed max-md:top-0 max-md:start-0 max-md:z-99999 md:relative md:top-auto md:start-auto md:z-30 md:translate-x-0!"
     :class="{
         'md:w-[90px]! xl:w-[90px]! md:px-3! xl:px-3! sidebar-collapsed': !$store.sidebar.isExpanded && !$store.sidebar.isHovered && !$store.sidebar.isMobileOpen,
         'max-md:translate-x-0': $store.sidebar.isMobileOpen,
