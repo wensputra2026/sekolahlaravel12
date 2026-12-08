@@ -558,23 +558,28 @@ class TataUsahaController extends Controller
 
     private function computeGtkTenure(object $row): object
     {
-        // Prioritas utama: TMT Tugas (Penugasan di sekolah ini), fallback ke Tgl Surat Tugas / TMT Pengangkatan / CPNS bila TMT Tugas kosong
-        $rawTmt = $this->normalizeGtkDate($row->tmt_tugas ?? null)
-            ?? $this->normalizeGtkDate($row->tanggal_surat_tugas ?? null)
+        $tglSuratTugas = $this->normalizeGtkDate($row->tanggal_surat_tugas ?? null);
+        $tmtTugas = $this->normalizeGtkDate($row->tmt_tugas ?? null);
+
+        // Prioritas utama: Tgl Surat Tugas (Penugasan di sekolah ini), fallback ke TMT Tugas / TMT Pengangkatan / CPNS bila kosong
+        $rawStart = $tglSuratTugas
+            ?? $tmtTugas
             ?? $this->normalizeGtkDate($row->tmt_pengangkatan ?? null)
             ?? $this->normalizeGtkDate($row->tanggal_cpns ?? null);
 
         $row->no_surat_tugas_display = !empty($row->no_surat_tugas) ? trim((string) $row->no_surat_tugas) : '-';
-        $row->tgl_surat_tugas_display = $this->normalizeGtkDate($row->tanggal_surat_tugas ?? null);
-        $row->tmt_awal = $rawTmt;
+        $row->tgl_surat_tugas_display = $tglSuratTugas;
+        $row->tmt_awal = $tmtTugas;
         $row->tanggal_akhir = now()->toDateString();
         $row->masa_kerja = '-';
 
-        if ($rawTmt) {
+        if ($rawStart) {
             try {
-                $start = Carbon::parse($rawTmt);
+                $start = Carbon::parse($rawStart);
                 $end = Carbon::now();
-                $row->tmt_awal = $start->toDateString();
+                if ($tglSuratTugas) {
+                    $row->tgl_surat_tugas_display = $start->toDateString();
+                }
                 if ($start->greaterThan($end)) {
                     $row->masa_kerja = '0 Tahun, 0 Bulan, 0 Hari';
                 } else {
@@ -582,8 +587,7 @@ class TataUsahaController extends Controller
                     $row->masa_kerja = "{$diff->y} Tahun, {$diff->m} Bulan, {$diff->d} Hari";
                 }
             } catch (\Throwable $e) {
-                $row->tmt_awal = null;
-                $row->masa_kerja = 'Format TMT Salah';
+                $row->masa_kerja = 'Format Tanggal Salah';
             }
         }
 
@@ -606,7 +610,7 @@ class TataUsahaController extends Controller
 
         return view('pages.gtk.shared.crud_table', [
             'title' => 'Rekap Masa Kerja GTK',
-            'subtitle' => 'Perhitungan otomatis masa kerja penempatan di sekolah ini berdasarkan TMT Tugas (Penugasan) hingga hari ini.',
+            'subtitle' => 'Perhitungan otomatis masa kerja penempatan di sekolah ini berdasarkan Tgl Surat Tugas hingga hari ini.',
             'searchable' => true,
             'headerActions' => [
                 ['label' => 'Export Excel', 'url' => url('gtk/tata-usaha/masa-kerja/excel') . $qs],
@@ -637,7 +641,7 @@ class TataUsahaController extends Controller
 
         return view('pages.shared.print_report', [
             'title' => 'Laporan Masa Kerja Penempatan GTK',
-            'subtitle' => 'Berdasarkan TMT Tugas (Penugasan) • Per Tanggal: ' . format_tanggal_indo(now()),
+            'subtitle' => 'Berdasarkan Tgl Surat Tugas • Per Tanggal: ' . format_tanggal_indo(now()),
             'rows' => $rows,
             'columns' => [
                 ['key' => 'nama', 'label' => 'Nama Lengkap'],
@@ -676,7 +680,7 @@ class TataUsahaController extends Controller
             ['Nama Lengkap', 'NIP / NUPTK', 'Status Kepegawaian', 'No. Surat Tugas', 'Tgl Surat Tugas', 'TMT Tugas', 'Tanggal Akhir', 'Masa Kerja di Sekolah'],
             $data,
             'Masa Kerja GTK',
-            'Laporan Masa Kerja Penempatan GTK (TMT Tugas) Per Tanggal ' . format_tanggal_indo(now())
+            'Laporan Masa Kerja Penempatan GTK (Berdasarkan Tgl Surat Tugas) Per Tanggal ' . format_tanggal_indo(now())
         );
     }
 
