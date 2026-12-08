@@ -301,6 +301,7 @@ Route::prefix('gtk')->group(function () {
             Route::post('/notulen-rapat/update/{id}', [TataUsahaController::class, 'updateNotulen']);
             Route::post('/notulen-rapat/delete/{id}', [TataUsahaController::class, 'deleteNotulen']);
             Route::get('/masa-kerja', [TataUsahaController::class, 'masaKerja']);
+            Route::post('/masa-kerja/{id}/tmt-sekolah', [TataUsahaController::class, 'updateTmtMulaiSekolah']);
             Route::get('/masa-kerja/print', [TataUsahaController::class, 'printMasaKerja']);
             Route::get('/masa-kerja/excel', [TataUsahaController::class, 'exportMasaKerjaExcel']);
             Route::get('/kartu-pelajar', [TataUsahaController::class, 'kartuPelajar']);

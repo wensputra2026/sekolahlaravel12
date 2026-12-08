@@ -40,6 +40,91 @@ HTML;
     }
 })->purpose('Update halaman Denah Sekolah dengan Denah Digital Interaktif & thumbnail OG WebP/JPEG');
 
+Artisan::command('smanben:seed-tmt-sekolah {--force : Timpa tmt_mulai_sekolah yang sudah terisi}', function () {
+    if (! \Illuminate\Support\Facades\Schema::hasColumn('gtk', 'tmt_mulai_sekolah')) {
+        $this->error('Kolom gtk.tmt_mulai_sekolah belum ada. Jalankan php artisan migrate --force terlebih dahulu.');
+        return;
+    }
+
+    // Pemetaan resmi Tanggal Awal Pengabdian di SMA Negeri Benlutu (terkunci dari overwrite Dapodik/BDC)
+    $officialDates = [
+        'Getreda Yosmi Oematan' => '2021-12-10',
+        'Adrian J. Nenoliu' => '2010-12-13',
+        'Andolita S Neonufa' => '2010-09-01',
+        'Sepriyandri E. F. Teftae' => '2011-08-16',
+        'Henny Marleny Timuneno' => '2011-09-16',
+        'Christy Lewondry Kotte' => '2010-05-01',
+        'Mira Dorce Ireni Banu' => '2010-09-01',
+        'Neneng J. W. Kabu' => '2011-05-02',
+        'Yonatan Baitanu' => '2012-09-24',
+        'Selfince Sendejultu Beliu' => '2013-05-01',
+        'Sri Sulasmi' => '2013-11-01',
+        'Febby M A Benu' => '2013-11-01',
+        'Juliana Wilhelmina Tuati' => '2021-07-19',
+        'Ferderika Adriana Lenamah' => '2011-05-20',
+        'Wasti A. Neno' => '2018-07-16',
+        'Krisanto Mario Abi' => '2019-07-15',
+        'Alfret Edison Liem' => '2022-12-01',
+        'Yosri Delfia Boi' => '2022-12-01',
+        'Elsy Nino Kaesmetan' => '2022-12-01',
+        'Yustiato A. Saekoko' => '2022-12-01',
+        'Ibrahim Tahun' => '2022-12-01',
+        'Wensislaus Putra Wua' => '2010-07-23',
+        'Charles Imanuel Lopo' => '2012-07-16',
+        'Ernawati Abi' => '2010-07-23',
+        'Melki Adrianus Selan' => '2024-05-21',
+        'Asrince Ema' => '2008-07-15',
+        'Penina Kaat' => '2009-07-01',
+        'Modesta Abi' => '2013-07-23',
+        'Dorti Marsali Adonis' => '2014-07-22',
+        'Sumirna Yumina K. Olla' => '2015-07-21',
+        'Jusrian Akriana Tse' => '2015-07-21',
+        'Filomena Dida' => '2016-08-31',
+        'Philipus Riwu Mbawo' => '2018-07-16',
+        'Olivoniati Talelu' => '2019-07-15',
+        'Oktaf Yumiandri Hauteas' => '2019-07-15',
+        'Domatri Listra Naitboho' => '2021-11-01',
+        'Defrid Sapay' => '2021-11-01',
+        'Anita S. Lenamah' => '2022-01-03',
+        'Sarlin Wadu' => '2022-08-30',
+        'Ezradina Nenometa' => '2023-04-17',
+        'Simon Metboki' => '2012-07-16',
+        'Susana Lenama' => '2010-07-23',
+        'Yurlinda Yovita Irna Uas' => '2021-10-04',
+        'Sardy Telnoni' => '2021-10-04',
+        'Nifron Metboki' => '2012-07-16',
+        'Siprianus Soleman Abi' => '2021-10-04',
+    ];
+
+    $norm = fn (string $s): string => trim(preg_replace('/[^a-z]/', '', strtolower($s)));
+    $lookup = [];
+    foreach ($officialDates as $name => $date) {
+        $lookup[$norm($name)] = $date;
+    }
+
+    $force = (bool) $this->option('force');
+    $updated = 0;
+    $skipped = 0;
+    $gtks = DB::table('gtk')->select('id', 'nama', 'tmt_mulai_sekolah')->get();
+
+    foreach ($gtks as $g) {
+        $key = $norm((string) $g->nama);
+        if (! isset($lookup[$key])) {
+            continue;
+        }
+        if (! $force && ! empty($g->tmt_mulai_sekolah)) {
+            $skipped++;
+            continue;
+        }
+        DB::table('gtk')->where('id', $g->id)->update([
+            'tmt_mulai_sekolah' => $lookup[$key],
+        ]);
+        $updated++;
+    }
+
+    $this->info("Selesai: {$updated} GTK diisi tmt_mulai_sekolah (terkunci dari Dapodik), {$skipped} sudah terisi sebelumnya.");
+})->purpose('Isi tmt_mulai_sekolah GTK dari data resmi SMA Negeri Benlutu (terkunci dari sinkron Dapodik)');
+
 Schedule::command('school:send-wa-reminders')
     ->everyFiveMinutes()
     ->withoutOverlapping();
