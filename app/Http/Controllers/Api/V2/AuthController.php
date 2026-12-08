@@ -262,7 +262,8 @@ class AuthController extends Controller
             $siswa = DB::table('siswa')
                 ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
                 ->where('siswa.id', $siswaId)
-                ->first(['siswa.nisn', 'siswa.nipd', 'kelas.nama as nama_kelas', 'siswa.face_descriptor']);
+                ->select('siswa.*', 'kelas.nama as nama_kelas')
+                ->first();
             $identityNumber = (string) ($siswa?->nisn ?: ($siswa?->nipd ?: '-'));
             if (!empty($siswa?->nama_kelas)) {
                 $subDetail = 'Siswa • Kelas ' . $siswa->nama_kelas;
@@ -270,7 +271,7 @@ class AuthController extends Controller
             $needsFaceEnroll = Schema::hasColumn('siswa', 'face_descriptor') && empty($siswa?->face_descriptor);
         } elseif ($gtkId && Schema::hasTable('gtk')) {
             $identityLabel = 'NIP / NUPTK';
-            $gtk = DB::table('gtk')->where('id', $gtkId)->first(['nip', 'nuptk', 'jabatan', 'jenis_ptk', 'face_descriptor']);
+            $gtk = DB::table('gtk')->where('id', $gtkId)->first();
             $identityNumber = (string) (($gtk->nip ?? null) ?: (($gtk->nuptk ?? null) ?: '-'));
             $pos = ($gtk->jabatan ?? null) ?: ($gtk->jenis_ptk ?? null);
             if (!empty($pos)) {

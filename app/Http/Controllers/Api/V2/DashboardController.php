@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class DashboardController extends Controller
 {
@@ -232,15 +233,21 @@ class DashboardController extends Controller
                 ->orderByDesc('published_at')
                 ->orderByDesc('id')
                 ->limit(15)
-                ->get(['id', 'title', 'slug', 'type', 'published_at', 'created_at', 'image', 'excerpt'])
-                ->map(fn ($p) => [
-                    'id' => (int) $p->id,
-                    'title' => (string) $p->title,
-                    'type' => (string) $p->type,
-                    'excerpt' => trim(strip_tags((string) ($p->excerpt ?? ''))),
-                    'date_label' => function_exists('format_tanggal_indo') ? format_tanggal_indo($p->published_at ?: $p->created_at) : substr((string) ($p->published_at ?: $p->created_at), 0, 10),
-                    'url' => url('/berita/' . $p->slug),
-                ])->all();
+                ->get()
+                ->map(function ($p) {
+                    $isArtikel = strtolower((string) ($p->type ?? '')) === 'artikel';
+                    $url = $isArtikel ? route('public.articles.detail', $p->slug) : route('public.news.detail', $p->slug);
+                    $excerpt = Str::limit(trim(strip_tags((string) ($p->excerpt ?? $p->content ?? ''))), 140);
+                    return [
+                        'id' => (int) $p->id,
+                        'title' => (string) $p->title,
+                        'type' => (string) ($p->type ?? 'berita'),
+                        'excerpt' => $excerpt,
+                        'date_label' => function_exists('format_tanggal_indo') ? format_tanggal_indo($p->published_at ?: $p->created_at) : substr((string) ($p->published_at ?: $p->created_at), 0, 10),
+                        'location' => '',
+                        'url' => $url,
+                    ];
+                })->values()->all();
 
             $pengumuman = DB::table('posts')
                 ->where('status', 'Publish')
@@ -248,15 +255,16 @@ class DashboardController extends Controller
                 ->orderByDesc('published_at')
                 ->orderByDesc('id')
                 ->limit(15)
-                ->get(['id', 'title', 'slug', 'type', 'published_at', 'created_at', 'excerpt'])
+                ->get()
                 ->map(fn ($p) => [
                     'id' => (int) $p->id,
                     'title' => (string) $p->title,
                     'type' => 'pengumuman',
-                    'excerpt' => trim(strip_tags((string) ($p->excerpt ?? ''))),
+                    'excerpt' => Str::limit(trim(strip_tags((string) ($p->excerpt ?? $p->content ?? ''))), 140),
                     'date_label' => function_exists('format_tanggal_indo') ? format_tanggal_indo($p->published_at ?: $p->created_at) : substr((string) ($p->published_at ?: $p->created_at), 0, 10),
+                    'location' => '',
                     'url' => route('public.announcements.detail', $p->slug),
-                ])->all();
+                ])->values()->all();
         }
 
         if (Schema::hasTable('events')) {
@@ -267,11 +275,13 @@ class DashboardController extends Controller
                 ->get()
                 ->map(fn ($e) => [
                     'id' => (int) $e->id,
-                    'title' => (string) ($e->title ?? $e->nama ?? 'Agenda Sekolah'),
+                    'title' => (string) ($e->title ?? $e->name ?? $e->nama ?? 'Agenda Sekolah'),
+                    'type' => 'agenda',
+                    'excerpt' => '',
                     'location' => (string) ($e->location ?? $e->lokasi ?? 'SMA Negeri Benlutu'),
                     'date_label' => function_exists('format_tanggal_indo') && !empty($e->start_date) ? format_tanggal_indo($e->start_date) : (string) ($e->start_date ?? '-'),
                     'url' => url('/agenda'),
-                ])->all();
+                ])->values()->all();
         }
 
         return $this->ok([
