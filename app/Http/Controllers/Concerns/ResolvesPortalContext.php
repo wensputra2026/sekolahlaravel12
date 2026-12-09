@@ -23,7 +23,24 @@ trait ResolvesPortalContext
             $g = DB::table('gtk')->where('id', $user->id_gtk)->first();
             if ($g) return $g;
         }
-        return DB::table('gtk')->orderBy('id', 'asc')->first();
+        if ($user) {
+            if (\Illuminate\Support\Facades\Schema::hasColumn('gtk', 'user_id')) {
+                $g = DB::table('gtk')->where('user_id', $user->id)->first();
+                if ($g) return $g;
+            }
+            if (!empty($user->email)) {
+                $g = DB::table('gtk')->whereRaw('LOWER(email) = ?', [strtolower(trim((string) $user->email))])->first();
+                if ($g) return $g;
+            }
+            if (!empty($user->name)) {
+                $g = DB::table('gtk')->whereRaw('LOWER(nama) = ?', [strtolower(trim((string) $user->name))])->first();
+                if ($g) return $g;
+            }
+        }
+        if (!$user || $user->isAdmin()) {
+            return DB::table('gtk')->orderBy('id', 'asc')->first();
+        }
+        return null;
     }
 
     protected function resolveWaliKelas(?Request $request = null): ?object

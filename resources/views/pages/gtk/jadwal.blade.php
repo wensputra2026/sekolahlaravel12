@@ -41,5 +41,41 @@
             </div>
         @endforeach
     </div>
+
+    {{-- Status Penugasan Mengajar (Plotting GTK) di TA Aktif --}}
+    @if(!empty($plottings) && $plottings->isNotEmpty() && empty($isPrintMode))
+        <div class="rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h3 class="text-sm font-bold text-gray-800 dark:text-white">Daftar Kelas &amp; Mapel yang Anda Ampu ({{ $taLabel }})</h3>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                        Jika masih berstatus <em>Belum dijadwalkan</em>, berarti Admin/TU belum menetapkan Hari &amp; Jam kelas tersebut di menu Master Jadwal Pelajaran.
+                    </p>
+                </div>
+                <span class="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                    {{ $plottings->count() }} kelas diampu
+                </span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4">
+                @foreach($plottings as $p)
+                    <div class="flex items-center justify-between gap-2 rounded-xl border border-gray-100 bg-gray-50/70 px-3.5 py-2.5 dark:border-gray-800 dark:bg-white/[0.02]">
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-gray-900 dark:text-white truncate">{{ $p->nama_kelas ?: '-' }}</p>
+                            <p class="text-[11px] text-gray-500 dark:text-gray-400 truncate">{{ $p->nama_mapel ?: '-' }}</p>
+                        </div>
+                        @if($p->jadwal_count > 0)
+                            <span class="shrink-0 rounded-full bg-success-50 px-2.5 py-0.5 text-[10px] font-bold text-success-700 dark:bg-success-500/15 dark:text-success-300">
+                                {{ $p->jadwal_count }} sesi
+                            </span>
+                        @else
+                            <span class="shrink-0 rounded-full bg-warning-50 px-2.5 py-0.5 text-[10px] font-bold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">
+                                Belum dijadwalkan
+                            </span>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
 </div>
 @endsection

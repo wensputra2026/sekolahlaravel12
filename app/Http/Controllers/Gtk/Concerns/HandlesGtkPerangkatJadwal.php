@@ -215,10 +215,33 @@ trait HandlesGtkPerangkatJadwal
         $activeYear = $this->activeYear();
         $jadwal = $this->queryGtkJadwal($gtk, $activeYear);
 
+        $plottings = collect();
+        if ($gtk) {
+            $scheduledCounts = DB::table('jadwal_pelajaran')
+                ->select('guru_mapel_id', DB::raw('COUNT(*) as total'))
+                ->groupBy('guru_mapel_id')
+                ->pluck('total', 'guru_mapel_id');
+
+            $plottings = DB::table('guru_mapel')
+                ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
+                ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
+                ->where('guru_mapel.gtk_id', $gtk->id)
+                ->when($activeYear, fn ($q) => $q->where('guru_mapel.tahun_ajaran_id', $activeYear->id))
+                ->select('guru_mapel.id', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas')
+                ->orderBy('kelas.nama')
+                ->orderBy('mata_pelajaran.nama')
+                ->get()
+                ->map(function ($p) use ($scheduledCounts) {
+                    $p->jadwal_count = (int) ($scheduledCounts[$p->id] ?? 0);
+                    return $p;
+                });
+        }
+
         return view('pages.gtk.jadwal', [
             'title' => 'Jadwal Mengajar Saya',
             'gtk' => $gtk,
             'jadwal' => $jadwal,
+            'plottings' => $plottings,
             'activeYear' => $activeYear,
             'isPrintMode' => $request->boolean('print'),
         ]);
