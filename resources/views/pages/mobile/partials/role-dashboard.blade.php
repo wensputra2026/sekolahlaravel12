@@ -109,9 +109,11 @@
 @php
     $mobileVideoAudience = $user->isSiswa()
         ? 'siswa'
-        : (in_array($activeRoleSlug, ['admin', 'kepala-sekolah', 'kurikulum'], true)
-            ? 'pimpinan'
-            : ($activeRoleSlug === 'gtk' ? 'gtk' : 'tugas-tambahan'));
+        : ($activeRoleSlug === 'admin'
+            ? 'admin'
+            : (in_array($activeRoleSlug, ['kepala-sekolah', 'kurikulum'], true)
+                ? 'pimpinan'
+                : ($activeRoleSlug === 'gtk' ? 'gtk' : 'tugas-tambahan')));
 @endphp
 <div class="mobile-fade-up">
     <x-common.video-guide-card :audience="$mobileVideoAudience" :compact="true" />

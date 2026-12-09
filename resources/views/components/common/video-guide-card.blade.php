@@ -8,6 +8,10 @@
     $enabled = $guideData['enabled'];
     $videos = $guideData['videos'];
     $storageKey = 'smanben_video_guide_collapsed_' . $audience;
+    $localGuidePath = public_path('uploads/panduan-video/Panduan-Sosialisasi-Lengkap-SMAN-Benlutu.html');
+    $localGuideUrl = is_file($localGuidePath)
+        ? asset('uploads/panduan-video/Panduan-Sosialisasi-Lengkap-SMAN-Benlutu.html') . '?level=' . urlencode($audience)
+        : null;
 @endphp
 
 @if($enabled && !empty($videos))
@@ -51,6 +55,12 @@
             </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
+            @if($localGuideUrl)
+                <a href="{{ $localGuideUrl }}" target="_blank" rel="noopener noreferrer"
+                   class="inline-flex items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 transition">
+                    <span>Panduan Level Ini</span>
+                </a>
+            @endif
             <a :href="current.watchUrl" target="_blank" rel="noopener noreferrer"
                class="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-gray-700 hover:border-brand-400 hover:text-brand-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 transition">
                 <span>Buka YouTube</span>

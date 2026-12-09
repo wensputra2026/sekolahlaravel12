@@ -23,7 +23,9 @@
 
     @php
         $sharedRole = strtolower((string) session('current_role', ''));
-        $videoAudience = in_array($sharedRole, ['kepala-sekolah', 'kurikulum', 'admin'], true) ? 'pimpinan' : 'tugas-tambahan';
+        $videoAudience = $sharedRole === 'admin'
+            ? 'admin'
+            : (in_array($sharedRole, ['kepala-sekolah', 'kurikulum'], true) ? 'pimpinan' : 'tugas-tambahan');
     @endphp
     <x-common.video-guide-card :audience="$videoAudience" />
 

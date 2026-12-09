@@ -87,10 +87,10 @@ class VideoGuideHelper
         ];
 
         $orderMap = match ($audience) {
-            'siswa' => ['apk', 'siswa'],
-            'pimpinan' => ['pimpinan', 'gtk', 'tugas', 'siswa', 'apk'],
-            'tugas-tambahan' => ['tugas', 'apk', 'gtk', 'pimpinan'],
-            default => ['gtk', 'apk', 'tugas', 'pimpinan'],
+            'siswa' => ['siswa', 'apk'],
+            'admin', 'pimpinan' => ['pimpinan'],
+            'tugas-tambahan' => ['tugas', 'apk'],
+            default => ['gtk', 'apk'],
         };
 
         $videos = [];
