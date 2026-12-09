@@ -54,6 +54,7 @@
         this.formData = { ...this.defaults };
         this.currentFiles = {};
         this.formModal = true;
+        this.$nextTick(() => this.syncDatePickers());
     },
     openEdit(row) {
         this.isEdit = true;
@@ -74,6 +75,18 @@
         this.currentFiles = files;
         this.formData = next;
         this.formModal = true;
+        this.$nextTick(() => this.syncDatePickers());
+    },
+    syncDatePickers() {
+        if (typeof window.__initIndoDatePickers === 'function') {
+            window.__initIndoDatePickers(this.$el);
+        }
+        this.$el.querySelectorAll('input[type="date"]').forEach((el) => {
+            const name = el.getAttribute('name');
+            if (name && this.formData[name] !== undefined && el._flatpickr) {
+                el._flatpickr.setDate(this.formData[name] || '', false, 'Y-m-d');
+            }
+        });
     },
     resolveAssetUrl(path) {
         if (!path) return '';
@@ -126,6 +139,15 @@
     @endif
     @if(session('error'))
         <div class="rounded-xl border border-error-200 bg-error-50/80 p-4 text-sm text-error-800 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-300">{{ session('error') }}</div>
+    @endif
+    @if(isset($errors) && $errors->any())
+        <div class="rounded-xl border border-error-200 bg-error-50/80 p-4 text-sm text-error-800 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-300">
+            <ul class="list-disc ps-5 space-y-0.5 text-xs">
+                @foreach($errors->all() as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </div>
     @endif
 
     @if(!empty($summaryCards))

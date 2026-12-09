@@ -71,6 +71,88 @@ class TataUsahaController extends Controller
         ]);
     }
 
+    /**
+     * Safely parse a date input (Y-m-d, d/m/Y, or Indonesian "09 Desember 2026") to Y-m-d.
+     */
+    private function normalizeDate(?string $raw): string
+    {
+        $val = trim((string) $raw);
+        if ($val === '') {
+            return now()->toDateString();
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $val)) {
+            return $val;
+        }
+        $indoMonths = [
+            'januari' => 'January', 'februari' => 'February', 'maret' => 'March',
+            'april' => 'April', 'mei' => 'May', 'juni' => 'June',
+            'juli' => 'July', 'agustus' => 'August', 'september' => 'September',
+            'oktober' => 'October', 'november' => 'November', 'desember' => 'December',
+        ];
+        $translated = str_ireplace(array_keys($indoMonths), array_values($indoMonths), $val);
+        try {
+            return Carbon::parse($translated)->toDateString();
+        } catch (\Throwable) {
+            return now()->toDateString();
+        }
+    }
+
+    /**
+     * Safely store uploaded letter attachment into existing canonical uploads/tata_usaha/{subFolder}.
+     *
+     * @return array{path: ?string, error: ?string}
+     */
+    private function storeSuratUpload(Request $request, string $subFolder, string $prefix): array
+    {
+        if (!$request->hasFile('file_surat')) {
+            // Detect PHP-level upload errors (e.g. file exceeds upload_max_filesize)
+            $rawError = $_FILES['file_surat']['error'] ?? UPLOAD_ERR_NO_FILE;
+            if ($rawError !== UPLOAD_ERR_NO_FILE && $rawError !== UPLOAD_ERR_OK) {
+                $msg = match ($rawError) {
+                    UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'Ukuran berkas melebihi batas maksimal upload server (upload_max_filesize). Kompres PDF/gambar Anda terlebih dahulu.',
+                    UPLOAD_ERR_PARTIAL => 'Unggahan berkas terputus. Silakan coba unggah ulang.',
+                    default => 'Gagal mengunggah berkas (kode error PHP: ' . $rawError . ').',
+                };
+                return ['path' => null, 'error' => $msg];
+            }
+            return ['path' => null, 'error' => null];
+        }
+
+        $file = $request->file('file_surat');
+        if (!$file || !$file->isValid()) {
+            return ['path' => null, 'error' => 'Berkas tidak valid atau gagal diunggah ke server.'];
+        }
+
+        $ext = strtolower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: '');
+        $allowed = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx'];
+        if ($ext === '' || !in_array($ext, $allowed, true)) {
+            return ['path' => null, 'error' => 'Format berkas tidak didukung. Gunakan PDF, JPG, PNG, WebP, atau DOC/DOCX.'];
+        }
+        if ($file->getSize() > 15 * 1024 * 1024) {
+            return ['path' => null, 'error' => 'Ukuran berkas maksimal 15 MB.'];
+        }
+
+        $relDir = 'uploads/tata_usaha/' . trim($subFolder, '/');
+        $absDir = public_path($relDir);
+
+        try {
+            if (!is_dir($absDir) && !@mkdir($absDir, 0775, true) && !is_dir($absDir)) {
+                return ['path' => null, 'error' => "Folder tujuan {$relDir} tidak dapat dibuat. Pastikan izin folder public/uploads di server dimiliki oleh www:www (chmod 775)."];
+            }
+            if (!is_writable($absDir)) {
+                return ['path' => null, 'error' => "Folder tujuan {$relDir} tidak bisa ditulisi (permission denied). Jalankan: chown -R www:www public/uploads && chmod -R 775 public/uploads."];
+            }
+
+            $filename = time() . '_' . $prefix . '_' . Str::random(8) . '.' . $ext;
+            $file->move($absDir, $filename);
+
+            return ['path' => $relDir . '/' . $filename, 'error' => null];
+        } catch (\Throwable $e) {
+            report($e);
+            return ['path' => null, 'error' => 'Gagal menyimpan berkas surat: ' . $e->getMessage()];
+        }
+    }
+
     private function suratMasukQuery(Request $request)
     {
         $query = DB::table('surat_masuk');
@@ -131,7 +213,7 @@ class TataUsahaController extends Controller
                 ['name' => 'tanggal_diterima', 'label' => 'Tanggal Diterima', 'type' => 'date', 'default' => date('Y-m-d'), 'required' => true],
                 ['name' => 'pengirim', 'label' => 'Pengirim / Instansi', 'required' => true],
                 ['name' => 'perihal', 'label' => 'Perihal', 'required' => true],
-                ['name' => 'sifat', 'label' => 'Sifat Surat', 'type' => 'select', 'default' => 'Biasa', 'options' => ['Biasa' => 'Biasa', 'Penting' => 'Penting', 'Segera' => 'Segera', 'Rahasia' => 'Rahasia']],
+                ['name' => 'sifat', 'label' => 'Sifat Surat', 'type' => 'select', 'default' => 'Biasa', 'options' => ['Biasa' => 'Biasa', 'Penting' => 'Penting', 'Rahasia' => 'Rahasia']],
                 ['name' => 'status', 'label' => 'Status Disposisi', 'type' => 'select', 'default' => 'Baru', 'options' => ['Baru' => 'Baru', 'Didisposisi' => 'Didisposisi', 'Selesai' => 'Selesai']],
                 ['name' => 'disposisi_ke', 'label' => 'Disposisi Kepada'],
                 ['name' => 'catatan_disposisi', 'label' => 'Catatan Disposisi', 'type' => 'textarea'],
@@ -143,26 +225,22 @@ class TataUsahaController extends Controller
     public function storeSuratMasuk(Request $request)
     {
         $request->validate(['nomor_surat' => 'required', 'pengirim' => 'required', 'perihal' => 'required']);
-        $filePath = null;
-        if ($request->hasFile('file_surat')) {
-            $dir = public_path('uploads/surat');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $name = time() . '_sm_' . Str::random(6) . '.' . $request->file('file_surat')->getClientOriginalExtension();
-            $request->file('file_surat')->move($dir, $name);
-            $filePath = 'uploads/surat/' . $name;
+        $upload = $this->storeSuratUpload($request, 'surat_masuk', 'sm');
+        if ($upload['error']) {
+            return redirect()->back()->withInput()->with('error', $upload['error']);
         }
         $status = in_array($request->status, ['Baru', 'Didisposisi', 'Selesai'], true) ? $request->status : 'Baru';
 
         DB::table('surat_masuk')->insert([
-            'nomor_surat' => $request->nomor_surat,
-            'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
-            'tanggal_diterima' => $request->tanggal_diterima ?? now()->toDateString(),
+            'nomor_surat' => clean_plain_text($request->nomor_surat),
+            'tanggal_surat' => $this->normalizeDate($request->tanggal_surat),
+            'tanggal_diterima' => $this->normalizeDate($request->tanggal_diterima),
             'pengirim' => clean_plain_text($request->pengirim),
             'perihal' => clean_plain_text($request->perihal),
-            'sifat' => in_array($request->sifat, ['Biasa', 'Penting', 'Segera', 'Rahasia'], true) ? $request->sifat : 'Biasa',
+            'sifat' => in_array($request->sifat, ['Biasa', 'Penting', 'Rahasia'], true) ? $request->sifat : 'Biasa',
             'disposisi_ke' => clean_plain_text($request->disposisi_ke) ?: null,
             'catatan_disposisi' => clean_plain_text($request->catatan_disposisi) ?: null,
-            'file_surat' => $filePath,
+            'file_surat' => $upload['path'],
             'status' => $status,
             'created_at' => now(),
             'updated_at' => now(),
@@ -173,25 +251,25 @@ class TataUsahaController extends Controller
     public function updateSuratMasuk(Request $request, $id)
     {
         $request->validate(['nomor_surat' => 'required', 'pengirim' => 'required', 'perihal' => 'required']);
+        $upload = $this->storeSuratUpload($request, 'surat_masuk', 'sm');
+        if ($upload['error']) {
+            return redirect()->back()->withInput()->with('error', $upload['error']);
+        }
         $status = in_array($request->status, ['Baru', 'Didisposisi', 'Selesai'], true) ? $request->status : 'Baru';
         $data = [
-            'nomor_surat' => $request->nomor_surat,
-            'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
-            'tanggal_diterima' => $request->tanggal_diterima ?? now()->toDateString(),
+            'nomor_surat' => clean_plain_text($request->nomor_surat),
+            'tanggal_surat' => $this->normalizeDate($request->tanggal_surat),
+            'tanggal_diterima' => $this->normalizeDate($request->tanggal_diterima),
             'pengirim' => clean_plain_text($request->pengirim),
             'perihal' => clean_plain_text($request->perihal),
-            'sifat' => in_array($request->sifat, ['Biasa', 'Penting', 'Segera', 'Rahasia'], true) ? $request->sifat : 'Biasa',
+            'sifat' => in_array($request->sifat, ['Biasa', 'Penting', 'Rahasia'], true) ? $request->sifat : 'Biasa',
             'status' => $status,
             'disposisi_ke' => clean_plain_text($request->disposisi_ke) ?: null,
             'catatan_disposisi' => clean_plain_text($request->catatan_disposisi) ?: null,
             'updated_at' => now(),
         ];
-        if ($request->hasFile('file_surat')) {
-            $dir = public_path('uploads/surat');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $name = time() . '_sm_' . Str::random(6) . '.' . $request->file('file_surat')->getClientOriginalExtension();
-            $request->file('file_surat')->move($dir, $name);
-            $data['file_surat'] = 'uploads/surat/' . $name;
+        if ($upload['path'] !== null) {
+            $data['file_surat'] = $upload['path'];
         }
         DB::table('surat_masuk')->where('id', $id)->update($data);
         return redirect()->back()->with('success', 'Surat masuk berhasil diperbarui.');
@@ -293,23 +371,19 @@ class TataUsahaController extends Controller
     public function storeSuratKeluar(Request $request)
     {
         $request->validate(['nomor_surat' => 'required', 'tujuan' => 'required', 'perihal' => 'required']);
-        $filePath = null;
-        if ($request->hasFile('file_surat')) {
-            $dir = public_path('uploads/surat');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $name = time() . '_sk_' . Str::random(6) . '.' . $request->file('file_surat')->getClientOriginalExtension();
-            $request->file('file_surat')->move($dir, $name);
-            $filePath = 'uploads/surat/' . $name;
+        $upload = $this->storeSuratUpload($request, 'surat_keluar', 'sk');
+        if ($upload['error']) {
+            return redirect()->back()->withInput()->with('error', $upload['error']);
         }
         $status = in_array($request->status, ['Draft', 'Disetujui', 'Dikirim'], true) ? $request->status : 'Draft';
 
         DB::table('surat_keluar')->insert([
-            'nomor_surat' => $request->nomor_surat,
-            'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
+            'nomor_surat' => clean_plain_text($request->nomor_surat),
+            'tanggal_surat' => $this->normalizeDate($request->tanggal_surat),
             'tujuan' => clean_plain_text($request->tujuan),
             'perihal' => clean_plain_text($request->perihal),
             'penandatangan' => clean_plain_text($request->penandatangan ?? 'Kepala Sekolah') ?: 'Kepala Sekolah',
-            'file_surat' => $filePath,
+            'file_surat' => $upload['path'],
             'status' => $status,
             'catatan' => clean_plain_text($request->catatan) ?: null,
             'created_at' => now(),
@@ -321,10 +395,14 @@ class TataUsahaController extends Controller
     public function updateSuratKeluar(Request $request, $id)
     {
         $request->validate(['nomor_surat' => 'required', 'tujuan' => 'required', 'perihal' => 'required']);
+        $upload = $this->storeSuratUpload($request, 'surat_keluar', 'sk');
+        if ($upload['error']) {
+            return redirect()->back()->withInput()->with('error', $upload['error']);
+        }
         $status = in_array($request->status, ['Draft', 'Disetujui', 'Dikirim'], true) ? $request->status : 'Draft';
         $data = [
-            'nomor_surat' => $request->nomor_surat,
-            'tanggal_surat' => $request->tanggal_surat ?? now()->toDateString(),
+            'nomor_surat' => clean_plain_text($request->nomor_surat),
+            'tanggal_surat' => $this->normalizeDate($request->tanggal_surat),
             'tujuan' => clean_plain_text($request->tujuan),
             'perihal' => clean_plain_text($request->perihal),
             'penandatangan' => clean_plain_text($request->penandatangan ?? 'Kepala Sekolah') ?: 'Kepala Sekolah',
@@ -332,12 +410,8 @@ class TataUsahaController extends Controller
             'catatan' => clean_plain_text($request->catatan) ?: null,
             'updated_at' => now(),
         ];
-        if ($request->hasFile('file_surat')) {
-            $dir = public_path('uploads/surat');
-            if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $name = time() . '_sk_' . Str::random(6) . '.' . $request->file('file_surat')->getClientOriginalExtension();
-            $request->file('file_surat')->move($dir, $name);
-            $data['file_surat'] = 'uploads/surat/' . $name;
+        if ($upload['path'] !== null) {
+            $data['file_surat'] = $upload['path'];
         }
         DB::table('surat_keluar')->where('id', $id)->update($data);
         return redirect()->back()->with('success', 'Surat keluar berhasil diperbarui.');
