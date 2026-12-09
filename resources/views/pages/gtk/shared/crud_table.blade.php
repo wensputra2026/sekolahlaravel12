@@ -22,78 +22,7 @@
         }
     }
 @endphp
-<div class="space-y-6" x-data="{
-    formModal: false,
-    importModal: false,
-    lightboxUrl: null,
-    isEdit: false,
-    formAction: '{{ $storeUrl ?? '' }}',
-    modalTitle: '{{ addslashes($addLabel ?? 'Tambah Data Baru') }}',
-    defaults: @js($defaultForm),
-    formData: @js($defaultForm),
-    currentFiles: {},
-    autofillMaps: @js($autofillMaps),
-    selectedIds: [],
-    allRowIds: @js(collect(method_exists($rows, 'items') ? $rows->items() : $rows)->map(fn($r) => (string)(is_array($r) ? ($r['id'] ?? '') : ($r->id ?? '')))->filter()->values()->all()),
-    toggleAll(e) {
-        this.selectedIds = e.target.checked ? [...this.allRowIds] : [];
-    },
-    handleFieldChange(name) {
-        if (this.autofillMaps[name]) {
-            const cfg = this.autofillMaps[name];
-            const val = this.formData[name];
-            if (cfg.map && cfg.map[val] !== undefined) {
-                this.formData[cfg.target] = String(cfg.map[val]);
-            }
-        }
-    },
-    openAdd() {
-        this.isEdit = false;
-        this.formAction = '{{ $storeUrl ?? '' }}';
-        this.modalTitle = '{{ addslashes($addLabel ?? 'Tambah Data Baru') }}';
-        this.formData = { ...this.defaults };
-        this.currentFiles = {};
-        this.formModal = true;
-        this.$nextTick(() => this.syncDatePickers());
-    },
-    openEdit(row) {
-        this.isEdit = true;
-        this.formAction = '{{ rtrim($updateUrlBase ?? '', '/') }}/' + (row.id ?? '');
-        this.modalTitle = 'Edit Data';
-        const next = { ...this.defaults };
-        Object.keys(next).forEach(k => {
-            if (row[k] !== undefined && row[k] !== null) {
-                next[k] = String(row[k]);
-            }
-        });
-        const files = {};
-        @foreach($fileFieldNames as $ffn)
-            if (row['{{ $ffn }}']) {
-                files['{{ $ffn }}'] = row['{{ $ffn }}'];
-            }
-        @endforeach
-        this.currentFiles = files;
-        this.formData = next;
-        this.formModal = true;
-        this.$nextTick(() => this.syncDatePickers());
-    },
-    syncDatePickers() {
-        if (typeof window.__initIndoDatePickers === 'function') {
-            window.__initIndoDatePickers(this.$el);
-        }
-        this.$el.querySelectorAll('input[type="date"]').forEach((el) => {
-            const name = el.getAttribute('name');
-            if (name && this.formData[name] !== undefined && el._flatpickr) {
-                el._flatpickr.setDate(this.formData[name] || '', false, 'Y-m-d');
-            }
-        });
-    },
-    resolveAssetUrl(path) {
-        if (!path) return '';
-        if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('/')) return path;
-        return '{{ asset('') }}' + path.replace(/^\/+/, '');
-    }
-}">
+<div class="space-y-6" x-data="window.__crudTablePage()">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">{{ $title }}</h2>
@@ -649,4 +578,93 @@
         </div>
     </div>
 </div>
+
+<script>
+window.__crudTablePage = function () {
+    const fileFieldNames = @js($fileFieldNames);
+    const storeUrl = @js($storeUrl ?? '');
+    const updateBaseUrl = @js(rtrim($updateUrlBase ?? '', '/'));
+    const addLabel = @js($addLabel ?? 'Tambah Data Baru');
+    const assetBaseUrl = @js(asset(''));
+
+    return {
+        formModal: false,
+        importModal: false,
+        lightboxUrl: null,
+        isEdit: false,
+        formAction: storeUrl,
+        modalTitle: addLabel,
+        defaults: @js($defaultForm),
+        formData: @js($defaultForm),
+        currentFiles: {},
+        autofillMaps: @js($autofillMaps),
+        selectedIds: [],
+        allRowIds: @js(collect(method_exists($rows, 'items') ? $rows->items() : $rows)->map(fn($r) => (string)(is_array($r) ? ($r['id'] ?? '') : ($r->id ?? '')))->filter()->values()->all()),
+
+        toggleAll(e) {
+            this.selectedIds = e.target.checked ? [...this.allRowIds] : [];
+        },
+
+        handleFieldChange(name) {
+            if (this.autofillMaps[name]) {
+                const cfg = this.autofillMaps[name];
+                const val = this.formData[name];
+                if (cfg.map && cfg.map[val] !== undefined) {
+                    this.formData[cfg.target] = String(cfg.map[val]);
+                }
+            }
+        },
+
+        openAdd() {
+            this.isEdit = false;
+            this.formAction = storeUrl;
+            this.modalTitle = addLabel;
+            this.formData = { ...this.defaults };
+            this.currentFiles = {};
+            this.formModal = true;
+            this.$nextTick(() => this.syncDatePickers());
+        },
+
+        openEdit(row) {
+            this.isEdit = true;
+            this.formAction = updateBaseUrl + '/' + (row.id ?? '');
+            this.modalTitle = 'Edit Data';
+            const next = { ...this.defaults };
+            Object.keys(next).forEach((k) => {
+                if (row[k] !== undefined && row[k] !== null) {
+                    next[k] = String(row[k]);
+                }
+            });
+            const files = {};
+            fileFieldNames.forEach((ffn) => {
+                if (row[ffn]) {
+                    files[ffn] = row[ffn];
+                }
+            });
+            this.currentFiles = files;
+            this.formData = next;
+            this.formModal = true;
+            this.$nextTick(() => this.syncDatePickers());
+        },
+
+        syncDatePickers() {
+            if (typeof window.__initIndoDatePickers === 'function') {
+                window.__initIndoDatePickers(this.$el);
+            }
+            this.$el.querySelectorAll('input[type="date"]').forEach((el) => {
+                const name = el.getAttribute('name');
+                if (name && this.formData[name] !== undefined && el._flatpickr) {
+                    el._flatpickr.setDate(this.formData[name] || '', false, 'Y-m-d');
+                }
+            });
+        },
+
+        resolveAssetUrl(path) {
+            if (!path) return '';
+            if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('/')) return path;
+            return assetBaseUrl + path.replace(/^\/+/, '');
+        }
+    };
+};
+</script>
 @endsection

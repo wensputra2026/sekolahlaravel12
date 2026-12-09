@@ -2,7 +2,8 @@
 
 @section('content')
 @php
-    $hasServerFilter = (bool) ($selected_kelas || $selected_gtk || $selected_mapel || $selected_hari || $selected_status);
+    $selectedTingkat = $selected_tingkat ?? '';
+    $hasServerFilter = (bool) ($selected_kelas || $selectedTingkat || $selected_gtk || $selected_mapel || $selected_hari || $selected_status);
 
     // Konfigurasi kolom berbasis prioritas (Prinsip 2: PENTING vs SEKUNDER) untuk <x-ui.responsive-data-table>
     $jadwalTableColumns = [
@@ -149,6 +150,52 @@
             </a>
         @endforeach
     </div>
+
+    <!-- Ringkasan & Navigasi Cepat per Kelas (X • XI • XII) -->
+    @if(!empty($kelasSummary) && $kelasSummary->isNotEmpty())
+        <div class="rounded-2xl border border-gray-200 bg-white p-3.5 sm:p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03] space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs font-bold text-gray-800 dark:text-white me-1">Kelas TA Aktif:</span>
+                    @foreach(['' => 'Semua', 'X' => 'Kelas X', 'XI' => 'Kelas XI', 'XII' => 'Kelas XII'] as $tgVal => $tgLbl)
+                        @php $isTgActive = $selectedTingkat === $tgVal && empty($selected_kelas); @endphp
+                        <a href="{{ request()->fullUrlWithQuery(['tingkat' => $tgVal !== '' ? $tgVal : null, 'kelas_id' => null, 'page' => null]) }}"
+                           class="inline-flex min-h-9 items-center rounded-xl px-3 text-xs font-semibold transition {{ $isTgActive ? 'bg-brand-500 text-white shadow-theme-xs' : 'border border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300' }}">
+                            {{ $tgLbl }}
+                        </a>
+                    @endforeach
+                </div>
+                <span class="text-[11px] text-gray-500 dark:text-gray-400">
+                    Klik kelas dengan status <strong class="text-warning-600 dark:text-warning-400">0 jadwal</strong> untuk langsung mengatur jadwal kelas tersebut.
+                </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+                @foreach($kelasSummary as $ks)
+                    @if($selectedTingkat === '' || $ks['tingkat'] === $selectedTingkat)
+                        @php
+                            $isThisKelas = (string) ($selected_kelas ?? '') === (string) $ks['id'];
+                            $targetUrl = ($ks['jadwal_count'] === 0 && $ks['plotting_count'] > 0)
+                                ? request()->fullUrlWithQuery(['view' => 'plotting', 'kelas_id' => $ks['id'], 'tingkat' => $ks['tingkat'], 'page' => null])
+                                : request()->fullUrlWithQuery(['kelas_id' => $isThisKelas ? null : $ks['id'], 'tingkat' => null, 'page' => null]);
+                        @endphp
+                        <a href="{{ $targetUrl }}"
+                           title="{{ $ks['nama'] }}: {{ $ks['jadwal_count'] }} jadwal tersimpan, {{ $ks['plotting_count'] }} plotting GTK"
+                           class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition {{ $isThisKelas
+                                ? 'border-brand-500 bg-brand-50 text-brand-700 dark:border-brand-400 dark:bg-brand-500/20 dark:text-brand-300'
+                                : ($ks['jadwal_count'] > 0
+                                    ? 'border-success-200 bg-success-50/70 text-success-800 hover:border-success-300 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-300'
+                                    : 'border-warning-200 bg-warning-50/70 text-warning-800 hover:border-warning-300 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300') }}">
+                            <span>{{ $ks['nama'] }}</span>
+                            <span class="rounded-md px-1.5 py-0.5 text-[10px] font-bold {{ $ks['jadwal_count'] > 0 ? 'bg-success-600 text-white' : 'bg-warning-200/80 text-warning-900 dark:bg-warning-500/30 dark:text-warning-200' }}">
+                                {{ $ks['jadwal_count'] }} jadwal
+                            </span>
+                        </a>
+                    @endif
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     <!-- Action Bar + Collapsible Server Filter Panel (Thumb-Friendly >= 44px) -->
     <div class="w-full max-w-full rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
@@ -352,11 +399,23 @@ window.__jadwalPage = function () {
             if (this.form.kelas_id && !q) {
                 const sameClass = list.filter((p) => p.kelas_id === String(this.form.kelas_id));
                 if (sameClass.length > 0) list = sameClass;
+                return list.slice(0, 20);
             }
-            if (!q) return list.slice(0, 12);
+            if (!q) {
+                // Sample across X, XI, XII so all grades appear in the 1-click list immediately
+                const perClass = {};
+                const diverse = [];
+                for (const p of list) {
+                    const cid = String(p.kelas_id || '');
+                    perClass[cid] = (perClass[cid] || 0) + 1;
+                    if (perClass[cid] <= 2) diverse.push(p);
+                    if (diverse.length >= 24) break;
+                }
+                return diverse;
+            }
             return list.filter((p) =>
                 (p.kelas_nama + ' ' + p.mapel_nama + ' ' + p.gtk_nama).toLowerCase().includes(q)
-            ).slice(0, 15);
+            ).slice(0, 20);
         },
 
         applyQuickPlotting(p) {

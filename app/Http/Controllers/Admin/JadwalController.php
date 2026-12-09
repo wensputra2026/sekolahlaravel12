@@ -42,9 +42,15 @@ class JadwalController extends Controller
             ->orderBy('jam_mulai', 'asc')
             ->get();
 
-        $filteredBase = $allYearJadwal->filter(function ($item) use ($request) {
+        $selectedTingkat = strtoupper(trim((string) $request->get('tingkat', '')));
+        if (!in_array($selectedTingkat, ['X', 'XI', 'XII'], true)) {
+            $selectedTingkat = '';
+        }
+
+        $filteredBase = $allYearJadwal->filter(function ($item) use ($request, $selectedTingkat) {
             if ($request->filled('hari') && $item->hari !== $request->hari) return false;
             if ($request->filled('kelas_id') && (int) ($item->guruMapel?->kelas_id) !== (int) $request->kelas_id) return false;
+            if ($selectedTingkat !== '' && $this->normalizeTingkat($item->guruMapel?->kelas?->tingkat, $item->guruMapel?->kelas?->nama) !== $selectedTingkat) return false;
             if ($request->filled('gtk_id') && (int) ($item->guruMapel?->gtk_id) !== (int) $request->gtk_id) return false;
             if ($request->filled('mapel_id') && (int) ($item->guruMapel?->mata_pelajaran_id) !== (int) $request->mapel_id) return false;
             return true;
@@ -65,8 +71,9 @@ class JadwalController extends Controller
             ['path' => $request->url()]
         ))->appends($request->query());
 
+        $hasKelasStatus = \Illuminate\Support\Facades\Schema::hasColumn('kelas', 'status');
         $kelasList = Kelas::query()
-            ->when(\Illuminate\Support\Facades\Schema::hasColumn('kelas', 'status'), fn ($q) => $q->where('status', 'aktif'))
+            ->when($hasKelasStatus, fn ($q) => $q->whereRaw("LOWER(COALESCE(status, 'aktif')) IN ('aktif', 'active')"))
             ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
             ->orderBy('nama', 'asc')
             ->get();
@@ -79,29 +86,72 @@ class JadwalController extends Controller
             ->get();
 
         // Plotting Guru Mapel otomatis dari Data GTK / Dapodik untuk TA aktif (tinggal tetapkan Hari & Jam)
-        $allPlottings = GuruMapel::query()
+        $allYearPlottings = GuruMapel::query()
             ->with(['gtk', 'mataPelajaran', 'kelas'])
             ->withCount('jadwalPelajaran')
             ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
-            ->when(\Illuminate\Support\Facades\Schema::hasColumn('kelas', 'status'), fn ($q) => $q->whereHas('kelas', fn ($kq) => $kq->where('status', 'aktif')))
-            ->when($request->filled('kelas_id'), fn ($q) => $q->where('kelas_id', (int) $request->kelas_id))
-            ->when($request->filled('gtk_id'), fn ($q) => $q->where('gtk_id', (int) $request->gtk_id))
-            ->when($request->filled('mapel_id'), fn ($q) => $q->where('mata_pelajaran_id', (int) $request->mapel_id))
-            ->get()
+            ->when($hasKelasStatus, fn ($q) => $q->whereHas('kelas', fn ($kq) => $kq->whereRaw("LOWER(COALESCE(status, 'aktif')) IN ('aktif', 'active')")))
+            ->get();
+
+        $jadwalByKelas = $allYearJadwal->groupBy(fn ($item) => (int) ($item->guruMapel?->kelas_id ?? 0));
+        $plottingByKelas = $allYearPlottings->groupBy(fn ($gm) => (int) ($gm->kelas_id ?? 0));
+
+        $kelasSummary = $kelasList->map(function ($k) use ($jadwalByKelas, $plottingByKelas) {
+            $kid = (int) $k->id;
+            $plts = $plottingByKelas->get($kid, collect());
+            $jCount = $jadwalByKelas->get($kid, collect())->count();
+            $pCount = $plts->count();
+            $uCount = $plts->where('jadwal_pelajaran_count', 0)->count();
+            return [
+                'id' => $kid,
+                'nama' => (string) $k->nama,
+                'tingkat' => $this->normalizeTingkat($k->tingkat ?? null, $k->nama ?? null),
+                'jadwal_count' => $jCount,
+                'plotting_count' => $pCount,
+                'unscheduled_count' => $uCount,
+            ];
+        })->sortBy(function ($item) {
+            $rank = match ($item['tingkat']) {
+                'X' => '1',
+                'XI' => '2',
+                'XII' => '3',
+                default => '9',
+            };
+            return $rank . '_' . strtolower($item['nama']);
+        })->values();
+
+        $requestedView = (string) $request->get('view', '');
+        if ($requestedView === '' && $allYearJadwal->isEmpty() && $allYearPlottings->isNotEmpty()) {
+            $viewMode = 'plotting';
+        } elseif (in_array($requestedView, ['table', 'grid', 'plotting'], true)) {
+            $viewMode = $requestedView;
+        } else {
+            $viewMode = 'table';
+        }
+
+        $allPlottings = $allYearPlottings->filter(function ($gm) use ($request, $selectedTingkat, $viewMode) {
+            // In plotting view, kelas & tingkat are filtered interactively in-memory so switching X/XI/XII is instant
+            if ($viewMode !== 'plotting') {
+                if ($request->filled('kelas_id') && (int) $gm->kelas_id !== (int) $request->kelas_id) return false;
+                if ($selectedTingkat !== '' && $this->normalizeTingkat($gm->kelas?->tingkat, $gm->kelas?->nama) !== $selectedTingkat) return false;
+            }
+            if ($request->filled('gtk_id') && (int) $gm->gtk_id !== (int) $request->gtk_id) return false;
+            if ($request->filled('mapel_id') && (int) $gm->mata_pelajaran_id !== (int) $request->mapel_id) return false;
+            return true;
+        })
             ->sortBy(fn ($gm) => sprintf('%s|%s|%s', strtolower($gm->kelas?->nama ?? ''), strtolower($gm->mataPelajaran?->nama ?? ''), strtolower($gm->gtk?->nama ?? '')))
             ->values();
 
         $unscheduledCount = $allPlottings->where('jadwal_pelajaran_count', 0)->count();
 
         // Lookup plotting Guru-Mapel-Kelas TA aktif untuk auto-fill cepat di modal Tambah Jadwal
-        $plottingLookup = GuruMapel::query()
-            ->with(['gtk:id,nama', 'mataPelajaran:id,nama', 'kelas:id,nama'])
-            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
-            ->get()
+        $plottingLookup = $allYearPlottings
+            ->sortBy(fn ($gm) => sprintf('%s|%s|%s', strtolower($gm->kelas?->nama ?? ''), strtolower($gm->mataPelajaran?->nama ?? ''), strtolower($gm->gtk?->nama ?? '')))
             ->map(fn ($gm) => [
                 'id' => (int) $gm->id,
                 'kelas_id' => (string) ($gm->kelas_id ?? ''),
                 'kelas_nama' => (string) ($gm->kelas?->nama ?? ''),
+                'tingkat' => $this->normalizeTingkat($gm->kelas?->tingkat ?? null, $gm->kelas?->nama ?? null),
                 'mapel_id' => (string) ($gm->mata_pelajaran_id ?? ''),
                 'mapel_nama' => (string) ($gm->mataPelajaran?->nama ?? ''),
                 'gtk_id' => (string) ($gm->gtk_id ?? ''),
@@ -109,15 +159,6 @@ class JadwalController extends Controller
             ])
             ->values()
             ->all();
-
-        $requestedView = (string) $request->get('view', '');
-        if ($requestedView === '' && $allYearJadwal->isEmpty() && $allPlottings->isNotEmpty()) {
-            $viewMode = 'plotting';
-        } elseif (in_array($requestedView, ['table', 'grid', 'plotting'], true)) {
-            $viewMode = $requestedView;
-        } else {
-            $viewMode = 'table';
-        }
 
         // Resolve matching endpoint prefix so both Admin & Tata Usaha can save/update/delete schedules
         $path = trim($request->path(), '/');
@@ -136,6 +177,7 @@ class JadwalController extends Controller
             'view_mode' => $viewMode,
             'summary' => $summary,
             'kelasList' => $kelasList,
+            'kelasSummary' => $kelasSummary,
             'gtkList' => $gtkList,
             'mapelList' => $mapelList,
             'otherYears' => $otherYears,
@@ -148,6 +190,7 @@ class JadwalController extends Controller
             'active_year' => $activeYear,
             'selected_hari' => $request->hari,
             'selected_kelas' => $request->kelas_id,
+            'selected_tingkat' => $selectedTingkat,
             'selected_gtk' => $request->gtk_id,
             'selected_mapel' => $request->mapel_id,
             'selected_status' => $request->status,
@@ -528,5 +571,30 @@ class JadwalController extends Controller
 
         $msg = "Berhasil mengimpor {$imported} jadwal pelajaran." . ($skipped > 0 ? " ({$skipped} baris dilewati karena tidak cocok/bentrok)." : '');
         return redirect()->route('admin.master.jadwal.index')->with('success', $msg);
+    }
+
+    private function normalizeTingkat(?string $raw, ?string $kelasNama = null): string
+    {
+        $t = strtoupper(trim((string) $raw));
+        if ($t === '10' || $t === 'X') {
+            return 'X';
+        }
+        if ($t === '11' || $t === 'XI') {
+            return 'XI';
+        }
+        if ($t === '12' || $t === 'XII') {
+            return 'XII';
+        }
+        $n = strtoupper(trim((string) $kelasNama));
+        if (str_starts_with($n, 'XII') || str_starts_with($n, '12')) {
+            return 'XII';
+        }
+        if (str_starts_with($n, 'XI') || str_starts_with($n, '11')) {
+            return 'XI';
+        }
+        if (str_starts_with($n, 'X') || str_starts_with($n, '10')) {
+            return 'X';
+        }
+        return 'LAIN';
     }
 }

@@ -1,9 +1,21 @@
 {{-- Plotting Guru Mapel Otomatis dari Data GTK / Dapodik: Desktop Sticky Table + Mobile Card Accordion + Auto-Lanjut JP --}}
 @php
+    $normTingkatFn = static function (?string $raw, ?string $nama): string {
+        $t = strtoupper(trim((string) $raw));
+        if ($t === '10' || $t === 'X') return 'X';
+        if ($t === '11' || $t === 'XI') return 'XI';
+        if ($t === '12' || $t === 'XII') return 'XII';
+        $n = strtoupper(trim((string) $nama));
+        if (str_starts_with($n, 'XII') || str_starts_with($n, '12')) return 'XII';
+        if (str_starts_with($n, 'XI') || str_starts_with($n, '11')) return 'XI';
+        if (str_starts_with($n, 'X') || str_starts_with($n, '10')) return 'X';
+        return 'LAIN';
+    };
     $plottingRowsJson = $allPlottings->map(fn ($gm) => [
         'id'            => (int) $gm->id,
         'kelas_id'      => (string) ($gm->kelas_id ?? ''),
         'kelas_nama'    => (string) ($gm->kelas?->nama ?? '-'),
+        'tingkat'       => $normTingkatFn($gm->kelas?->tingkat ?? null, $gm->kelas?->nama ?? null),
         'mapel_id'      => (string) ($gm->mata_pelajaran_id ?? ''),
         'mapel_nama'    => (string) ($gm->mataPelajaran?->nama ?? '-'),
         'gtk_id'        => (string) ($gm->gtk_id ?? ''),
@@ -23,6 +35,8 @@
     onlyUnscheduled: {{ $unscheduledCount > 0 ? 'true' : 'false' }},
     autoAdvanceJp: true,
     quickSearch: '',
+    filterTingkat: @js((string) ($selected_tingkat ?? '')),
+    filterKelasId: @js((string) ($selected_kelas ?? '')),
     batchHari: @js((string) ($selected_hari ?: 'Senin')),
     expandedIds: [],
     presets: @js($slotPresets),
@@ -32,6 +46,8 @@
         const q = (this.quickSearch || '').trim().toLowerCase();
         return this.rows.filter((r) => {
             if (this.onlyUnscheduled && r.scheduled_cnt > 0) return false;
+            if (this.filterTingkat && r.tingkat !== this.filterTingkat) return false;
+            if (this.filterKelasId && String(r.kelas_id) !== String(this.filterKelasId)) return false;
             if (!q) return true;
             return r.kelas_nama.toLowerCase().includes(q)
                 || r.mapel_nama.toLowerCase().includes(q)
@@ -179,6 +195,31 @@
                     <span>Auto-lanjut JP</span>
                 </label>
             </div>
+        </div>
+
+        {{-- Filter Tingkat (X / XI / XII) & Kelas + 1-Klik Terapkan Hari --}}
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <span class="shrink-0 text-[11px] font-semibold text-gray-500 dark:text-gray-400 pe-1">Tingkat:</span>
+                @foreach(['' => 'Semua', 'X' => 'Kelas X', 'XI' => 'Kelas XI', 'XII' => 'Kelas XII'] as $tCode => $tLabel)
+                    <button type="button"
+                            @click="filterTingkat = @js($tCode); filterKelasId = ''"
+                            :class="filterTingkat === @js($tCode)
+                                ? 'border-brand-500 bg-brand-500 text-white shadow-theme-xs'
+                                : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'"
+                            class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border px-3 text-xs font-semibold transition cursor-pointer">
+                        {{ $tLabel }}
+                    </button>
+                @endforeach
+            </div>
+
+            <select x-model="filterKelasId"
+                    class="h-10 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
+                <option value="">-- Semua Kelas (X, XI, XII) --</option>
+                @foreach($kelasList as $kl)
+                    <option value="{{ $kl->id }}">{{ $kl->nama }}</option>
+                @endforeach
+            </select>
         </div>
 
         {{-- 1-Klik Terapkan Hari Default ke Semua Baris Tampil --}}
