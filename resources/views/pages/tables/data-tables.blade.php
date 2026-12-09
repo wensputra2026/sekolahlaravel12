@@ -4,6 +4,27 @@
 <div class="space-y-6">
     <x-common.page-breadcrumb pageTitle="Data Tables" />
 
+    <!-- ========================================================== -->
+    <!-- MODULAR MOBILE-FIRST RESPONSIVE DATA TABLE (5 PRINSIP UX) -->
+    <!-- ========================================================== -->
+    <div x-data="{ lastAction: '' }" @rdt-action="lastAction = 'Aksi ' + $event.detail.action.toUpperCase() + ' pada: ' + ($event.detail.row.nama || $event.detail.row.id)">
+        <x-common.component-card
+            title="Responsive Data Table Modular (5 Prinsip Mobile-First)"
+            desc="Komponen reusable <x-ui.responsive-data-table />: Sticky Column + Prioritas Kolom + Mobile Card (0px horizontal scroll) + Accordion Expand + Sticky Thumb-Friendly Search & Filter (>= 44px)."
+        >
+            <div x-show="lastAction" x-cloak class="mb-3 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs font-semibold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300" x-text="lastAction"></div>
+            <x-ui.responsive-data-table
+                :selectable="true"
+                secondary-layout="grid"
+                :actions="[
+                    ['name' => 'view', 'label' => 'Detail', 'icon' => 'eye', 'color' => 'neutral'],
+                    ['name' => 'edit', 'label' => 'Edit', 'icon' => 'edit', 'color' => 'brand'],
+                    ['name' => 'delete', 'label' => 'Hapus', 'icon' => 'trash', 'color' => 'error'],
+                ]"
+            />
+        </x-common.component-card>
+    </div>
+
     <!-- ========================================== -->
     <!-- DATA TABLE 1: User / Employee Directory    -->
     <!-- ========================================== -->

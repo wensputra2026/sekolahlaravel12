@@ -93,6 +93,23 @@ class JadwalController extends Controller
 
         $unscheduledCount = $allPlottings->where('jadwal_pelajaran_count', 0)->count();
 
+        // Lookup plotting Guru-Mapel-Kelas TA aktif untuk auto-fill cepat di modal Tambah Jadwal
+        $plottingLookup = GuruMapel::query()
+            ->with(['gtk:id,nama', 'mataPelajaran:id,nama', 'kelas:id,nama'])
+            ->when($activeYear, fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+            ->get()
+            ->map(fn ($gm) => [
+                'id' => (int) $gm->id,
+                'kelas_id' => (string) ($gm->kelas_id ?? ''),
+                'kelas_nama' => (string) ($gm->kelas?->nama ?? ''),
+                'mapel_id' => (string) ($gm->mata_pelajaran_id ?? ''),
+                'mapel_nama' => (string) ($gm->mataPelajaran?->nama ?? ''),
+                'gtk_id' => (string) ($gm->gtk_id ?? ''),
+                'gtk_nama' => (string) ($gm->gtk?->nama ?? ''),
+            ])
+            ->values()
+            ->all();
+
         $requestedView = (string) $request->get('view', '');
         if ($requestedView === '' && $allYearJadwal->isEmpty() && $allPlottings->isNotEmpty()) {
             $viewMode = 'plotting';
@@ -123,6 +140,7 @@ class JadwalController extends Controller
             'mapelList' => $mapelList,
             'otherYears' => $otherYears,
             'allPlottings' => $allPlottings,
+            'plottingLookup' => $plottingLookup,
             'unscheduledCount' => $unscheduledCount,
             'jadwalBaseUrl' => $jadwalBaseUrl,
             'slotPresets' => self::SLOT_PRESETS,
@@ -304,9 +322,12 @@ class JadwalController extends Controller
         return redirect()->back()->with('success', 'Jadwal pelajaran berhasil diperbarui.');
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
         JadwalPelajaran::findOrFail($id)->delete();
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json(['status' => 'ok', 'message' => 'Jadwal pelajaran berhasil dihapus.']);
+        }
         return redirect()->back()->with('success', 'Jadwal pelajaran berhasil dihapus.');
     }
 
