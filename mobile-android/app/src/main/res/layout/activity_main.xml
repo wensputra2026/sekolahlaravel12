@@ -3,84 +3,167 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fitsSystemWindows="true"
-    android:background="@color/surface_bg">
+    android:background="@color/surface_bg"
+    android:fitsSystemWindows="true">
 
-    <!-- Main Vertical Container: Persistent Update Banner + WebView -->
-    <LinearLayout
+    <!-- Native Android Material 3 App Shell -->
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:id="@+id/mainShell"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="match_parent">
 
-        <!-- Persistent In-App Update Notification Banner (shown whenever newer APK is available) -->
         <LinearLayout
-            android:id="@+id/updateBanner"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@color/brand_navy_deep"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="12dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="8dp"
-            android:visibility="gone">
+            android:layout_height="match_parent"
+            android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/updateBannerText"
-                android:layout_width="0dp"
+            <!-- Native Material 3 Top App Bar -->
+            <com.google.android.material.appbar.AppBarLayout
+                android:id="@+id/topAppBarLayout"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:background="@color/brand_navy_deep"
+                app:elevation="2dp">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnUpdateBanner"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:layout_marginStart="8dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minWidth="0dp"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:text="Perbarui"
-                android:textAllCaps="false"
-                android:textColor="@color/brand_navy_deep"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                app:backgroundTint="@color/brand_gold"
-                app:cornerRadius="8dp" />
+                <com.google.android.material.appbar.MaterialToolbar
+                    android:id="@+id/topAppBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="?attr/actionBarSize"
+                    android:background="@color/brand_navy_deep"
+                    app:contentInsetStartWithNavigation="8dp"
+                    app:menu="@menu/top_app_bar_menu"
+                    app:subtitleTextAppearance="@style/TextAppearance.SMANBen.ToolbarSubtitle"
+                    app:subtitleTextColor="@color/brand_gold_light"
+                    app:title="@string/app_name"
+                    app:titleTextAppearance="@style/TextAppearance.SMANBen.ToolbarTitle"
+                    app:titleTextColor="#FFFFFF" />
+
+                <!-- Material 3 Smooth Loading Indicator -->
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/progressBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:max="100"
+                    android:visibility="gone"
+                    app:indicatorColor="@color/brand_gold"
+                    app:trackColor="@color/brand_primary_dark"
+                    app:trackThickness="3dp" />
+            </com.google.android.material.appbar.AppBarLayout>
+
+            <!-- Persistent In-App Update Notification Banner (Material 3 Tonal Card) -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/updateBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="12dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/brand_primary_container"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/brand_primary"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="14dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="10dp">
+
+                    <TextView
+                        android:id="@+id/updateBannerText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:textColor="@color/brand_on_primary_container"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnUpdateBanner"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="8dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="Perbarui"
+                        android:textAllCaps="false"
+                        android:textColor="@color/brand_navy_deep"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/brand_gold"
+                        app:cornerRadius="12dp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Content Surface with Native Pull-to-Refresh -->
+            <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+                android:id="@+id/swipeRefresh"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <WebView
+                    android:id="@+id/webView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:overScrollMode="ifContentScrolls" />
+            </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+            <!-- Thin Hairline Divider above M3 Bottom Navigation -->
+            <View
+                android:id="@+id/bottomNavDivider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/surface_divider" />
+
+            <!-- Native Android Material 3 Bottom Navigation Bar (Active Pill + Unread Badge) -->
+            <com.google.android.material.bottomnavigation.BottomNavigationView
+                android:id="@+id/bottomNavigation"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/nav_bar_bg"
+                app:elevation="0dp"
+                app:itemActiveIndicatorStyle="@style/Widget.SMANBen.BottomNav.ActiveIndicator"
+                app:itemIconTint="@color/nav_item_color"
+                app:itemRippleColor="@color/brand_primary_container"
+                app:itemTextColor="@color/nav_item_color"
+                app:labelVisibilityMode="labeled"
+                app:menu="@menu/bottom_nav_menu" />
         </LinearLayout>
 
-        <!-- WebView with Pull-to-Refresh -->
-        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-            android:id="@+id/swipeRefresh"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
+        <!-- Native Material 3 Extended FAB (Quick Action Absensi on Beranda) -->
+        <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+            android:id="@+id/fabQuickAction"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="92dp"
+            android:contentDescription="@string/fab_attendance"
+            android:text="@string/fab_attendance"
+            android:textAllCaps="false"
+            android:textColor="@color/brand_navy_deep"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:backgroundTint="@color/brand_gold"
+            app:elevation="4dp"
+            app:icon="@drawable/ic_android_attendance"
+            app:iconTint="@color/brand_navy_deep" />
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
-            <WebView
-                android:id="@+id/webView"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
-    </LinearLayout>
-
-    <!-- Top Slim Gold Progress Indicator -->
-    <ProgressBar
-        android:id="@+id/progressBar"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="3dp"
-        android:max="100"
-        android:progressTint="@color/brand_gold"
-        android:visibility="gone" />
-
-    <!-- Offline / Error Fallback Overlay -->
+    <!-- Material 3 Offline / Error Fallback Overlay -->
     <LinearLayout
         android:id="@+id/offlineOverlay"
         android:layout_width="match_parent"
@@ -88,73 +171,95 @@
         android:background="@color/surface_bg"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="32dp"
+        android:padding="28dp"
         android:visibility="gone">
 
-        <ImageView
-            android:layout_width="88dp"
-            android:layout_height="88dp"
-            android:contentDescription="@string/app_name"
-            android:src="@drawable/school_logo" />
-
-        <TextView
-            android:id="@+id/offlineTitle"
-            android:layout_width="wrap_content"
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="@string/offline_title"
-            android:textColor="@color/brand_navy_deep"
-            android:textSize="19sp"
-            android:textStyle="bold" />
+            app:cardBackgroundColor="@color/surface_card"
+            app:cardCornerRadius="28dp"
+            app:cardElevation="2dp"
+            app:strokeColor="@color/surface_divider"
+            app:strokeWidth="1dp">
 
-        <TextView
-            android:id="@+id/offlineDesc"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center"
-            android:text="@string/offline_desc"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:orientation="horizontal">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnRetry"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/btn_retry"
-                android:textAllCaps="false"
-                app:backgroundTint="@color/brand_primary"
-                app:cornerRadius="12dp" />
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="28dp">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnGoHome"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:text="@string/btn_go_home"
-                android:textAllCaps="false"
-                android:textColor="@color/brand_primary"
-                app:cornerRadius="12dp"
-                app:strokeColor="@color/brand_primary" />
-        </LinearLayout>
+                <ImageView
+                    android:layout_width="84dp"
+                    android:layout_height="84dp"
+                    android:contentDescription="@string/app_name"
+                    android:src="@drawable/school_logo" />
 
-        <TextView
-            android:id="@+id/offlineVersionText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp" />
+                <TextView
+                    android:id="@+id/offlineTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:text="@string/offline_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/offlineDesc"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:lineSpacingExtra="2dp"
+                    android:text="@string/offline_desc"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnRetry"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:text="@string/btn_retry"
+                        android:textAllCaps="false"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/brand_primary"
+                        app:cornerRadius="16dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnGoHome"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:text="@string/btn_go_home"
+                        android:textAllCaps="false"
+                        android:textStyle="bold"
+                        app:cornerRadius="16dp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/offlineVersionText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 
-    <!-- Prestigious Navy & Gold Splash Screen Overlay -->
+    <!-- Pure Android Material 3 Branded Splash Overlay -->
     <LinearLayout
         android:id="@+id/splashOverlay"
         android:layout_width="match_parent"
@@ -164,20 +269,31 @@
         android:orientation="vertical"
         android:padding="32dp">
 
-        <ImageView
+        <com.google.android.material.card.MaterialCardView
             android:layout_width="112dp"
             android:layout_height="112dp"
-            android:contentDescription="@string/app_name"
-            android:src="@drawable/school_logo" />
+            app:cardBackgroundColor="#1AFFFFFF"
+            app:cardCornerRadius="28dp"
+            app:cardElevation="0dp"
+            app:strokeColor="#4DFDE68A"
+            app:strokeWidth="1.5dp">
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/app_name"
+                android:padding="16dp"
+                android:src="@drawable/school_logo" />
+        </com.google.android.material.card.MaterialCardView>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:letterSpacing="0.06"
+            android:layout_marginTop="20dp"
+            android:letterSpacing="0.08"
             android:text="@string/splash_title"
             android:textColor="#FFFFFF"
-            android:textSize="18sp"
+            android:textSize="21sp"
             android:textStyle="bold" />
 
         <TextView
@@ -188,18 +304,22 @@
             android:textColor="@color/brand_gold_light"
             android:textSize="13sp" />
 
-        <ProgressBar
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_marginTop="28dp"
-            android:indeterminateTint="@color/brand_gold" />
+            android:indeterminate="true"
+            app:indicatorColor="@color/brand_gold"
+            app:indicatorSize="30dp"
+            app:trackColor="#33FFFFFF"
+            app:trackThickness="3dp" />
 
         <TextView
             android:id="@+id/splashVersionText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:alpha="0.85"
+            android:alpha="0.88"
             android:textColor="#E2E8F0"
             android:textSize="12sp"
             android:textStyle="bold" />

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SMAN Benlutu Material 3 Palette (Dark Mode) -->
+    <color name="brand_navy_deep">#08142E</color>
+    <color name="brand_primary">#93B4FF</color>
+    <color name="brand_primary_dark">#071B4D</color>
+    <color name="brand_primary_container">#173061</color>
+    <color name="brand_on_primary_container">#DCE7FF</color>
+
+    <color name="brand_gold">#FBBF24</color>
+    <color name="brand_gold_light">#FDE68A</color>
+    <color name="brand_gold_container">#452B04</color>
+    <color name="brand_on_gold_container">#FDE68A</color>
+
+    <!-- Material 3 Surfaces (Dark) -->
+    <color name="surface_bg">#0E131D</color>
+    <color name="surface_card">#161D2B</color>
+    <color name="surface_container">#1E283B</color>
+    <color name="surface_divider">#263248</color>
+    <color name="nav_bar_bg">#141B29</color>
+    <color name="nav_item_inactive">#94A3B8</color>
+    <color name="nav_indicator_bg">#1E3563</color>
+
+    <!-- Typography & Semantic -->
+    <color name="text_primary">#F1F5F9</color>
+    <color name="text_secondary">#94A3B8</color>
+    <color name="status_success">#4ADE80</color>
+    <color name="status_success_bg">#123022</color>
+    <color name="status_error">#F87171</color>
+    <color name="status_error_bg">#361519</color>
+</resources>

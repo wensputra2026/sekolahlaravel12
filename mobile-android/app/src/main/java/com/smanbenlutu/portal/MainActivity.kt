@@ -17,6 +17,7 @@ import android.os.Environment
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -31,7 +32,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -41,8 +41,17 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.appbar.AppBarLayout
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -53,9 +62,14 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_OPEN_URL = "open_url"
     }
 
+    private lateinit var topAppBarLayout: AppBarLayout
+    private lateinit var topAppBar: MaterialToolbar
+    private lateinit var bottomNavigation: BottomNavigationView
+    private lateinit var bottomNavDivider: View
+    private lateinit var fabQuickAction: ExtendedFloatingActionButton
     private lateinit var webView: WebView
     private lateinit var swipeRefresh: SwipeRefreshLayout
-    private lateinit var progressBar: ProgressBar
+    private lateinit var progressBar: LinearProgressIndicator
     private lateinit var splashOverlay: View
     private lateinit var offlineOverlay: View
     private lateinit var offlineTitle: TextView
@@ -66,8 +80,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var updateManager: AppUpdateManager
 
     private val baseHost: String by lazy { Uri.parse(BuildConfig.BASE_URL).host.orEmpty().lowercase() }
+    private val bgExecutor = Executors.newSingleThreadExecutor()
+
     @Volatile
     private var currentWebHost: String = ""
+    @Volatile
+    private var currentUserName: String = ""
+    @Volatile
+    private var currentUserRole: String = ""
+    @Volatile
+    private var currentUserRoleLabel: String = ""
+    @Volatile
+    private var currentSchoolYear: String = ""
+    @Volatile
+    private var lastBootstrapFetchMs: Long = 0L
 
     private var notifScheduler: ScheduledExecutorService? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -81,6 +107,8 @@ class MainActivity : AppCompatActivity() {
     private var activeGpsAlert: AlertDialog? = null
     private var hasLoadedOnce = false
     private var fallbackTried = false
+    private var isSyncingBottomNav = false
+    private var lastCurrentPath: String = "/app"
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -159,6 +187,11 @@ class MainActivity : AppCompatActivity() {
         requestNotificationPermissionIfNeeded()
         NotificationWorker.schedule(this)
 
+        topAppBarLayout = findViewById(R.id.topAppBarLayout)
+        topAppBar = findViewById(R.id.topAppBar)
+        bottomNavigation = findViewById(R.id.bottomNavigation)
+        bottomNavDivider = findViewById(R.id.bottomNavDivider)
+        fabQuickAction = findViewById(R.id.fabQuickAction)
         webView = findViewById(R.id.webView)
         swipeRefresh = findViewById(R.id.swipeRefresh)
         progressBar = findViewById(R.id.progressBar)
@@ -169,14 +202,16 @@ class MainActivity : AppCompatActivity() {
         updateBanner = findViewById(R.id.updateBanner)
         updateBannerText = findViewById(R.id.updateBannerText)
         btnUpdateBanner = findViewById(R.id.btnUpdateBanner)
+
         val splashVersionText = findViewById<TextView>(R.id.splashVersionText)
         val offlineVersionText = findViewById<TextView>(R.id.offlineVersionText)
         val versionLabel = "Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
         splashVersionText.text = versionLabel
-        offlineVersionText.text = "SMAN BENLUTU MOBILE • $versionLabel"
+        offlineVersionText.text = "SMAN BENLUTU ANDROID • $versionLabel"
         val btnRetry = findViewById<MaterialButton>(R.id.btnRetry)
         val btnGoHome = findViewById<MaterialButton>(R.id.btnGoHome)
 
+        setupNativeMaterialShell()
         setupWebView()
         setupBackNavigation()
 
@@ -187,6 +222,7 @@ class MainActivity : AppCompatActivity() {
                 showOfflineState(true)
             } else {
                 webView.reload()
+                fetchNativeBootstrapAsync(force = true)
                 val now = System.currentTimeMillis()
                 if (now - lastUpdateCheckMs > 60 * 1000L) {
                     lastUpdateCheckMs = now
@@ -206,7 +242,7 @@ class MainActivity : AppCompatActivity() {
 
         btnGoHome.setOnClickListener {
             offlineOverlay.visibility = View.GONE
-            webView.loadUrl("${BuildConfig.BASE_URL}${BuildConfig.START_PATH}")
+            navigateToPortalPath(BuildConfig.START_PATH)
         }
 
         updateManager = AppUpdateManager(this) { info ->
@@ -228,7 +264,376 @@ class MainActivity : AppCompatActivity() {
         }
 
         val initialUrl = resolveStartUrl(intent)
+        syncNativeShellForUrl(initialUrl)
         webView.loadUrl(initialUrl)
+    }
+
+    private fun setupNativeMaterialShell() {
+        topAppBar.setNavigationOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            if (webView.canGoBack()) {
+                webView.goBack()
+            } else {
+                navigateToPortalPath(BuildConfig.START_PATH)
+            }
+        }
+
+        topAppBar.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.action_quick_menu -> {
+                    topAppBar.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    showNativeQuickMenuSheet()
+                    true
+                }
+                R.id.action_refresh -> {
+                    if (!isNetworkConnected()) {
+                        showOfflineState(true)
+                    } else {
+                        swipeRefresh.isRefreshing = true
+                        webView.reload()
+                        fetchNativeBootstrapAsync(force = true)
+                    }
+                    true
+                }
+                R.id.action_gps_status -> {
+                    if (hasLocationPermission() && isGpsEnabled()) {
+                        Toast.makeText(this, "GPS aktif dan siap untuk absensi radius sekolah.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        ensureLocationAndGpsReady(true)
+                    }
+                    true
+                }
+                R.id.action_check_update -> {
+                    Toast.makeText(this, "Mengecek pembaruan aplikasi...", Toast.LENGTH_SHORT).show()
+                    updateManager.checkForUpdate(manual = true)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        bottomNavigation.setOnItemSelectedListener { item ->
+            if (isSyncingBottomNav) return@setOnItemSelectedListener true
+            bottomNavigation.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            val targetPath = when (item.itemId) {
+                R.id.nav_home -> "/app"
+                R.id.nav_info -> "/app/informasi"
+                R.id.nav_chat -> "/app/pesan"
+                R.id.nav_profile -> "/app/profil"
+                else -> return@setOnItemSelectedListener false
+            }
+            navigateToPortalPath(targetPath)
+            true
+        }
+
+        bottomNavigation.setOnItemReselectedListener {
+            bottomNavigation.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            if (webView.scrollY > 12) {
+                webView.evaluateJavascript("window.scrollTo({top: 0, behavior: 'smooth'});", null)
+            } else {
+                webView.reload()
+            }
+        }
+
+        fabQuickAction.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            val attendancePath = resolveRoleAttendancePath()
+            navigateToPortalPath(attendancePath)
+        }
+    }
+
+    private fun navigateToPortalPath(path: String) {
+        val clean = "/" + path.trimStart('/')
+        offlineOverlay.visibility = View.GONE
+        val targetUrl = "${BuildConfig.BASE_URL}$clean"
+        syncNativeShellForUrl(targetUrl)
+        webView.loadUrl(targetUrl)
+    }
+
+    private fun resolveRoleAttendancePath(): String {
+        return when (currentUserRole.lowercase()) {
+            "siswa" -> "/siswa/absensi"
+            "admin", "operator", "superadmin" -> "/admin/absensi/logs"
+            else -> "/gtk/absensi"
+        }
+    }
+
+    private fun resolveRoleSchedulePath(): String {
+        return when (currentUserRole.lowercase()) {
+            "siswa" -> "/siswa/jadwal"
+            "admin", "operator", "superadmin" -> "/admin/master/jadwal"
+            else -> "/gtk/jadwal"
+        }
+    }
+
+    private fun syncNativeShellForUrl(url: String?, docTitle: String? = null) {
+        if (url.isNullOrBlank()) return
+        val parsed = try { Uri.parse(url) } catch (_: Exception) { null } ?: return
+        val path = parsed.path.orEmpty().trimEnd('/').ifEmpty { "/" }
+        lastCurrentPath = path
+
+        val isAuthOrPublic = path.startsWith("/signin") ||
+            path.startsWith("/login") ||
+            path.startsWith("/logout") ||
+            path.startsWith("/buka-aplikasi") ||
+            path.startsWith("/download-apk") ||
+            path == "/"
+
+        if (isAuthOrPublic) {
+            topAppBarLayout.visibility = View.GONE
+            bottomNavigation.visibility = View.GONE
+            bottomNavDivider.visibility = View.GONE
+            fabQuickAction.visibility = View.GONE
+            return
+        }
+
+        topAppBarLayout.visibility = View.VISIBLE
+        val isChatConversation = path.startsWith("/chat")
+        val showBottomBar = !isChatConversation
+        bottomNavigation.visibility = if (showBottomBar) View.VISIBLE else View.GONE
+        bottomNavDivider.visibility = if (showBottomBar) View.VISIBLE else View.GONE
+
+        val rootTabId = when (path) {
+            "/app" -> R.id.nav_home
+            "/app/informasi" -> R.id.nav_info
+            "/app/pesan" -> R.id.nav_chat
+            "/app/profil" -> R.id.nav_profile
+            else -> 0
+        }
+
+        if (rootTabId != 0) {
+            topAppBar.navigationIcon = null
+            isSyncingBottomNav = true
+            if (bottomNavigation.selectedItemId != rootTabId) {
+                bottomNavigation.selectedItemId = rootTabId
+            }
+            isSyncingBottomNav = false
+        } else {
+            topAppBar.setNavigationIcon(R.drawable.ic_android_back)
+        }
+
+        val resolvedTitle = resolveNativeTitle(path, docTitle)
+        topAppBar.title = resolvedTitle
+
+        val defaultSubtitle = buildString {
+            if (currentUserRoleLabel.isNotBlank()) {
+                append(currentUserRoleLabel)
+            } else {
+                append("SMA Negeri Benlutu")
+            }
+            if (currentSchoolYear.isNotBlank()) {
+                append(" • ")
+                append(currentSchoolYear.replace("Tahun Ajaran ", "TA "))
+            }
+        }
+        topAppBar.subtitle = defaultSubtitle
+
+        val shouldShowFab = path == "/app" && !currentUserRole.equals("admin", ignoreCase = true)
+        fabQuickAction.visibility = if (shouldShowFab) View.VISIBLE else View.GONE
+        if (shouldShowFab) {
+            fabQuickAction.extend()
+        }
+    }
+
+    private fun resolveNativeTitle(path: String, docTitle: String?): String {
+        val mapped = when {
+            path == "/app" -> "SMAN Benlutu"
+            path == "/app/informasi" -> "Informasi Sekolah"
+            path == "/app/pesan" -> "Pesan & Chat"
+            path == "/app/profil" -> "Profil Saya"
+            path == "/app/menu" -> "Semua Layanan"
+            path.startsWith("/chat") -> "Chat Sekolah"
+            path.contains("/absensi") -> "Absensi Sekolah"
+            path.contains("/wajah") -> "Pendaftaran Wajah"
+            path.contains("/jadwal") -> "Jadwal Pelajaran"
+            path.contains("/jurnal") -> "Jurnal Mengajar"
+            path.contains("/guru-wali") || path.contains("/guru_wali") -> "Guru Wali"
+            path.contains("/wali-kelas") || path.contains("/wali_kelas") -> "Wali Kelas"
+            path.contains("/perpustakaan") -> "Perpustakaan"
+            path.contains("/erapor") || path.contains("/asesmen") -> "Penilaian & Rapor"
+            path.contains("/materi") -> "Materi Belajar"
+            path.contains("/perangkat") -> "Perangkat Ajar"
+            path.contains("/notifications") -> "Notifikasi"
+            path.contains("/profil") || path.contains("/profile") -> "Profil Pengguna"
+            else -> ""
+        }
+        if (mapped.isNotBlank()) return mapped
+        val cleanDoc = docTitle.orEmpty()
+            .substringBefore(" - ")
+            .substringBefore(" | ")
+            .trim()
+        return if (cleanDoc.isNotBlank() && !cleanDoc.startsWith("http", ignoreCase = true)) {
+            cleanDoc
+        } else {
+            "SMAN Benlutu"
+        }
+    }
+
+    private fun showNativeQuickMenuSheet() {
+        if (isFinishing || isDestroyed) return
+        val dialog = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.bottom_sheet_quick_menu, null)
+        dialog.setContentView(view)
+
+        val userName = view.findViewById<TextView>(R.id.sheetUserName)
+        val userMeta = view.findViewById<TextView>(R.id.sheetUserMeta)
+        val versionBadge = view.findViewById<TextView>(R.id.sheetVersionBadge)
+        val gpsChip = view.findViewById<TextView>(R.id.sheetGpsChip)
+
+        userName.text = currentUserName.ifBlank { "Portal SMAN Benlutu" }
+        userMeta.text = listOf(currentUserRoleLabel, currentSchoolYear)
+            .filter { it.isNotBlank() }
+            .joinToString(" • ")
+            .ifBlank { "Android Native Shell" }
+        versionBadge.text = "v${BuildConfig.VERSION_NAME}"
+
+        val gpsReady = hasLocationPermission() && isGpsEnabled()
+        if (gpsReady) {
+            gpsChip.text = "GPS Aktif • Radius Absensi Siap"
+            gpsChip.setBackgroundColor(ContextCompat.getColor(this, R.color.status_success_bg))
+            gpsChip.setTextColor(ContextCompat.getColor(this, R.color.status_success))
+        } else {
+            gpsChip.text = "GPS Belum Aktif • Ketuk Pengaturan GPS"
+            gpsChip.setBackgroundColor(ContextCompat.getColor(this, R.color.status_error_bg))
+            gpsChip.setTextColor(ContextCompat.getColor(this, R.color.status_error))
+        }
+
+        view.findViewById<View>(R.id.btnSheetAbsensi).setOnClickListener {
+            dialog.dismiss()
+            navigateToPortalPath(resolveRoleAttendancePath())
+        }
+        view.findViewById<View>(R.id.btnSheetJadwal).setOnClickListener {
+            dialog.dismiss()
+            navigateToPortalPath(resolveRoleSchedulePath())
+        }
+        view.findViewById<View>(R.id.btnSheetAllMenu).setOnClickListener {
+            dialog.dismiss()
+            navigateToPortalPath("/app/menu")
+        }
+        view.findViewById<View>(R.id.btnSheetChat).setOnClickListener {
+            dialog.dismiss()
+            navigateToPortalPath("/app/pesan")
+        }
+        view.findViewById<View>(R.id.btnSheetGps).setOnClickListener {
+            dialog.dismiss()
+            if (hasLocationPermission()) {
+                try {
+                    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                } catch (_: Exception) {
+                }
+            } else {
+                ensureLocationAndGpsReady(true)
+            }
+        }
+        view.findViewById<View>(R.id.btnSheetUpdate).setOnClickListener {
+            dialog.dismiss()
+            Toast.makeText(this, "Mengecek pembaruan aplikasi...", Toast.LENGTH_SHORT).show()
+            updateManager.checkForUpdate(manual = true)
+        }
+
+        dialog.show()
+    }
+
+    private fun updateChatBadge(count: Int) {
+        if (isFinishing || isDestroyed) return
+        if (count > 0) {
+            val badge = bottomNavigation.getOrCreateBadge(R.id.nav_chat)
+            badge.isVisible = true
+            badge.number = count.coerceAtMost(99)
+            badge.backgroundColor = ContextCompat.getColor(this, R.color.status_error)
+            badge.badgeTextColor = android.graphics.Color.WHITE
+        } else {
+            bottomNavigation.removeBadge(R.id.nav_chat)
+        }
+    }
+
+    private fun fetchNativeBootstrapAsync(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastBootstrapFetchMs) < 15_000L) return
+        val cookies = CookieManager.getInstance().getCookie(BuildConfig.BASE_URL).orEmpty()
+        if (cookies.isBlank()) return
+        lastBootstrapFetchMs = now
+
+        bgExecutor.execute {
+            var conn: HttpURLConnection? = null
+            try {
+                val endpoint = URL("${BuildConfig.BASE_URL}/api/v1/bootstrap")
+                conn = (endpoint.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Cookie", cookies)
+                    setRequestProperty("User-Agent", "SMANBenlutuApp/${BuildConfig.VERSION_NAME}")
+                }
+                if (conn.responseCode != HttpURLConnection.HTTP_OK) return@execute
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                if (!json.optBoolean("ok", false)) return@execute
+
+                val userObj = json.optJSONObject("user")
+                val schoolObj = json.optJSONObject("school")
+                val unread = json.optInt("unread_count", 0)
+
+                currentUserName = userObj?.optString("full_name", "").orEmpty()
+                currentUserRole = userObj?.optString("active_role", "").orEmpty()
+                currentUserRoleLabel = userObj?.optString("role_label", "").orEmpty()
+                currentSchoolYear = schoolObj?.optString("school_year", "").orEmpty()
+
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        updateChatBadge(unread)
+                        syncNativeShellForUrl(webView.url, webView.title)
+                    }
+                }
+            } catch (_: Exception) {
+                // Silent when offline or unauthenticated
+            } finally {
+                conn?.disconnect()
+            }
+        }
+    }
+
+    /**
+     * Injects a lightweight Pure Android Material 3 surface stylesheet inside the APK WebView ONLY.
+     * - Strips duplicate web header & web bottom nav (now owned natively by Android MaterialToolbar & BottomNavigationView)
+     * - Applies clean Android Material 3 card elevation, Roboto typography, and native touch behavior
+     * - Preserves 100% of existing interactive features (GPS, Face Recognition, Forms, Charts, Chat, Modals)
+     */
+    private fun injectNativeAndroidSurfaceCss(view: WebView, url: String?) {
+        if (!isTrustedUrl(url)) return
+        val path = Uri.parse(url).path.orEmpty()
+        if (path.startsWith("/signin") || path.startsWith("/login")) return
+
+        val js = """
+            (function() {
+                var id = 'smanben-android-m3-shell';
+                var existing = document.getElementById(id);
+                if (!existing) {
+                    var st = document.createElement('style');
+                    st.id = id;
+                    st.textContent = [
+                        'html, body { font-family: Roboto, "Noto Sans", system-ui, -apple-system, sans-serif !important; -webkit-tap-highlight-color: rgba(11,61,145,0.12); -webkit-touch-callout: none; overscroll-behavior-y: contain; }',
+                        'html:not(.dark) body, html:not(.dark) .bg-slate-50, html:not(.dark) .bg-gray-50 { background-color: #F3F6FB !important; }',
+                        'html.dark body, html.dark .dark\\:bg-gray-950, html.dark .dark\\:bg-gray-900 { background-color: #0E131D !important; }',
+                        /* Hide duplicate web header & bottom navigation (now rendered natively by Android Material 3) */
+                        'header.mobile-school-header, div.mobile-school-header, #app-header, nav[aria-label="Navigasi Aplikasi Mobile"], #mobile-bottom-nav { display: none !important; }',
+                        /* Reclaim redundant bottom web-bar spacing while keeping clean clearance for M3 FAB */
+                        '.pb-24 { padding-bottom: 5.25rem !important; }',
+                        /* Pure Android Material 3 tonal card geometry & surface feel */
+                        '.mobile-surface-card, .rounded-2xl.border { border-radius: 20px !important; }',
+                        'html:not(.dark) .mobile-surface-card { background: #FFFFFF !important; border: 1px solid rgba(15,23,42,0.06) !important; box-shadow: 0 1px 3px rgba(15,23,42,0.05), 0 4px 12px rgba(7,27,77,0.04) !important; }',
+                        'html.dark .mobile-surface-card { background: #161D2B !important; border: 1px solid rgba(148,163,184,0.12) !important; }',
+                        /* Subtle Android scrollbars & native button touch feel */
+                        '::-webkit-scrollbar { width: 0px; height: 0px; }',
+                        'button, a { touch-action: manipulation; }'
+                    ].join('\n');
+                    (document.head || document.documentElement).appendChild(st);
+                }
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(js, null)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -237,6 +642,7 @@ class MainActivity : AppCompatActivity() {
         val deepTarget = extractTrustedDeepLink(intent)
         if (!deepTarget.isNullOrBlank()) {
             offlineOverlay.visibility = View.GONE
+            syncNativeShellForUrl(deepTarget)
             webView.loadUrl(deepTarget)
         }
     }
@@ -443,7 +849,6 @@ class MainActivity : AppCompatActivity() {
     inner class NativeAppBridge {
         @JavascriptInterface
         fun notify(title: String, body: String, url: String?) {
-            // Validate active WebView host before trusting JS bridge calls
             if (!currentWebHost.equals(baseHost, ignoreCase = true)) return
             val cleanTitle = title.ifBlank { "SMAN Benlutu Mobile" }
             if (body.isBlank()) return
@@ -502,6 +907,18 @@ class MainActivity : AppCompatActivity() {
                 updateManager.checkForUpdate(manual = true)
             }
         }
+
+        @JavascriptInterface
+        fun openQuickMenu() {
+            if (!currentWebHost.equals(baseHost, ignoreCase = true)) return
+            runOnUiThread { showNativeQuickMenuSheet() }
+        }
+
+        @JavascriptInterface
+        fun syncBadgeCount(count: Int) {
+            if (!currentWebHost.equals(baseHost, ignoreCase = true)) return
+            runOnUiThread { updateChatBadge(count) }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -528,8 +945,15 @@ class MainActivity : AppCompatActivity() {
             userAgentString = "$userAgentString SMANBenlutuApp/${BuildConfig.VERSION_NAME}"
         }
 
-        webView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+        webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
             swipeRefresh.isEnabled = (scrollY == 0)
+            if (fabQuickAction.visibility == View.VISIBLE) {
+                if (scrollY > oldScrollY + 14 && fabQuickAction.isExtended) {
+                    fabQuickAction.shrink()
+                } else if (scrollY < oldScrollY - 14 && !fabQuickAction.isExtended) {
+                    fabQuickAction.extend()
+                }
+            }
         }
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -570,7 +994,14 @@ class MainActivity : AppCompatActivity() {
                     openExternal(uri)
                     return true
                 }
+                syncNativeShellForUrl(uri.toString())
                 return false
+            }
+
+            override fun onPageCommitVisible(view: WebView, url: String?) {
+                super.onPageCommitVisible(view, url)
+                syncNativeShellForUrl(url, view.title)
+                injectNativeAndroidSurfaceCss(view, url)
             }
 
             override fun onReceivedHttpError(
@@ -593,6 +1024,9 @@ class MainActivity : AppCompatActivity() {
                 swipeRefresh.isRefreshing = false
                 currentWebHost = url?.let { Uri.parse(it).host.orEmpty().lowercase() }.orEmpty()
 
+                syncNativeShellForUrl(url, view.title)
+                injectNativeAndroidSurfaceCss(view, url)
+
                 val cm = CookieManager.getInstance()
                 cm.flush()
                 val liveCookies = cm.getCookie(BuildConfig.BASE_URL).orEmpty()
@@ -603,10 +1037,12 @@ class MainActivity : AppCompatActivity() {
                         SecurePrefs.clearSession(this@MainActivity)
                         ChatSyncService.stop(this@MainActivity)
                         NotificationAlarmReceiver.cancel(this@MainActivity)
+                        updateChatBadge(0)
                     } else if (path.startsWith("/signin") || path.startsWith("/login")) {
                         SecurePrefs.clearSession(this@MainActivity)
                         ChatSyncService.stop(this@MainActivity)
                         NotificationAlarmReceiver.cancel(this@MainActivity)
+                        updateChatBadge(0)
                     } else {
                         if (liveCookies.isNotBlank()) {
                             SecurePrefs.saveAuthCookies(this@MainActivity, liveCookies)
@@ -618,6 +1054,7 @@ class MainActivity : AppCompatActivity() {
                             ChatSyncService.start(this@MainActivity)
                             promptBatteryOptimizationExemptionOnce()
                             ensureLocationAndGpsReady(false)
+                            fetchNativeBootstrapAsync(force = path == "/app" || path == "/app/pesan")
                         }
                     }
                 }
@@ -641,10 +1078,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                super.onReceivedTitle(view, title)
+                syncNativeShellForUrl(view?.url, title)
+            }
+
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 if (newProgress in 1..99) {
                     progressBar.visibility = View.VISIBLE
-                    progressBar.progress = newProgress
+                    progressBar.setProgressCompat(newProgress, true)
                 } else {
                     progressBar.visibility = View.GONE
                 }
@@ -710,8 +1152,6 @@ class MainActivity : AppCompatActivity() {
                     val acceptJoined = acceptTypes.joinToString(",")
                     val wantsImage = acceptTypes.isEmpty() || acceptJoined.contains("image") || acceptJoined.contains("*/*")
 
-                    // Android OEM file pickers often disable .xlsx/.xls/.pdf when Intent.type is a raw extension (".xlsx").
-                    // Normalize extension accept types to "*/*" + official EXTRA_MIME_TYPES so Excel/document uploads always work.
                     val contentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "*/*"
@@ -730,7 +1170,6 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         if (resolvedMimes.isNotEmpty() && !resolvedMimes.contains("*/*")) {
-                            // Include octet-stream when Excel/office docs are requested so OEM pickers never grey them out
                             if (acceptJoined.contains("xls") || acceptJoined.contains("spreadsheet")) {
                                 resolvedMimes.add("application/octet-stream")
                             }
@@ -779,7 +1218,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val currentPath = webView.url?.let { Uri.parse(it).path.orEmpty() }.orEmpty()
                 if (currentPath.isNotBlank() && currentPath != "/app" && !currentPath.startsWith("/signin")) {
-                    webView.loadUrl("${BuildConfig.BASE_URL}${BuildConfig.START_PATH}")
+                    navigateToPortalPath(BuildConfig.START_PATH)
                     return
                 }
                 val now = System.currentTimeMillis()
@@ -804,6 +1243,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         startForegroundNotificationPolling()
+        fetchNativeBootstrapAsync(force = false)
         if (hasLocationPermission() && isGpsEnabled()) {
             activeGpsAlert?.dismiss()
             activeGpsAlert = null
@@ -833,6 +1273,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         stopForegroundNotificationPolling()
+        bgExecutor.shutdownNow()
         CookieManager.getInstance().flush()
         updateManager.cleanup()
         webView.destroy()

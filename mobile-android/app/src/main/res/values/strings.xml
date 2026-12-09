@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SMAN Benlutu</string>
-    <string name="splash_title">SMAN BENLUTU MOBILE</string>
+    <string name="splash_title">SMAN BENLUTU</string>
     <string name="splash_subtitle">Ilmu Untuk Masa Depanku</string>
     <string name="offline_title">Koneksi Terputus</string>
-    <string name="offline_desc">Periksa sambungan data seluler atau Wi-Fi Anda lalu tekan Coba Lagi.</string>
+    <string name="offline_desc">Periksa sambungan data seluler atau Wi-Fi Anda lalu ketuk Coba Lagi.</string>
     <string name="btn_retry">Coba Lagi</string>
-    <string name="btn_go_home">Buka Beranda</string>
+    <string name="btn_go_home">Ke Beranda</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_info">Informasi</string>
+    <string name="nav_chat">Pesan</string>
+    <string name="nav_profile">Profil</string>
+    <string name="action_quick_menu">Menu Cepat</string>
+    <string name="action_refresh">Muat Ulang</string>
+    <string name="action_check_update">Cek Pembaruan</string>
+    <string name="action_gps_status">Status GPS</string>
+    <string name="fab_attendance">Absensi</string>
 </resources>
