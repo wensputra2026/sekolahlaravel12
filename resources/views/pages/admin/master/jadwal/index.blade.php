@@ -297,7 +297,6 @@
                 @endif
                 <a href="{{ route('admin.master.jadwal.exportExcel', request()->query()) }}" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-success-200 bg-success-50 px-3.5 text-xs font-semibold text-success-700 hover:bg-success-100 dark:border-success-500/20 dark:bg-success-500/10 dark:text-success-300 transition">Export Excel</a>
                 <a href="{{ route('admin.master.jadwal.exportPdf', request()->query()) }}" target="_blank" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-error-200 bg-error-50 px-3.5 text-xs font-semibold text-error-700 hover:bg-error-100 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-300 transition">Cetak PDF</a>
-                <a href="{{ route('admin.master.jadwal.import_view') }}" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 transition">Import Excel</a>
             </div>
         </div>
     </div>

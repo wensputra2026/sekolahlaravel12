@@ -31,145 +31,7 @@
     ])->values()->all();
 @endphp
 
-<div x-data="{
-    onlyUnscheduled: {{ $unscheduledCount > 0 ? 'true' : 'false' }},
-    autoAdvanceJp: true,
-    quickSearch: '',
-    filterTingkat: @js((string) ($selected_tingkat ?? '')),
-    filterKelasId: @js((string) ($selected_kelas ?? '')),
-    batchHari: @js((string) ($selected_hari ?: 'Senin')),
-    expandedIds: [],
-    presets: @js($slotPresets),
-    rows: @js($plottingRowsJson),
-
-    filteredRows() {
-        const q = (this.quickSearch || '').trim().toLowerCase();
-        return this.rows.filter((r) => {
-            if (this.onlyUnscheduled && r.scheduled_cnt > 0) return false;
-            if (this.filterTingkat && r.tingkat !== this.filterTingkat) return false;
-            if (this.filterKelasId && String(r.kelas_id) !== String(this.filterKelasId)) return false;
-            if (!q) return true;
-            return r.kelas_nama.toLowerCase().includes(q)
-                || r.mapel_nama.toLowerCase().includes(q)
-                || r.gtk_nama.toLowerCase().includes(q);
-        });
-    },
-
-    isExpanded(id) {
-        return this.expandedIds.includes(id);
-    },
-
-    toggleExpand(id) {
-        this.expandedIds = this.expandedIds.includes(id)
-            ? this.expandedIds.filter((x) => x !== id)
-            : [...this.expandedIds, id];
-    },
-
-    applyBatchHari(hari) {
-        this.batchHari = hari;
-        this.filteredRows().forEach((r) => {
-            if (!r.saved_msg) {
-                r.hari = hari;
-                r.error = '';
-            }
-        });
-    },
-
-    applyRowPreset(r, val) {
-        if (!val || !val.includes('|')) return;
-        const [m, s] = val.split('|');
-        r.jam_mulai = m;
-        r.jam_selesai = s;
-        r.error = '';
-    },
-
-    isAgamaName(name) {
-        return /(agama|budi\s*pekerti|katolik|protestan|kristen|islam|hindu|buddha|budha|konghucu|\bpai\b|\bpak\b|\bpah\b|\bpab\b)/i.test(String(name || ''));
-    },
-
-    advanceNextRowForClass(savedRow) {
-        if (!this.autoAdvanceJp) return;
-        let syncedAgamaCount = 0;
-
-        // Jika baris yang disimpan adalah Agama (Katolik/Protestan/Islam), samakan Hari & Jam ke baris Agama lain (guru berbeda) di kelas yang sama
-        if (this.isAgamaName(savedRow.mapel_nama)) {
-            this.rows.forEach((other) => {
-                if (
-                    other.id !== savedRow.id
-                    && other.kelas_id === savedRow.kelas_id
-                    && other.scheduled_cnt === 0
-                    && other.gtk_id !== savedRow.gtk_id
-                    && this.isAgamaName(other.mapel_nama)
-                ) {
-                    other.hari = savedRow.hari;
-                    other.jam_mulai = savedRow.jam_mulai;
-                    other.jam_selesai = savedRow.jam_selesai;
-                    other.error = '';
-                    syncedAgamaCount++;
-                }
-            });
-            if (syncedAgamaCount > 0) {
-                savedRow.saved_msg += ' • ' + syncedAgamaCount + ' mapel agama paralel kelas ini disamakan jamnya';
-                return;
-            }
-        }
-
-        const idx = this.presets.findIndex((p) => p.mulai === savedRow.jam_mulai && p.selesai === savedRow.jam_selesai);
-        if (idx < 0 || idx + 1 >= this.presets.length) return;
-        const nextPreset = this.presets[idx + 1];
-        const nextRow = this.rows.find((other) =>
-            other.id !== savedRow.id
-            && other.kelas_id === savedRow.kelas_id
-            && other.scheduled_cnt === 0
-            && other.hari === savedRow.hari
-            && !this.isAgamaName(other.mapel_nama)
-        );
-        if (nextRow) {
-            nextRow.jam_mulai = nextPreset.mulai;
-            nextRow.jam_selesai = nextPreset.selesai;
-        }
-    },
-
-    async saveRow(r) {
-        if (!r.hari || !r.jam_mulai || !r.jam_selesai) {
-            r.error = 'Hari, Jam Mulai, dan Jam Selesai wajib diisi.';
-            return;
-        }
-        r.saving = true;
-        r.error = '';
-        r.saved_msg = '';
-        try {
-            const csrf = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
-            const body = new FormData();
-            body.append('_token', csrf);
-            body.append('guru_mapel_id', String(r.id));
-            body.append('kelas_id', r.kelas_id);
-            body.append('mata_pelajaran_id', r.mapel_id);
-            body.append('gtk_id', r.gtk_id);
-            body.append('hari', r.hari);
-            body.append('jam_mulai', r.jam_mulai);
-            body.append('jam_selesai', r.jam_selesai);
-            body.append('ruangan', r.ruangan || r.kelas_nama);
-
-            const res = await fetch(@js($jadwalBaseUrl . '/store'), {
-                method: 'POST',
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
-                body
-            });
-            const d = await res.json();
-            if (!res.ok || d.status !== 'ok') {
-                r.error = d.message || 'Bentrok atau gagal menyimpan jadwal.';
-            } else {
-                r.scheduled_cnt++;
-                r.saved_msg = 'Tersimpan (' + r.hari + ' ' + r.jam_mulai + '–' + r.jam_selesai + ')';
-                this.advanceNextRowForClass(r);
-            }
-        } catch (_) {
-            r.error = 'Kesalahan jaringan saat menyimpan jadwal.';
-        }
-        r.saving = false;
-    }
-}">
+<div x-data="window.__plottingPanel()">
     {{-- Prinsip 5: Sticky Thumb-Friendly Search & Quick Batch Bar (>= 44px) --}}
     <div class="sticky top-[58px] sm:top-[66px] z-20 rounded-t-2xl border-b border-gray-100 bg-white/95 px-4 py-3.5 shadow-theme-xs backdrop-blur-sm sm:px-5 dark:border-gray-800 dark:bg-gray-900/95 space-y-3">
         <div class="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
@@ -421,3 +283,147 @@
         </div>
     </div>
 </div>
+
+<script>
+window.__plottingPanel = function () {
+    const storeUrl = @js($jadwalBaseUrl . '/store');
+    return {
+        onlyUnscheduled: {{ $unscheduledCount > 0 ? 'true' : 'false' }},
+        autoAdvanceJp: true,
+        quickSearch: '',
+        filterTingkat: @js((string) ($selected_tingkat ?? '')),
+        filterKelasId: @js((string) ($selected_kelas ?? '')),
+        batchHari: @js((string) ($selected_hari ?: 'Senin')),
+        expandedIds: [],
+        presets: @js($slotPresets),
+        rows: @js($plottingRowsJson),
+
+        filteredRows() {
+            const q = (this.quickSearch || '').trim().toLowerCase();
+            return this.rows.filter((r) => {
+                if (this.onlyUnscheduled && r.scheduled_cnt > 0) return false;
+                if (this.filterTingkat && r.tingkat !== this.filterTingkat) return false;
+                if (this.filterKelasId && String(r.kelas_id) !== String(this.filterKelasId)) return false;
+                if (!q) return true;
+                return r.kelas_nama.toLowerCase().includes(q)
+                    || r.mapel_nama.toLowerCase().includes(q)
+                    || r.gtk_nama.toLowerCase().includes(q);
+            });
+        },
+
+        isExpanded(id) {
+            return this.expandedIds.includes(id);
+        },
+
+        toggleExpand(id) {
+            this.expandedIds = this.expandedIds.includes(id)
+                ? this.expandedIds.filter((x) => x !== id)
+                : [...this.expandedIds, id];
+        },
+
+        applyBatchHari(hari) {
+            this.batchHari = hari;
+            this.filteredRows().forEach((r) => {
+                if (!r.saved_msg) {
+                    r.hari = hari;
+                    r.error = '';
+                }
+            });
+        },
+
+        applyRowPreset(r, val) {
+            if (!val || !val.includes('|')) return;
+            const [m, s] = val.split('|');
+            r.jam_mulai = m;
+            r.jam_selesai = s;
+            r.error = '';
+        },
+
+        isAgamaName(name) {
+            return /(agama|budi\s*pekerti|katolik|protestan|kristen|islam|hindu|buddha|budha|konghucu|\bpai\b|\bpak\b|\bpah\b|\bpab\b)/i.test(String(name || ''));
+        },
+
+        advanceNextRowForClass(savedRow) {
+            if (!this.autoAdvanceJp) return;
+            let syncedAgamaCount = 0;
+
+            if (this.isAgamaName(savedRow.mapel_nama)) {
+                this.rows.forEach((other) => {
+                    if (
+                        other.id !== savedRow.id
+                        && other.kelas_id === savedRow.kelas_id
+                        && other.scheduled_cnt === 0
+                        && other.gtk_id !== savedRow.gtk_id
+                        && this.isAgamaName(other.mapel_nama)
+                    ) {
+                        other.hari = savedRow.hari;
+                        other.jam_mulai = savedRow.jam_mulai;
+                        other.jam_selesai = savedRow.jam_selesai;
+                        other.error = '';
+                        syncedAgamaCount++;
+                    }
+                });
+                if (syncedAgamaCount > 0) {
+                    savedRow.saved_msg += ' • ' + syncedAgamaCount + ' mapel agama paralel kelas ini disamakan jamnya';
+                    return;
+                }
+            }
+
+            const idx = this.presets.findIndex((p) => p.mulai === savedRow.jam_mulai && p.selesai === savedRow.jam_selesai);
+            if (idx < 0 || idx + 1 >= this.presets.length) return;
+            const nextPreset = this.presets[idx + 1];
+            const nextRow = this.rows.find((other) =>
+                other.id !== savedRow.id
+                && other.kelas_id === savedRow.kelas_id
+                && other.scheduled_cnt === 0
+                && other.hari === savedRow.hari
+                && !this.isAgamaName(other.mapel_nama)
+            );
+            if (nextRow) {
+                nextRow.jam_mulai = nextPreset.mulai;
+                nextRow.jam_selesai = nextPreset.selesai;
+            }
+        },
+
+        async saveRow(r) {
+            if (!r.hari || !r.jam_mulai || !r.jam_selesai) {
+                r.error = 'Hari, Jam Mulai, dan Jam Selesai wajib diisi.';
+                return;
+            }
+            r.saving = true;
+            r.error = '';
+            r.saved_msg = '';
+            try {
+                const csrf = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                const body = new FormData();
+                body.append('_token', csrf);
+                body.append('guru_mapel_id', String(r.id));
+                body.append('kelas_id', r.kelas_id);
+                body.append('mata_pelajaran_id', r.mapel_id);
+                body.append('gtk_id', r.gtk_id);
+                body.append('hari', r.hari);
+                body.append('jam_mulai', r.jam_mulai);
+                body.append('jam_selesai', r.jam_selesai);
+                body.append('ruangan', r.ruangan || r.kelas_nama);
+
+                const res = await fetch(storeUrl, {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
+                    body
+                });
+                const d = await res.json();
+                if (!res.ok || d.status !== 'ok') {
+                    r.error = d.message || 'Bentrok atau gagal menyimpan jadwal.';
+                } else {
+                    r.scheduled_cnt++;
+                    r.saved_msg = 'Tersimpan (' + r.hari + ' ' + r.jam_mulai + '–' + r.jam_selesai + ')';
+                    this.advanceNextRowForClass(r);
+                }
+            } catch (_) {
+                r.error = 'Kesalahan jaringan saat menyimpan jadwal.';
+            }
+            r.saving = false;
+        }
+    };
+};
+</script>
