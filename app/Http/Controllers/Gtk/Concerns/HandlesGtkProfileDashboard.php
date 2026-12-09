@@ -224,7 +224,25 @@ trait HandlesGtkProfileDashboard
                 ->get();
         }
 
-        // Build Mapel -> Kelas cascading map with student counts for the Tambah Materi modal
+        // Build Mapel -> Kelas cascading map with student counts & normalized Tingkat for Tambah Materi modal
+        $normalizeTingkat = static function (?string $rawTingkat, ?string $namaKelas = null): string {
+            $t = strtoupper(trim((string) $rawTingkat));
+            if ($t === '10') $t = 'X';
+            elseif ($t === '11') $t = 'XI';
+            elseif ($t === '12') $t = 'XII';
+            if ($t !== '') {
+                return $t;
+            }
+            $name = strtoupper(trim((string) $namaKelas));
+            if (preg_match('/^(XII|XI|X)\b/', $name, $m)) {
+                return $m[1];
+            }
+            if (preg_match('/^(12|11|10)\b/', $name, $m)) {
+                return ['10' => 'X', '11' => 'XI', '12' => 'XII'][$m[1]];
+            }
+            return 'Lainnya';
+        };
+
         $mapelKelasMap = [];
         foreach ($assignments as $a) {
             $mId = (string) $a->mata_pelajaran_id;
@@ -232,6 +250,7 @@ trait HandlesGtkProfileDashboard
             $mapelKelasMap[$mId][$kId] = [
                 'id' => $kId,
                 'nama' => (string) $a->nama_kelas,
+                'tingkat' => $normalizeTingkat($a->tingkat ?? null, $a->nama_kelas ?? null),
                 'siswa_count' => $siswaCountByKelas[$kId] ?? 0,
             ];
         }
@@ -242,15 +261,18 @@ trait HandlesGtkProfileDashboard
         $allKelasOptions = $kelasList->map(fn ($k) => [
             'id' => (int) $k->id,
             'nama' => (string) $k->nama,
+            'tingkat' => $normalizeTingkat($k->tingkat ?? null, $k->nama ?? null),
             'siswa_count' => $siswaCountByKelas[(int) $k->id] ?? 0,
         ])->values()->all();
 
         $totalSiswaTarget = array_sum(array_map(fn ($k) => $k['siswa_count'], $allKelasOptions));
 
-        // 2. Filtered Materi listing (scoped to active school year's classes + keyword/mapel/kelas/semester filters)
+        // 2. Filtered Materi listing (scoped to active school year's classes + keyword/mapel/kelas/tingkat/semester filters)
         $filterKeyword = trim((string) $request->get('keyword', ''));
         $filterMapel = $request->filled('mata_pelajaran_id') ? (int) $request->get('mata_pelajaran_id') : null;
-        $filterKelas = $request->filled('kelas_id') ? (int) $request->get('kelas_id') : null;
+        $rawFilterKelas = trim((string) $request->get('kelas_id', ''));
+        $filterTingkat = str_starts_with($rawFilterKelas, 'tingkat:') ? strtoupper(trim(substr($rawFilterKelas, 8))) : null;
+        $filterKelas = (!$filterTingkat && ctype_digit($rawFilterKelas)) ? (int) $rawFilterKelas : null;
         $filterSemester = $this->normalizeMateriSemesterInput($request->get('semester'));
         $hasSemesterCol = Schema::hasColumn('materi_belajar', 'semester');
         $hasTaCol = Schema::hasColumn('materi_belajar', 'tahun_ajaran_id');
@@ -281,10 +303,17 @@ trait HandlesGtkProfileDashboard
             })
             ->when($filterMapel, fn ($q) => $q->where('materi_belajar.mata_pelajaran_id', $filterMapel))
             ->when($filterKelas, fn ($q) => $q->where('materi_belajar.kelas_id', $filterKelas))
+            ->when($filterTingkat, function ($q) use ($filterTingkat, $kelasList, $normalizeTingkat) {
+                $matchingIds = $kelasList
+                    ->filter(fn ($k) => $normalizeTingkat($k->tingkat ?? null, $k->nama ?? null) === $filterTingkat)
+                    ->pluck('id')
+                    ->all();
+                $q->whereIn('materi_belajar.kelas_id', $matchingIds ?: [0]);
+            })
             ->when($filterSemester && $hasSemesterCol, fn ($q) => $q->where('materi_belajar.semester', $filterSemester));
 
         $materi = $materiQuery
-            ->select('materi_belajar.*', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas')
+            ->select('materi_belajar.*', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas', 'kelas.tingkat as tingkat_kelas')
             ->orderBy('materi_belajar.id', 'desc')
             ->paginate(10)
             ->withQueryString();
@@ -330,7 +359,7 @@ trait HandlesGtkProfileDashboard
         $v = $request->validate([
             'judul' => 'required|string|max:255',
             'mata_pelajaran_id' => 'required|integer',
-            'kelas_id' => 'nullable|integer',
+            'kelas_id' => 'nullable|string|max:30',
             'semester' => 'required|in:Ganjil,Genap',
             'tipe' => 'nullable|string|max:30',
             'deskripsi' => 'nullable|string',
@@ -350,11 +379,11 @@ trait HandlesGtkProfileDashboard
         }
 
         $tipe = strtolower((string) ($v['tipe'] ?? ($filePath ? 'file' : (!empty($v['link_url']) ? 'link' : 'teks'))));
+        $rawTarget = trim((string) ($v['kelas_id'] ?? ''));
 
-        $payload = [
+        $basePayload = [
             'gtk_id' => $gtk->id ?? null,
             'mata_pelajaran_id' => $v['mata_pelajaran_id'],
-            'kelas_id' => !empty($v['kelas_id']) ? (int) $v['kelas_id'] : null,
             'judul' => $v['judul'],
             'deskripsi' => $v['deskripsi'] ?? null,
             'tipe' => $tipe,
@@ -366,13 +395,62 @@ trait HandlesGtkProfileDashboard
         ];
 
         if (Schema::hasColumn('materi_belajar', 'semester')) {
-            $payload['semester'] = $v['semester'];
+            $basePayload['semester'] = $v['semester'];
         }
         if ($activeYear && Schema::hasColumn('materi_belajar', 'tahun_ajaran_id')) {
-            $payload['tahun_ajaran_id'] = (int) $activeYear->id;
+            $basePayload['tahun_ajaran_id'] = (int) $activeYear->id;
         }
 
-        DB::table('materi_belajar')->insert($payload);
+        if (str_starts_with($rawTarget, 'tingkat:')) {
+            $targetTingkat = strtoupper(trim(substr($rawTarget, 8)));
+            $numericAliases = ['X' => ['X', '10'], 'XI' => ['XI', '11'], 'XII' => ['XII', '12']][$targetTingkat] ?? [$targetTingkat];
+            $yearId = $activeYear?->id;
+            $isAdmin = auth()->user()?->isAdmin() ?? false;
+
+            $kelasIds = collect();
+            if ($gtk && !$isAdmin && Schema::hasTable('guru_mapel') && Schema::hasTable('kelas')) {
+                $kelasIds = DB::table('guru_mapel as gm')
+                    ->join('kelas as k', 'k.id', '=', 'gm.kelas_id')
+                    ->where('gm.gtk_id', $gtk->id)
+                    ->where('gm.mata_pelajaran_id', $v['mata_pelajaran_id'])
+                    ->when($yearId && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('gm.tahun_ajaran_id', $yearId))
+                    ->where(function ($q) use ($numericAliases, $targetTingkat) {
+                        $q->whereIn(DB::raw('UPPER(TRIM(COALESCE(k.tingkat, \'\')))'), $numericAliases)
+                          ->orWhere('k.nama', 'like', $targetTingkat . ' %');
+                    })
+                    ->orderBy('k.nama')
+                    ->pluck('k.id');
+            }
+
+            if ($kelasIds->isEmpty() && Schema::hasTable('kelas')) {
+                $kelasIds = DB::table('kelas')
+                    ->when($yearId && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $yearId))
+                    ->where(function ($q) use ($numericAliases, $targetTingkat) {
+                        $q->whereIn(DB::raw('UPPER(TRIM(COALESCE(tingkat, \'\')))'), $numericAliases)
+                          ->orWhere('nama', 'like', $targetTingkat . ' %');
+                    })
+                    ->orderBy('nama')
+                    ->pluck('id');
+            }
+
+            $uniqueIds = $kelasIds->unique()->values();
+            if ($uniqueIds->isEmpty()) {
+                return redirect()->back()->with('error', 'Tidak ada kelas target pada Tingkat ' . $targetTingkat . ' untuk mata pelajaran ini.');
+            }
+
+            foreach ($uniqueIds as $targetKelasId) {
+                $rowPayload = $basePayload;
+                $rowPayload['kelas_id'] = (int) $targetKelasId;
+                DB::table('materi_belajar')->insert($rowPayload);
+            }
+
+            $this->logGtkActivity('upload_materi', 'Mengunggah materi LMS: ' . $v['judul'] . ' (Tingkat ' . $targetTingkat . ', ' . $uniqueIds->count() . ' kelas, Semester ' . $v['semester'] . ')');
+
+            return redirect()->back()->with('success', 'Materi belajar berhasil ditambahkan untuk ' . $uniqueIds->count() . ' kelas Tingkat ' . $targetTingkat . '.');
+        }
+
+        $basePayload['kelas_id'] = ($rawTarget !== '' && ctype_digit($rawTarget)) ? (int) $rawTarget : null;
+        DB::table('materi_belajar')->insert($basePayload);
 
         $this->logGtkActivity('upload_materi', 'Mengunggah materi LMS: ' . $v['judul'] . ' (Semester ' . $v['semester'] . ')');
 

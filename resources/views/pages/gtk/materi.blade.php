@@ -30,15 +30,56 @@
         }
         return this.allKelas;
     },
+    groupKelasByTingkat(list) {
+        const order = { X: 1, XI: 2, XII: 3 };
+        const map = {};
+        (list || []).forEach(kl => {
+            const tg = (kl.tingkat || 'Lainnya').toUpperCase();
+            if (!map[tg]) map[tg] = { tingkat: tg, kelas: [], siswa_count: 0 };
+            map[tg].kelas.push(kl);
+            map[tg].siswa_count += (kl.siswa_count || 0);
+        });
+        return Object.values(map).sort((a, b) => (order[a.tingkat] || 99) - (order[b.tingkat] || 99) || a.tingkat.localeCompare(b.tingkat));
+    },
+    get filteredTingkatGroups() {
+        return this.groupKelasByTingkat(this.filteredKelas);
+    },
+    get filteredEditTingkatGroups() {
+        return this.groupKelasByTingkat(this.filteredEditKelas);
+    },
     get targetSiswaCount() {
+        if (this.selectedKelas && String(this.selectedKelas).startsWith('tingkat:')) {
+            const tg = String(this.selectedKelas).slice(8).toUpperCase();
+            const grp = this.filteredTingkatGroups.find(g => g.tingkat === tg);
+            return grp ? grp.siswa_count : 0;
+        }
         if (this.selectedKelas) {
             const found = this.filteredKelas.find(k => String(k.id) === String(this.selectedKelas));
             return found ? found.siswa_count : 0;
         }
         return this.filteredKelas.reduce((sum, k) => sum + (k.siswa_count || 0), 0);
     },
+    get targetKelasSummary() {
+        if (this.selectedKelas && String(this.selectedKelas).startsWith('tingkat:')) {
+            const tg = String(this.selectedKelas).slice(8).toUpperCase();
+            const grp = this.filteredTingkatGroups.find(g => g.tingkat === tg);
+            return grp ? (grp.kelas.length + ' Kelas Tingkat ' + tg) : '0 Kelas';
+        }
+        if (this.selectedKelas) {
+            return '1 Kelas';
+        }
+        return this.filteredKelas.length + ' Kelas';
+    },
     onMapelChange() {
-        if (this.selectedKelas && !this.filteredKelas.some(k => String(k.id) === String(this.selectedKelas))) {
+        if (!this.selectedKelas) return;
+        if (String(this.selectedKelas).startsWith('tingkat:')) {
+            const tg = String(this.selectedKelas).slice(8).toUpperCase();
+            if (!this.filteredTingkatGroups.some(g => g.tingkat === tg)) {
+                this.selectedKelas = '';
+            }
+            return;
+        }
+        if (!this.filteredKelas.some(k => String(k.id) === String(this.selectedKelas))) {
             this.selectedKelas = '';
         }
     },
@@ -130,13 +171,37 @@
             </select>
         </div>
         <div class="lg:col-span-2">
+            @php
+                $kelasByTingkat = collect($kelasList)->groupBy(function ($kl) {
+                    $t = strtoupper(trim((string) ($kl->tingkat ?? '')));
+                    if ($t === '10') return 'X';
+                    if ($t === '11') return 'XI';
+                    if ($t === '12') return 'XII';
+                    if ($t !== '') return $t;
+                    if (preg_match('/^(XII|XI|X)\b/i', (string) $kl->nama, $m)) return strtoupper($m[1]);
+                    return 'Lainnya';
+                })->sortBy(fn ($items, $k) => ['X' => 1, 'XI' => 2, 'XII' => 3][$k] ?? 99);
+            @endphp
             <select name="kelas_id" onchange="this.form.submit()"
                 class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                 <option value="">Semua Kelas ({{ $kelasList->count() }})</option>
-                @foreach($kelasList as $kl)
-                    <option value="{{ $kl->id }}" {{ (string) request('kelas_id') === (string) $kl->id ? 'selected' : '' }}>
-                        {{ $kl->nama }} ({{ $siswaCountByKelas[$kl->id] ?? 0 }} Siswa)
-                    </option>
+                @if($kelasByTingkat->count() > 1)
+                    <optgroup label="Filter per Tingkat">
+                        @foreach($kelasByTingkat as $tg => $grp)
+                            <option value="tingkat:{{ $tg }}" {{ request('kelas_id') === 'tingkat:' . $tg ? 'selected' : '' }}>
+                                Semua Kelas {{ $tg }} ({{ $grp->count() }} Kelas)
+                            </option>
+                        @endforeach
+                    </optgroup>
+                @endif
+                @foreach($kelasByTingkat as $tg => $grp)
+                    <optgroup label="Kelas Tingkat {{ $tg }}">
+                        @foreach($grp as $kl)
+                            <option value="{{ $kl->id }}" {{ (string) request('kelas_id') === (string) $kl->id ? 'selected' : '' }}>
+                                {{ $kl->nama }} ({{ $siswaCountByKelas[$kl->id] ?? 0 }} Siswa)
+                            </option>
+                        @endforeach
+                    </optgroup>
                 @endforeach
             </select>
         </div>
@@ -261,9 +326,18 @@
                         <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Kelas Target</label>
                         <select name="kelas_id" x-model="selectedKelas"
                             class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                            <option value="">Semua Kelas Terkait</option>
-                            <template x-for="kl in filteredKelas" :key="kl.id">
-                                <option :value="kl.id" x-text="kl.nama + ' (' + kl.siswa_count + ' Siswa)'"></option>
+                            <option value="">Semua Tingkat &amp; Kelas Terkait</option>
+                            <optgroup label="Semua Kelas per Tingkat" x-show="filteredTingkatGroups.length > 0">
+                                <template x-for="tg in filteredTingkatGroups" :key="'add-tg-' + tg.tingkat">
+                                    <option :value="'tingkat:' + tg.tingkat" x-text="'Semua Kelas ' + tg.tingkat + ' (' + tg.kelas.length + ' Kelas • ' + tg.siswa_count + ' Siswa)'"></option>
+                                </template>
+                            </optgroup>
+                            <template x-for="tg in filteredTingkatGroups" :key="'add-grp-' + tg.tingkat">
+                                <optgroup :label="'Kelas Tingkat ' + tg.tingkat">
+                                    <template x-for="kl in tg.kelas" :key="kl.id">
+                                        <option :value="String(kl.id)" x-text="kl.nama + ' (' + kl.siswa_count + ' Siswa)'"></option>
+                                    </template>
+                                </optgroup>
                             </template>
                         </select>
                     </div>
@@ -278,7 +352,7 @@
                 </div>
                 <div class="rounded-xl border border-brand-200/70 bg-brand-50/60 px-3.5 py-2 text-[11px] font-semibold text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 flex items-center justify-between gap-2">
                     <span>Cakupan Target Siswa Aktif:</span>
-                    <span x-text="targetSiswaCount + ' Siswa (' + (selectedKelas ? '1 Kelas' : filteredKelas.length + ' Kelas') + ')'"></span>
+                    <span x-text="targetSiswaCount + ' Siswa (' + targetKelasSummary + ')'"></span>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -337,8 +411,12 @@
                         <select name="kelas_id" x-model="editData.kelas_id"
                             class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                             <option value="">Semua Kelas Terkait</option>
-                            <template x-for="kl in filteredEditKelas" :key="kl.id">
-                                <option :value="String(kl.id)" x-text="kl.nama + ' (' + kl.siswa_count + ' Siswa)'"></option>
+                            <template x-for="tg in filteredEditTingkatGroups" :key="'edit-grp-' + tg.tingkat">
+                                <optgroup :label="'Kelas Tingkat ' + tg.tingkat">
+                                    <template x-for="kl in tg.kelas" :key="kl.id">
+                                        <option :value="String(kl.id)" x-text="kl.nama + ' (' + kl.siswa_count + ' Siswa)'"></option>
+                                    </template>
+                                </optgroup>
                             </template>
                         </select>
                     </div>

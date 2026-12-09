@@ -301,10 +301,32 @@
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Kelas Target</label>
+                        @php
+                            $adminKelasByTingkat = collect($kelasList)->groupBy(function ($k) {
+                                $t = strtoupper(trim((string) ($k->tingkat ?? '')));
+                                if ($t === '10') return 'X';
+                                if ($t === '11') return 'XI';
+                                if ($t === '12') return 'XII';
+                                if ($t !== '') return $t;
+                                if (preg_match('/^(XII|XI|X)\b/i', (string) $k->nama, $m)) return strtoupper($m[1]);
+                                return 'Lainnya';
+                            })->sortBy(fn ($items, $tg) => ['X' => 1, 'XI' => 2, 'XII' => 3][$tg] ?? 99);
+                        @endphp
                         <select name="kelas_id" class="w-full h-10 rounded-xl border border-gray-300 bg-white px-3 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-                            <option value="">Semua Kelas</option>
-                            @foreach($kelasList as $k)
-                                <option value="{{ $k->id }}">{{ $k->nama }}</option>
+                            <option value="">Semua Tingkat &amp; Kelas</option>
+                            @if($adminKelasByTingkat->count() > 0)
+                                <optgroup label="Semua Kelas per Tingkat">
+                                    @foreach($adminKelasByTingkat as $tg => $grp)
+                                        <option value="tingkat:{{ $tg }}">Semua Kelas {{ $tg }} ({{ $grp->count() }} Kelas)</option>
+                                    @endforeach
+                                </optgroup>
+                            @endif
+                            @foreach($adminKelasByTingkat as $tg => $grp)
+                                <optgroup label="Kelas Tingkat {{ $tg }}">
+                                    @foreach($grp as $k)
+                                        <option value="{{ $k->id }}">{{ $k->nama }}</option>
+                                    @endforeach
+                                </optgroup>
                             @endforeach
                         </select>
                     </div>

@@ -166,7 +166,7 @@ class LmsController extends Controller
             'deskripsi' => 'nullable|string',
             'gtk_id' => 'nullable|integer',
             'mata_pelajaran_id' => 'nullable|integer',
-            'kelas_id' => 'nullable|integer',
+            'kelas_id' => 'nullable|string|max:30',
             'semester' => 'required|in:Ganjil,Genap',
             'tipe' => 'nullable|string|max:50',
             'link_url' => 'nullable|string|max:500',
@@ -186,13 +186,14 @@ class LmsController extends Controller
             $filePath = 'uploads/materi_belajar/' . $name;
         }
 
-        $payload = [
+        $rawTarget = trim((string) ($validated['kelas_id'] ?? ''));
+
+        $basePayload = [
             'gtk_id' => $validated['gtk_id'] ?? null,
             'mata_pelajaran_id' => $validated['mata_pelajaran_id'] ?? null,
-            'kelas_id' => $validated['kelas_id'] ?? null,
             'judul' => $validated['judul'],
             'deskripsi' => $validated['deskripsi'] ?? null,
-            'tipe' => $validated['tipe'] ?: ($filePath ? 'file' : (!empty($validated['link_url']) ? 'link' : 'teks')),
+            'tipe' => ($validated['tipe'] ?? null) ?: ($filePath ? 'file' : (!empty($validated['link_url']) ? 'link' : 'teks')),
             'file_path' => $filePath,
             'link_url' => $validated['link_url'] ?? null,
             'is_active' => $request->has('is_active') ? ($request->boolean('is_active') ? 1 : 0) : 1,
@@ -201,14 +202,38 @@ class LmsController extends Controller
         ];
 
         if (Schema::hasColumn('materi_belajar', 'semester')) {
-            $payload['semester'] = $validated['semester'];
+            $basePayload['semester'] = $validated['semester'];
         }
         $activeYear = function_exists('active_school_year') ? active_school_year() : null;
         if ($activeYear && Schema::hasColumn('materi_belajar', 'tahun_ajaran_id')) {
-            $payload['tahun_ajaran_id'] = (int) $activeYear->id;
+            $basePayload['tahun_ajaran_id'] = (int) $activeYear->id;
         }
 
-        DB::table('materi_belajar')->insert($payload);
+        if (str_starts_with($rawTarget, 'tingkat:')) {
+            $targetTingkat = strtoupper(trim(substr($rawTarget, 8)));
+            $aliases = ['X' => ['X', '10'], 'XI' => ['XI', '11'], 'XII' => ['XII', '12']][$targetTingkat] ?? [$targetTingkat];
+            $kelasIds = DB::table('kelas')
+                ->when($activeYear && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+                ->where(function ($q) use ($aliases, $targetTingkat) {
+                    $q->whereIn(DB::raw("UPPER(TRIM(COALESCE(tingkat, '')))"), $aliases)
+                      ->orWhere('nama', 'like', $targetTingkat . ' %');
+                })
+                ->orderBy('nama')
+                ->pluck('id');
+
+            if ($kelasIds->isEmpty()) {
+                return redirect()->back()->with('error', 'Tidak ada kelas aktif pada Tingkat ' . $targetTingkat . '.');
+            }
+            foreach ($kelasIds as $kid) {
+                $row = $basePayload;
+                $row['kelas_id'] = (int) $kid;
+                DB::table('materi_belajar')->insert($row);
+            }
+            return redirect()->route('admin.materi.index')->with('success', 'Materi belajar berhasil ditambahkan untuk ' . $kelasIds->count() . ' kelas Tingkat ' . $targetTingkat . '.');
+        }
+
+        $basePayload['kelas_id'] = ($rawTarget !== '' && ctype_digit($rawTarget)) ? (int) $rawTarget : null;
+        DB::table('materi_belajar')->insert($basePayload);
 
         return redirect()->route('admin.materi.index')->with('success', 'Materi belajar berhasil ditambahkan.');
     }
@@ -251,7 +276,7 @@ class LmsController extends Controller
             'kelas_id' => $validated['kelas_id'] ?? null,
             'judul' => $validated['judul'],
             'deskripsi' => $validated['deskripsi'] ?? null,
-            'tipe' => $validated['tipe'] ?: ($filePath ? 'file' : (!empty($validated['link_url']) ? 'link' : 'teks')),
+            'tipe' => ($validated['tipe'] ?? null) ?: ($filePath ? 'file' : (!empty($validated['link_url']) ? 'link' : 'teks')),
             'file_path' => $filePath,
             'link_url' => $validated['link_url'] ?? null,
             'is_active' => $request->boolean('is_active') ? 1 : 0,
