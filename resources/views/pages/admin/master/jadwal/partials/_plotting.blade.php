@@ -67,8 +67,37 @@
         r.error = '';
     },
 
+    isAgamaName(name) {
+        return /(agama|budi\s*pekerti|katolik|protestan|kristen|islam|hindu|buddha|budha|konghucu|\bpai\b|\bpak\b|\bpah\b|\bpab\b)/i.test(String(name || ''));
+    },
+
     advanceNextRowForClass(savedRow) {
         if (!this.autoAdvanceJp) return;
+        let syncedAgamaCount = 0;
+
+        // Jika baris yang disimpan adalah Agama (Katolik/Protestan/Islam), samakan Hari & Jam ke baris Agama lain (guru berbeda) di kelas yang sama
+        if (this.isAgamaName(savedRow.mapel_nama)) {
+            this.rows.forEach((other) => {
+                if (
+                    other.id !== savedRow.id
+                    && other.kelas_id === savedRow.kelas_id
+                    && other.scheduled_cnt === 0
+                    && other.gtk_id !== savedRow.gtk_id
+                    && this.isAgamaName(other.mapel_nama)
+                ) {
+                    other.hari = savedRow.hari;
+                    other.jam_mulai = savedRow.jam_mulai;
+                    other.jam_selesai = savedRow.jam_selesai;
+                    other.error = '';
+                    syncedAgamaCount++;
+                }
+            });
+            if (syncedAgamaCount > 0) {
+                savedRow.saved_msg += ' • ' + syncedAgamaCount + ' mapel agama paralel kelas ini disamakan jamnya';
+                return;
+            }
+        }
+
         const idx = this.presets.findIndex((p) => p.mulai === savedRow.jam_mulai && p.selesai === savedRow.jam_selesai);
         if (idx < 0 || idx + 1 >= this.presets.length) return;
         const nextPreset = this.presets[idx + 1];
@@ -77,6 +106,7 @@
             && other.kelas_id === savedRow.kelas_id
             && other.scheduled_cnt === 0
             && other.hari === savedRow.hari
+            && !this.isAgamaName(other.mapel_nama)
         );
         if (nextRow) {
             nextRow.jam_mulai = nextPreset.mulai;

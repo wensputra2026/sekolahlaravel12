@@ -25,6 +25,7 @@
         $jamSelesai = substr((string) $row->jam_selesai, 0, 5);
         $ruanganText = $row->ruangan ?: ($gm?->kelas?->nama ? $gm->kelas->nama . ' (Auto)' : 'Belum diisi');
 
+        $parallelPeers = is_array($row->parallel_agama_peers ?? null) ? $row->parallel_agama_peers : [];
         if (!empty($row->has_duplicate)) {
             $statusLabel = 'Duplikat';
         } elseif (!empty($row->has_class_conflict)) {
@@ -33,14 +34,20 @@
             $statusLabel = 'Perlu Geser';
         } elseif (!empty($row->is_without_room)) {
             $statusLabel = 'Tanpa Ruang';
+        } elseif (!empty($row->is_parallel_agama)) {
+            $statusLabel = 'Paralel Agama';
         } else {
             $statusLabel = 'Bersih';
         }
 
         $conflicts = is_array($row->conflicts) ? $row->conflicts : [];
-        $catatanText = count($conflicts) > 0
-            ? implode(' • ', $conflicts)
-            : 'Aman — tidak ada bentrok kelas maupun guru.';
+        if (count($conflicts) > 0) {
+            $catatanText = implode(' • ', $conflicts);
+        } elseif (count($parallelPeers) > 0) {
+            $catatanText = 'Jam Agama Paralel bersamaan dengan: ' . implode(', ', $parallelPeers) . ' (guru berbeda — valid).';
+        } else {
+            $catatanText = 'Aman — tidak ada bentrok kelas maupun guru.';
+        }
 
         return [
             'id' => (int) $row->id,
@@ -66,7 +73,7 @@
         ];
     })->values()->all();
 
-    $jadwalFilterOptions = ['Bersih', 'Ada Konflik', 'Bentrok Kelas', 'Perlu Geser', 'Duplikat', 'Tanpa Ruang'];
+    $jadwalFilterOptions = ['Bersih', 'Paralel Agama', 'Ada Konflik', 'Bentrok Kelas', 'Perlu Geser', 'Duplikat', 'Tanpa Ruang'];
 
     $jadwalActions = [
         ['name' => 'edit', 'label' => 'Edit', 'icon' => 'edit', 'color' => 'brand'],
@@ -434,6 +441,15 @@ window.__jadwalPage = function () {
             return diff + ' menit (~' + jp + ' JP)';
         },
 
+        isAgamaName(label) {
+            return /(agama|budi\s*pekerti|katolik|protestan|kristen|islam|hindu|buddha|budha|konghucu|\bpai\b|\bpak\b|\bpah\b|\bpab\b)/i.test(String(label || ''));
+        },
+
+        get isCurrentMapelAgama() {
+            const label = this.selectedLabel('mapel', '');
+            return this.isAgamaName(label);
+        },
+
         isActivePreset(m, s) {
             return this.form.jam_mulai === m && this.form.jam_selesai === s;
         },
@@ -584,7 +600,7 @@ window.__jadwalPage = function () {
             } catch (_) {}
         },
 
-        async submitForm(keepOpenAndNext = false) {
+        async submitForm(mode = 'close') {
             if (!this.form.kelas_id || !this.form.mata_pelajaran_id || !this.form.gtk_id) {
                 this.formError = 'Kelas, Mata Pelajaran, dan Guru Pengampu wajib dipilih.';
                 return;
@@ -607,7 +623,15 @@ window.__jadwalPage = function () {
                     this.formError = d.message || 'Gagal menyimpan jadwal.';
                 } else {
                     this.hasMutated = true;
-                    if (keepOpenAndNext && !this.editId) {
+                    if (!this.editId && mode === 'same_slot_agama') {
+                        this.savedCount++;
+                        const slotInfo = this.form.hari + ' ' + this.form.jam_mulai + '–' + this.form.jam_selesai;
+                        this.form.mata_pelajaran_id = '';
+                        this.form.gtk_id = '';
+                        this.autoFillHint = 'Pilih agama & guru berbeda untuk jam paralel yang sama (' + slotInfo + ').';
+                        this.formSuccess = 'Tersimpan (' + this.savedCount + ' jadwal)! Jam tetap di ' + slotInfo + ' untuk input Agama paralel lainnya.';
+                        this.checkLiveConflict();
+                    } else if (!this.editId && (mode === 'next_slot' || mode === true)) {
                         this.savedCount++;
                         const nextLabel = this.advanceToNextPreset();
                         this.form.mata_pelajaran_id = '';

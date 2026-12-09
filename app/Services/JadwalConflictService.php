@@ -7,10 +7,100 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Analyzes and prevents schedule conflicts (duplicate, class, teacher)
- * matching SMAN Benlutu CI4 JadwalController conflict rules.
+ * while allowing concurrent parallel Religion classes (Katolik, Protestan, Islam, etc.)
+ * in the same class & time slot when taught by different teachers.
  */
 class JadwalConflictService
 {
+    /**
+     * Detect whether a subject name represents a Religion class (Agama / Budi Pekerti).
+     */
+    public function isReligionSubject(?string $mapelName): bool
+    {
+        $name = trim((string) $mapelName);
+        if ($name === '') {
+            return false;
+        }
+
+        return (bool) preg_match(
+            '/(agama|budi\s*pekerti|katolik|protestan|kristen|islam|hindu|buddha|budha|konghucu|\bpai\b|\bpak\b|\bpah\b|\bpab\b)/i',
+            $name
+        );
+    }
+
+    /**
+     * Extract normalized religion denomination if explicitly named in subject title.
+     * Returns null for generic titles like "Pendidikan Agama dan Budi Pekerti".
+     */
+    public function extractReligionDenomination(?string $mapelName): ?string
+    {
+        $lower = strtolower(trim((string) $mapelName));
+        if ($lower === '') {
+            return null;
+        }
+
+        if (str_contains($lower, 'katolik')) {
+            return 'katolik';
+        }
+        if (str_contains($lower, 'protestan') || str_contains($lower, 'kristen') || preg_match('/\bpak\b/', $lower)) {
+            return 'protestan';
+        }
+        if (str_contains($lower, 'islam') || preg_match('/\bpai\b/', $lower)) {
+            return 'islam';
+        }
+        if (str_contains($lower, 'hindu') || preg_match('/\bpah\b/', $lower)) {
+            return 'hindu';
+        }
+        if (str_contains($lower, 'buddha') || str_contains($lower, 'budha') || preg_match('/\bpab\b/', $lower)) {
+            return 'buddha';
+        }
+        if (str_contains($lower, 'konghucu') || str_contains($lower, 'khonghucu')) {
+            return 'konghucu';
+        }
+
+        return null;
+    }
+
+    /**
+     * Determine whether two overlapping schedules in the same class are valid concurrent Religion classes:
+     * - Both subjects must be Religion subjects
+     * - Must be taught by different teachers (gtk_id differs)
+     * - Must not specify the exact same denomination (e.g. Katolik + Katolik in the same class & hour is blocked,
+     *   whereas Katolik + Protestan + Islam or generic "Pendidikan Agama" with different teachers are allowed).
+     */
+    public function isAllowedParallelReligion(
+        ?string $mapelNameA,
+        ?int $mapelIdA,
+        ?int $gtkIdA,
+        ?string $mapelNameB,
+        ?int $mapelIdB,
+        ?int $gtkIdB
+    ): bool {
+        if (!$this->isReligionSubject($mapelNameA) || !$this->isReligionSubject($mapelNameB)) {
+            return false;
+        }
+
+        // Same teacher cannot teach two parallel sessions at the exact same hour
+        if ($gtkIdA && $gtkIdB && $gtkIdA === $gtkIdB) {
+            return false;
+        }
+
+        $denomA = $this->extractReligionDenomination($mapelNameA);
+        $denomB = $this->extractReligionDenomination($mapelNameB);
+
+        // If both explicitly name the exact same denomination (e.g. both Katolik), treat as conflict
+        if ($denomA !== null && $denomB !== null && $denomA === $denomB) {
+            return false;
+        }
+
+        // Different religion subjects (Katolik vs Protestan vs Islam) OR generic Religion with different teachers
+        if ($mapelIdA !== null && $mapelIdB !== null && $mapelIdA !== $mapelIdB) {
+            return true;
+        }
+
+        return $gtkIdA !== null && $gtkIdB !== null && $gtkIdA !== $gtkIdB;
+    }
+
     /**
      * Validate that end time is strictly greater than start time.
      */
@@ -54,8 +144,8 @@ class JadwalConflictService
             return "Duplikat: Jadwal yang sama sudah ada pada ID #{$duplicate->id} untuk {$guruMapel->nama_guru} - {$guruMapel->nama_mapel} di kelas {$guruMapel->nama_kelas}.";
         }
 
-        // 1. Class conflict (allowing concurrent distinct Religion classes)
-        $conflictClass = DB::table('jadwal_pelajaran')
+        // 1. Class conflict — inspect ALL overlapping sessions in this class (supporting 2+ parallel Religion classes)
+        $overlappingClassRows = DB::table('jadwal_pelajaran')
             ->join('guru_mapel', 'guru_mapel.id', '=', 'jadwal_pelajaran.guru_mapel_id')
             ->join('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
             ->join('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
@@ -69,18 +159,24 @@ class JadwalConflictService
             ->select(
                 'jadwal_pelajaran.id',
                 'guru_mapel.mata_pelajaran_id as conflict_mata_pelajaran_id',
+                'guru_mapel.gtk_id as conflict_gtk_id',
                 'kelas.nama as nama_kelas',
                 'mata_pelajaran.nama as nama_mapel',
                 'gtk.nama as nama_guru'
             )
-            ->first();
+            ->get();
 
-        if ($conflictClass) {
-            $isAgamaNew = stripos((string) $guruMapel->nama_mapel, 'Agama') !== false;
-            $isAgamaOld = stripos((string) $conflictClass->nama_mapel, 'Agama') !== false;
-            $isDifferentMapel = ((int) $guruMapel->mata_pelajaran_id !== (int) $conflictClass->conflict_mata_pelajaran_id);
+        foreach ($overlappingClassRows as $conflictClass) {
+            $allowedParallel = $this->isAllowedParallelReligion(
+                (string) $guruMapel->nama_mapel,
+                (int) $guruMapel->mata_pelajaran_id,
+                $guruMapel->gtk_id ? (int) $guruMapel->gtk_id : null,
+                (string) $conflictClass->nama_mapel,
+                (int) $conflictClass->conflict_mata_pelajaran_id,
+                $conflictClass->conflict_gtk_id ? (int) $conflictClass->conflict_gtk_id : null
+            );
 
-            if (!($isAgamaNew && $isAgamaOld && $isDifferentMapel)) {
+            if (!$allowedParallel) {
                 $teacher = $conflictClass->nama_guru ?: 'Guru Belum Ditentukan';
                 return "Bentrok kelas: Kelas {$conflictClass->nama_kelas} sudah memiliki jadwal ID #{$conflictClass->id} ({$conflictClass->nama_mapel} oleh {$teacher}) pada jam tersebut.";
             }
@@ -126,13 +222,32 @@ class JadwalConflictService
         string $jamSelesai,
         int|string|null $ignoreId = null
     ): ?string {
+        $detail = $this->inspectConflictByTuple($kelasId, $mapelId, $gtkId, $tahunAjaranId, $hari, $jamMulai, $jamSelesai, $ignoreId);
+        return $detail['conflict'];
+    }
+
+    /**
+     * Detailed live preview returning both conflict error (if any) and concurrent parallel Religion peers.
+     *
+     * @return array{conflict: ?string, parallel_agama: array<int, string>}
+     */
+    public function inspectConflictByTuple(
+        int $kelasId,
+        int $mapelId,
+        int $gtkId,
+        ?int $tahunAjaranId,
+        string $hari,
+        string $jamMulai,
+        string $jamSelesai,
+        int|string|null $ignoreId = null
+    ): array {
         if ($timeErr = $this->validateTimeRange($jamMulai, $jamSelesai)) {
-            return $timeErr;
+            return ['conflict' => $timeErr, 'parallel_agama' => []];
         }
 
         $mapelName = (string) (DB::table('mata_pelajaran')->where('id', $mapelId)->value('nama') ?? '');
 
-        $conflictClass = DB::table('jadwal_pelajaran')
+        $overlappingClassRows = DB::table('jadwal_pelajaran')
             ->join('guru_mapel', 'guru_mapel.id', '=', 'jadwal_pelajaran.guru_mapel_id')
             ->join('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
             ->join('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
@@ -143,17 +258,38 @@ class JadwalConflictService
             ->where('jadwal_pelajaran.jam_selesai', '>', $jamMulai)
             ->when($tahunAjaranId, fn ($q) => $q->where('guru_mapel.tahun_ajaran_id', $tahunAjaranId))
             ->when($ignoreId, fn ($q) => $q->where('jadwal_pelajaran.id', '!=', $ignoreId))
-            ->select('jadwal_pelajaran.id', 'guru_mapel.mata_pelajaran_id', 'kelas.nama as nama_kelas', 'mata_pelajaran.nama as nama_mapel', 'gtk.nama as nama_guru')
-            ->first();
+            ->select(
+                'jadwal_pelajaran.id',
+                'guru_mapel.mata_pelajaran_id',
+                'guru_mapel.gtk_id',
+                'kelas.nama as nama_kelas',
+                'mata_pelajaran.nama as nama_mapel',
+                'gtk.nama as nama_guru'
+            )
+            ->get();
 
-        if ($conflictClass) {
-            $isAgamaNew = stripos($mapelName, 'Agama') !== false;
-            $isAgamaOld = stripos((string) $conflictClass->nama_mapel, 'Agama') !== false;
-            $isDiffMapel = ($mapelId !== (int) $conflictClass->mata_pelajaran_id);
-            if (!($isAgamaNew && $isAgamaOld && $isDiffMapel)) {
+        $parallelAgamaPeers = [];
+
+        foreach ($overlappingClassRows as $conflictClass) {
+            $allowedParallel = $this->isAllowedParallelReligion(
+                $mapelName,
+                $mapelId,
+                $gtkId,
+                (string) $conflictClass->nama_mapel,
+                (int) $conflictClass->mata_pelajaran_id,
+                $conflictClass->gtk_id ? (int) $conflictClass->gtk_id : null
+            );
+
+            if (!$allowedParallel) {
                 $teacher = $conflictClass->nama_guru ?: 'Guru Belum Ditentukan';
-                return "Bentrok kelas: Kelas {$conflictClass->nama_kelas} sudah ada jadwal {$conflictClass->nama_mapel} oleh {$teacher} pada jam tersebut.";
+                return [
+                    'conflict' => "Bentrok kelas: Kelas {$conflictClass->nama_kelas} sudah ada jadwal {$conflictClass->nama_mapel} oleh {$teacher} pada jam tersebut.",
+                    'parallel_agama' => [],
+                ];
             }
+
+            $teacher = $conflictClass->nama_guru ?: 'Guru lain';
+            $parallelAgamaPeers[] = "{$conflictClass->nama_mapel} ({$teacher})";
         }
 
         $conflictGuru = DB::table('jadwal_pelajaran')
@@ -171,10 +307,16 @@ class JadwalConflictService
             ->first();
 
         if ($conflictGuru) {
-            return "Bentrok guru: {$conflictGuru->nama_guru} sudah mengajar {$conflictGuru->nama_mapel} di kelas {$conflictGuru->nama_kelas} pada jam tersebut.";
+            return [
+                'conflict' => "Bentrok guru: {$conflictGuru->nama_guru} sudah mengajar {$conflictGuru->nama_mapel} di kelas {$conflictGuru->nama_kelas} pada jam tersebut.",
+                'parallel_agama' => [],
+            ];
         }
 
-        return null;
+        return [
+            'conflict' => null,
+            'parallel_agama' => array_values(array_unique($parallelAgamaPeers)),
+        ];
     }
 
     /**
@@ -185,6 +327,7 @@ class JadwalConflictService
         return $filteredItems->map(function ($item) use ($allItems) {
             $conflicts = [];
             $flags = [];
+            $parallelAgamaPeers = [];
 
             $itemKelas = $item->guruMapel?->kelas?->nama ?? '';
             $itemKelasId = $item->guruMapel?->kelas_id;
@@ -218,16 +361,30 @@ class JadwalConflictService
                     $otherGuru = $other->guruMapel?->gtk?->nama ?? '';
                     $otherGuruId = $other->guruMapel?->gtk_id;
 
-                    if ($itemKelasId && $otherKelasId && (int) $itemKelasId === (int) $otherKelasId) {
-                        $isAgama1 = stripos($itemMapel, 'Agama') !== false;
-                        $isAgama2 = stripos($otherMapel, 'Agama') !== false;
+                    $isSameClass = $itemKelasId && $otherKelasId && (int) $itemKelasId === (int) $otherKelasId;
+                    $isSameTeacher = $itemGuruId && $otherGuruId && (int) $itemGuruId === (int) $otherGuruId;
 
-                        if (!($isAgama1 && $isAgama2 && (int) $itemMapelId !== (int) $otherMapelId)) {
+                    if ($isSameClass) {
+                        $allowedParallel = $this->isAllowedParallelReligion(
+                            $itemMapel,
+                            $itemMapelId ? (int) $itemMapelId : null,
+                            $itemGuruId ? (int) $itemGuruId : null,
+                            $otherMapel,
+                            $otherMapelId ? (int) $otherMapelId : null,
+                            $otherGuruId ? (int) $otherGuruId : null
+                        );
+
+                        if ($allowedParallel) {
+                            $guruLabel = $otherGuru ?: 'Guru lain';
+                            $parallelAgamaPeers[] = "{$otherMapel} ({$guruLabel})";
+                        } else {
                             $flags['class'] = 'Bentrok kelas';
                             $guruLabel = $otherGuru ?: 'Guru Belum Ditentukan';
                             $conflicts[] = "Bentrok kelas dengan jadwal ID #{$other->id}: {$otherMapel} oleh {$guruLabel}";
                         }
-                    } elseif ($itemGuruId && $otherGuruId && (int) $itemGuruId === (int) $otherGuruId) {
+                    }
+
+                    if ($isSameTeacher) {
                         $flags['teacher'] = 'Guru perlu digeser';
                         $conflicts[] = "Guru perlu digeser: bentrok dengan jadwal ID #{$other->id} ({$otherMapel} di kelas {$otherKelas})";
                     }
@@ -246,9 +403,13 @@ class JadwalConflictService
                 $badges[] = ['label' => 'Perlu Geser', 'color' => 'brand'];
             }
 
+            $parallelAgamaPeers = array_values(array_unique($parallelAgamaPeers));
+
             $item->setAttribute('conflicts', $conflicts);
             $item->setAttribute('status_flags', $flags);
             $item->setAttribute('status_badges', $badges);
+            $item->setAttribute('parallel_agama_peers', $parallelAgamaPeers);
+            $item->setAttribute('is_parallel_agama', !empty($parallelAgamaPeers) && empty($flags));
             $item->setAttribute('has_duplicate', isset($flags['duplicate']));
             $item->setAttribute('has_class_conflict', isset($flags['class']));
             $item->setAttribute('has_teacher_conflict', isset($flags['teacher']));

@@ -187,7 +187,7 @@ class JadwalController extends Controller
             return response()->json(['status' => 'incomplete']);
         }
 
-        $conflict = $this->conflictService->checkConflictByTuple(
+        $inspection = $this->conflictService->inspectConflictByTuple(
             $kelasId,
             $mapelId,
             $gtkId,
@@ -198,9 +198,17 @@ class JadwalController extends Controller
             $ignoreId
         );
 
+        $conflict = $inspection['conflict'];
+        $parallelPeers = $inspection['parallel_agama'];
+        $okMessage = !empty($parallelPeers)
+            ? 'Slot Paralel Agama valid: bersamaan dengan ' . implode(', ', $parallelPeers) . ' (guru berbeda, aman disimpan).'
+            : 'Slot tersedia dan aman (tidak ada bentrok kelas maupun guru).';
+
         return response()->json([
             'status' => $conflict ? 'conflict' : 'ok',
-            'message' => $conflict ?: 'Slot tersedia dan aman (tidak ada bentrok kelas maupun guru).',
+            'is_parallel_agama' => !$conflict && !empty($parallelPeers),
+            'parallel_peers' => $parallelPeers,
+            'message' => $conflict ?: $okMessage,
         ]);
     }
 

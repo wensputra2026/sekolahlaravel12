@@ -355,6 +355,9 @@ window.__responsiveDataTable = function (scriptId) {
             if (v === '-' || v === '') {
                 return 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400';
             }
+            if (['paralel agama'].some((k) => v.includes(k))) {
+                return 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300';
+            }
             if (['aktif', 'bersih', 'aman', 'selesai', 'lulus', 'disetujui', 'approved', 'dikirim', 'hadir penuh', 'sudah cek', 'a (sangat baik)', 'b (baik)'].some((k) => v.includes(k))) {
                 return 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400';
             }

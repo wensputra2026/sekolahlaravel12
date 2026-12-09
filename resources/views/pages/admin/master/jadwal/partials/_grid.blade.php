@@ -98,6 +98,12 @@
                             </div>
                             <div class="mt-2 text-xs sm:text-sm font-bold text-gray-900 dark:text-white">{{ $gm?->mataPelajaran?->nama ?? '-' }}</div>
                             <div class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">{{ $gm?->gtk?->nama ?? '-' }} &bull; {{ $row->ruangan ?: ($gm?->kelas?->nama ?? '-') }}</div>
+                            @if(!empty($row->is_parallel_agama))
+                                <div class="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                                    <span>Paralel Agama</span>
+                                    <span>&bull; {{ count($row->parallel_agama_peers ?? []) + 1 }} agama bersamaan</span>
+                                </div>
+                            @endif
                             @if($hasConflict)
                                 <div class="mt-2 rounded-lg bg-error-100/70 px-2.5 py-1.5 text-[11px] font-medium text-error-700 dark:bg-error-500/20 dark:text-error-300">
                                     {{ $row->conflicts[0] }}

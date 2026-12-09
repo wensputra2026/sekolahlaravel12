@@ -17,11 +17,15 @@
         </div>
 
         <!-- Scrollable Form Body -->
-        <form @submit.prevent="submitForm(false)" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 custom-scrollbar">
+        <form @submit.prevent="submitForm('close')" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 custom-scrollbar">
             <!-- Instant Feedback Banners -->
             <div x-show="formSuccess" x-cloak class="flex items-center gap-2 rounded-xl border border-success-200 bg-success-50 px-3.5 py-2.5 text-xs font-semibold text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-300">
                 <x-svg.check-circle class="size-4 shrink-0" />
                 <span x-text="formSuccess"></span>
+            </div>
+            <div x-show="isCurrentMapelAgama" x-cloak class="flex items-start gap-2 rounded-xl border border-brand-200 bg-brand-50/70 px-3.5 py-2.5 text-xs text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+                <x-svg.info class="size-4 shrink-0 mt-0.5 text-brand-600 dark:text-brand-400" />
+                <span><strong>Jam Agama Paralel:</strong> Katolik, Protestan, dan Islam dapat dijadwalkan bersamaan di jam &amp; kelas yang sama dengan guru berbeda (bukan bentrok kelas).</span>
             </div>
             <div x-show="conflictStatus === 'conflict'" x-cloak class="flex items-start gap-2 rounded-xl border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs font-medium text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
                 <x-svg.alert class="size-4 shrink-0 mt-0.5" />
@@ -215,8 +219,17 @@
                     <span x-text="hasMutated ? 'Selesai & Muat Ulang' : 'Batal'"></span>
                 </button>
                 <button type="button"
+                        x-show="!editId && isCurrentMapelAgama"
+                        x-cloak
+                        @click="submitForm('same_slot_agama')"
+                        :disabled="saving || conflictStatus === 'conflict'"
+                        class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-success-500 bg-success-50 px-4 text-xs font-semibold text-success-700 hover:bg-success-100 disabled:opacity-50 dark:border-success-400 dark:bg-success-500/15 dark:text-success-300 transition cursor-pointer">
+                    <x-svg.users class="size-4 shrink-0" />
+                    <span x-text="saving ? 'Menyimpan...' : 'Simpan & Agama Lain (Jam Sama)'"></span>
+                </button>
+                <button type="button"
                         x-show="!editId"
-                        @click="submitForm(true)"
+                        @click="submitForm('next_slot')"
                         :disabled="saving || conflictStatus === 'conflict'"
                         class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-brand-500 bg-brand-50 px-4 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50 dark:border-brand-400 dark:bg-brand-500/15 dark:text-brand-300 transition cursor-pointer">
                     <x-svg.plus class="size-4 shrink-0" />
