@@ -108,22 +108,56 @@ class GtkProfileService
                 ->map(fn ($t) => (object) ['id' => (string) $t->id, 'nama' => $t->nama_tugas])
             : collect();
 
+        $agamaList = $refList('agama', ['Islam', 'Kristen Protestan', 'Katolik', 'Hindu', 'Buddha', 'Konghucu']);
+        $statusKawinList = $refList('status_kawin', ['Belum Kawin', 'Kawin', 'Cerai Hidup', 'Cerai Mati']);
+        $pekerjaanList = $refList('pekerjaan', ['Tidak Bekerja', 'PNS/TNI/Polri', 'Karyawan Swasta', 'Wiraswasta', 'Petani', 'Lainnya']);
+        $statusPegawaiList = $refList('status_pegawai', ['PNS', 'PPPK', 'GTY/PTY', 'Guru Honor Sekolah', 'Tenaga Honor Sekolah']);
+        $jenjangPendidikanList = $refList('jenjang_pendidikan', ['SD / Sederajat', 'SMP / Sederajat', 'SMA / Sederajat', 'D1', 'D2', 'D3', 'S1 / D4', 'S2', 'S3']);
+        $jenisPtkList = $refList('jenis_ptk', ['Guru Mapel', 'Guru BK', 'Guru Kelas', 'Tenaga Administrasi Sekolah', 'Tenaga Perpustakaan', 'Kepala Sekolah']);
+        $lembagaAngkatList = $refList('lembaga_angkat', ['Pemerintah Pusat', 'Pemerintah Provinsi', 'Pemerintah Kab/Kota', 'Ketua Yayasan', 'Kepala Sekolah']);
+        $pangkatGolonganList = $refList('pangkat_golongan', ['III/a - Penata Muda', 'III/b - Penata Muda Tk.I', 'III/c - Penata', 'III/d - Penata Tk.I', 'IV/a - Pembina', 'IV/b - Pembina Tk.I', 'IX - PPPK']);
+        $sumberGajiList = $refList('sumber_gaji', ['APBN', 'APBD Provinsi', 'APBD Kab/Kota', 'Yayasan', 'Sekolah / BOS', 'Komite']);
+        $bankList = $refList('bank', ['Bank NTT', 'BRI', 'BNI', 'Mandiri', 'BCA', 'BSI']);
+
+        $displayGtk = $gtk ? clone $gtk : null;
+        if ($displayGtk) {
+            $displayGtk->agama = \App\Support\ReferenceMatcher::matchAgama($displayGtk->agama ?? null, $agamaList);
+            $displayGtk->kewarganegaraan = \App\Support\ReferenceMatcher::matchKewarganegaraan($displayGtk->kewarganegaraan ?? null);
+            $displayGtk->status_perkawinan = \App\Support\ReferenceMatcher::matchOption($displayGtk->status_perkawinan ?? null, $statusKawinList, [
+                'janda/duda' => 'Janda / Duda',
+            ]);
+            $displayGtk->pekerjaan_suami_istri = \App\Support\ReferenceMatcher::matchOption($displayGtk->pekerjaan_suami_istri ?? null, $pekerjaanList, [
+                'wiraswasta' => 'Wirausaha',
+            ]);
+            $displayGtk->status_kepegawaian = \App\Support\ReferenceMatcher::matchOption($displayGtk->status_kepegawaian ?? null, $statusPegawaiList);
+            $displayGtk->jenis_ptk = \App\Support\ReferenceMatcher::matchOption($displayGtk->jenis_ptk ?? null, $jenisPtkList);
+            $displayGtk->pangkat_golongan = \App\Support\ReferenceMatcher::matchPangkatGolongan($displayGtk->pangkat_golongan ?? null, $pangkatGolonganList);
+            $displayGtk->lembaga_pengangkatan = \App\Support\ReferenceMatcher::matchOption($displayGtk->lembaga_pengangkatan ?? null, $lembagaAngkatList, [
+                'pemerintah propinsi' => 'Pemerintah Provinsi',
+            ]);
+            $displayGtk->sumber_gaji = \App\Support\ReferenceMatcher::matchOption($displayGtk->sumber_gaji ?? null, $sumberGajiList, [
+                'apbd kabupaten/kota' => 'APBD Kab/Kota',
+                'apbd kabupaten kota' => 'APBD Kab/Kota',
+            ]);
+            $displayGtk->bank = \App\Support\ReferenceMatcher::matchOption($displayGtk->bank ?? null, $bankList);
+        }
+
         return [
-            'gtk' => $gtk,
+            'gtk' => $displayGtk,
             'account' => $account,
             'school' => $school,
             'active_year' => $activeYear,
             'dokumenList' => self::DOKUMEN_FIELDS,
-            'agamaList' => $refList('agama', ['Islam', 'Kristen Protestan', 'Katolik', 'Hindu', 'Buddha', 'Konghucu']),
-            'statusKawinList' => $refList('status_kawin', ['Belum Kawin', 'Kawin', 'Cerai Hidup', 'Cerai Mati']),
-            'pekerjaanList' => $refList('pekerjaan', ['Tidak Bekerja', 'PNS/TNI/Polri', 'Karyawan Swasta', 'Wiraswasta', 'Petani', 'Lainnya']),
-            'statusPegawaiList' => $refList('status_pegawai', ['PNS', 'PPPK', 'GTY/PTY', 'Guru Honor Sekolah', 'Tenaga Honor Sekolah']),
-            'jenjangPendidikanList' => $refList('jenjang_pendidikan', ['SD / Sederajat', 'SMP / Sederajat', 'SMA / Sederajat', 'D1', 'D2', 'D3', 'S1 / D4', 'S2', 'S3']),
-            'jenisPtkList' => $refList('jenis_ptk', ['Guru Mapel', 'Guru BK', 'Guru Kelas', 'Tenaga Administrasi Sekolah', 'Tenaga Perpustakaan', 'Kepala Sekolah']),
-            'lembagaAngkatList' => $refList('lembaga_angkat', ['Pemerintah Pusat', 'Pemerintah Provinsi', 'Pemerintah Kab/Kota', 'Ketua Yayasan', 'Kepala Sekolah']),
-            'pangkatGolonganList' => $refList('pangkat_golongan', ['III/a - Penata Muda', 'III/b - Penata Muda Tk.I', 'III/c - Penata', 'III/d - Penata Tk.I', 'IV/a - Pembina', 'IV/b - Pembina Tk.I', 'IX - PPPK']),
-            'sumberGajiList' => $refList('sumber_gaji', ['APBN', 'APBD Provinsi', 'APBD Kab/Kota', 'Yayasan', 'Sekolah / BOS', 'Komite']),
-            'bankList' => $refList('bank', ['Bank NTT', 'BRI', 'BNI', 'Mandiri', 'BCA', 'BSI']),
+            'agamaList' => $agamaList,
+            'statusKawinList' => $statusKawinList,
+            'pekerjaanList' => $pekerjaanList,
+            'statusPegawaiList' => $statusPegawaiList,
+            'jenjangPendidikanList' => $jenjangPendidikanList,
+            'jenisPtkList' => $jenisPtkList,
+            'lembagaAngkatList' => $lembagaAngkatList,
+            'pangkatGolonganList' => $pangkatGolonganList,
+            'sumberGajiList' => $sumberGajiList,
+            'bankList' => $bankList,
             'kebutuhanKhususList' => $refList('kebutuhan_khusus', ['Tidak', 'Netra (A)', 'Rungu (B)', 'Grahita Sedang (C1)', 'Grahita Ringan (C)', 'Daksa Ringan (D)', 'Laras (E)', 'Wicara (F)', 'Tuna Ganda (G)', 'Hiper Aktif (H)', 'Cerdas Istimewa (i)', 'Bakat Istimewa (J)', 'Kesulitan Belajar (K)', 'Narkoba (N)', 'Indigo (O)', 'Down Sindrome (P)', 'Autis (Q)']),
             'kategoriKaryaTulisList' => $refList('kategori_karya_tulis', ['Buku', 'Artikel Jurnal', 'Artikel Ilmiah', 'Modul / Diktat', 'Penelitian / PTK']),
             'tugasTambahanList' => $tugasTambahanList,

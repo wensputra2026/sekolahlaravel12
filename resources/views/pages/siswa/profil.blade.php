@@ -57,10 +57,13 @@
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Agama</label>
+                        @php
+                            $siswaAgamaSelected = old('agama', \App\Support\ReferenceMatcher::matchAgama($siswa->agama ?? '', $agamaList ?? []));
+                        @endphp
                         <select name="agama" class="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                             <option value="">-- Pilih --</option>
                             @foreach($agamaList ?? [] as $ag)
-                                <option value="{{ $ag }}" {{ old('agama', $siswa->agama ?? '') === $ag ? 'selected' : '' }}>{{ $ag }}</option>
+                                <option value="{{ $ag }}" {{ $siswaAgamaSelected === $ag ? 'selected' : '' }}>{{ $ag }}</option>
                             @endforeach
                         </select>
                     </div>

@@ -33,7 +33,18 @@
             ->values()
             ->all();
     } else {
-        $initial = ($selected !== null && $selected !== '') ? (string) $selected : '';
+        $initial = ($selected !== null && $selected !== '') ? trim((string) $selected) : '';
+        if ($initial !== '' && $initial !== '-') {
+            $hasExact = collect($normalizedOptions)->contains(fn ($o) => $o['value'] === $initial);
+            if (!$hasExact) {
+                $ciMatch = collect($normalizedOptions)->first(fn ($o) => strcasecmp($o['value'], $initial) === 0);
+                if ($ciMatch) {
+                    $initial = $ciMatch['value'];
+                } else {
+                    array_unshift($normalizedOptions, ['value' => $initial, 'label' => $initial]);
+                }
+            }
+        }
     }
 
     $heightCls = $size === 'sm' ? 'min-h-9 py-1.5 text-xs' : 'min-h-11 py-2 text-xs sm:text-sm';

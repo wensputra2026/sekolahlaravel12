@@ -280,11 +280,14 @@
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Agama</label>
+                                    @php
+                                        $selectedAgama = old('agama', \App\Support\ReferenceMatcher::matchAgama($siswa->agama ?? '', $agama_list ?? []));
+                                    @endphp
                                     <select name="agama" class="w-full h-10 rounded-xl border border-gray-200 bg-white px-3 text-xs sm:text-sm text-gray-800 focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
                                         <option value="">-- Pilih Agama --</option>
                                         @foreach($agama_list ?? [] as $ag)
                                             @php $agName = is_object($ag) ? $ag->nama : $ag; @endphp
-                                            <option value="{{ $agName }}" {{ old('agama', $siswa->agama ?? '') === $agName ? 'selected' : '' }}>{{ $agName }}</option>
+                                            <option value="{{ $agName }}" {{ $selectedAgama === $agName ? 'selected' : '' }}>{{ $agName }}</option>
                                         @endforeach
                                     </select>
                                 </div>
