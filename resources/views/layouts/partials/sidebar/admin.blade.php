@@ -313,7 +313,7 @@
     <a href="{{ url('admin/utility') }}" :class="(!$store.sidebar.isExpanded && !$store.sidebar.isHovered) ? 'justify-center' : 'justify-between'" class="menu-item group {{ $isUtilActive ? 'menu-item-active' : 'menu-item-inactive' }}">
         <span class="flex items-center gap-3">
             <span class="{{ $isUtilActive ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"><x-svg.gear class="size-6" /></span>
-            <span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Utility &amp; Settings</span>
+            <span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Utilitas &amp; Pengaturan</span>
         </span>
     </a>
 </li>

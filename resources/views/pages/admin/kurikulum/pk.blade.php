@@ -153,9 +153,9 @@
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Status</label>
                         <select name="status" class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                            <option value="Approved">Approved / Berjalan</option>
-                            <option value="Draft">Draft</option>
-                            <option value="Pending">Pending</option>
+                            <option value="Approved">Disetujui / Berjalan</option>
+                            <option value="Draft">Draf</option>
+                            <option value="Pending">Menunggu</option>
                         </select>
                     </div>
                 </div>
@@ -243,9 +243,9 @@
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Status</label>
                         <select name="status" x-model="editForm.status" class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                            <option value="Approved">Approved / Berjalan</option>
-                            <option value="Draft">Draft</option>
-                            <option value="Pending">Pending</option>
+                            <option value="Approved">Disetujui / Berjalan</option>
+                            <option value="Draft">Draf</option>
+                            <option value="Pending">Menunggu</option>
                         </select>
                     </div>
                 </div>

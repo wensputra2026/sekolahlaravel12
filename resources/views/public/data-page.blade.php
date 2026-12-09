@@ -1778,6 +1778,114 @@
             @elseif($page === 'downloads')
                 @include('public.partials._downloads-list')
 
+            @elseif($record && in_array($page, ['facilities', 'extracurriculars', 'achievements']))
+                @php
+                    $recName = data_get($record, 'name') ?: $title;
+                    $recDesc = (string) (data_get($record, 'description') ?? '');
+                    if ($page === 'extracurriculars') {
+                        $recDesc = trim((string) preg_replace('/\s*\(?\s*20\d{2}\s*\/\s*20\d{2}(?:\s+(?:Ganjil|Genap|Semester\s+\d+))?\s*\)?/i', '', $recDesc));
+                    }
+                    $ekskulInfo = $ekskulBdc ?? null;
+                    $pembinaName = trim((string) (data_get($ekskulInfo, 'pembina_name') ?: data_get($record, 'coach_name') ?: data_get($record, 'pembina_name') ?: ''));
+                    if ($pembinaName === '' && preg_match('/Pembina:\s*([^•.\n]+)/i', $recDesc, $pm)) {
+                        $pembinaName = trim($pm[1]);
+                    }
+                    $ekskulMembers = collect(data_get($ekskulInfo, 'members', []));
+                    $memberCount = (int) (data_get($ekskulInfo, 'member_count') ?: $ekskulMembers->count());
+                    $recCover = $imageFor($record);
+                    $backUrl = url($page === 'facilities' ? 'fasilitas' : ($page === 'achievements' ? 'prestasi' : 'ekstrakurikuler'));
+                    $backLabel = $page === 'facilities' ? 'Semua Fasilitas' : ($page === 'achievements' ? 'Semua Prestasi' : 'Semua Ekstrakurikuler');
+                @endphp
+                <div class="space-y-8" data-aos="fade-up">
+                    <div class="rounded-2xl border border-gray-200 bg-white p-6 sm:p-8 shadow-theme-xs">
+                        <div class="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+                            <div>
+                                <span class="public-eyebrow">{{ $page === 'facilities' ? 'Fasilitas Sekolah' : ($page === 'achievements' ? 'Prestasi Sekolah' : 'Pengembangan Diri & Ekstrakurikuler') }}</span>
+                                <h2 class="mt-1 text-2xl sm:text-3xl font-extrabold text-gray-900">{{ $recName }}</h2>
+                            </div>
+                            <a href="{{ $backUrl }}" class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-gray-100 transition">
+                                <span>&larr; {{ $backLabel }}</span>
+                            </a>
+                        </div>
+
+                        <div class="grid grid-cols-1 {{ $recCover ? 'lg:grid-cols-12' : '' }} gap-6 items-start">
+                            @if($recCover)
+                                <div class="lg:col-span-5">
+                                    <div class="overflow-hidden rounded-2xl border border-gray-200 bg-slate-100 aspect-video">
+                                        <img src="{{ $recCover }}" alt="{{ $recName }}" class="w-full h-full object-cover">
+                                    </div>
+                                </div>
+                            @endif
+                            <div class="{{ $recCover ? 'lg:col-span-7' : '' }} space-y-5">
+                                @if($page === 'extracurriculars')
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div class="rounded-xl border border-brand-100 bg-brand-50/50 p-4">
+                                            <span class="block text-[11px] font-bold uppercase tracking-wider text-brand-600">Koordinator / Pembina</span>
+                                            <p class="mt-1 text-sm sm:text-base font-bold text-gray-900">{{ $pembinaName !== '' && $pembinaName !== '-' ? $pembinaName : 'Belum ditentukan di Data Pokok' }}</p>
+                                        </div>
+                                        <div class="rounded-xl border border-gray-200 bg-gray-50/80 p-4">
+                                            <span class="block text-[11px] font-bold uppercase tracking-wider text-gray-500">Anggota Aktif</span>
+                                            <p class="mt-1 text-sm sm:text-base font-bold text-gray-900">{{ $memberCount > 0 ? number_format($memberCount) . ' Siswa' : 'Belum terdata' }}</p>
+                                        </div>
+                                    </div>
+                                @elseif($page === 'achievements')
+                                    <div class="flex flex-wrap gap-2 text-xs">
+                                        @if(data_get($record, 'year'))<span class="rounded-full bg-brand-50 px-3 py-1 font-bold text-brand-600">Tahun {{ data_get($record, 'year') }}</span>@endif
+                                        @if(data_get($record, 'level'))<span class="rounded-full bg-amber-50 px-3 py-1 font-bold text-amber-700">{{ data_get($record, 'level') }}</span>@endif
+                                    </div>
+                                @endif
+
+                                <div class="public-article-prose text-sm sm:text-base text-gray-700 leading-relaxed space-y-3">
+                                    @if(trim(strip_tags($recDesc)) !== '')
+                                        {!! $recDesc !!}
+                                    @else
+                                        <p>Informasi kegiatan {{ $recName }} di {{ $schoolName }}.</p>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if($page === 'extracurriculars' && $ekskulMembers->isNotEmpty())
+                        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                <div>
+                                    <h3 class="text-base sm:text-lg font-bold text-gray-900">Daftar Siswa Anggota ({{ $ekskulMembers->count() }})</h3>
+                                    <p class="text-xs text-gray-500">Peserta didik aktif yang tergabung dalam kegiatan {{ $recName }}.</p>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                @foreach($ekskulMembers as $idx => $mem)
+                                    <div class="flex items-center justify-between gap-2 rounded-xl border border-gray-100 bg-gray-50/70 px-3.5 py-2.5 text-xs">
+                                        <div class="min-w-0">
+                                            <span class="font-semibold text-gray-900 block truncate">{{ $idx + 1 }}. {{ data_get($mem, 'nama', '-') }}</span>
+                                        </div>
+                                        @if(data_get($mem, 'kelas') && data_get($mem, 'kelas') !== '-')
+                                            <span class="shrink-0 rounded-lg bg-white border border-gray-200 px-2 py-0.5 text-[11px] font-semibold text-gray-600">{{ data_get($mem, 'kelas') }}</span>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
+                    @if($items->isNotEmpty())
+                        <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs">
+                            <h3 class="text-base sm:text-lg font-bold text-gray-900 mb-4">Galeri Foto Kegiatan</h3>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                @foreach($items as $img)
+                                    @php $imgSrc = upload_url(data_get($img, 'image_path'), $page === 'extracurriculars' ? 'extracurricular/gallery' : ($page === 'facilities' ? 'facility/gallery' : 'achievement/gallery')); @endphp
+                                    @if($imgSrc)
+                                        <div class="overflow-hidden rounded-xl border border-gray-200 bg-slate-100 aspect-video">
+                                            <img src="{{ $imgSrc }}" alt="{{ $recName }}" class="w-full h-full object-cover" loading="lazy">
+                                        </div>
+                                    @endif
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+                </div>
+
             @elseif($items->isNotEmpty())
                 <!-- Other Items List (TailAdmin Cards: demo.tailadmin.com/cards) -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -1810,9 +1918,15 @@
                             <h3 class="text-base sm:text-lg font-bold text-gray-900 group-hover:text-brand-500 transition-colors">
                                 @if($href)<a href="{{ $href }}">{{ $itemTitle }}</a>@else{{ $itemTitle }}@endif
                             </h3>
-                            @if($itemDescription)
+                            @php
+                                $itemDescDisplay = (string) $itemDescription;
+                                if ($page === 'extracurriculars') {
+                                    $itemDescDisplay = trim((string) preg_replace('/\s*\(?\s*20\d{2}\s*\/\s*20\d{2}(?:\s+(?:Ganjil|Genap|Semester\s+\d+))?\s*\)?/i', '', $itemDescDisplay));
+                                }
+                            @endphp
+                            @if($itemDescDisplay !== '')
                                 <p class="mt-2 text-xs sm:text-sm text-gray-600 line-clamp-3 leading-relaxed">
-                                    {{ \Illuminate\Support\Str::limit(strip_tags((string) $itemDescription), 160) }}
+                                    {{ \Illuminate\Support\Str::limit(strip_tags($itemDescDisplay), 160) }}
                                 </p>
                             @endif
                             @if(data_get($item, 'file'))

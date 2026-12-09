@@ -27,14 +27,14 @@ $colorClasses = [
 @endphp
 
 @if($variant === 'border')
-    <div {{ $attributes->merge(['class' => 'animate-spin rounded-full border-2 border-solid border-current border-t-transparent ' . $sizeClasses . ' ' . $colorClasses]) }} role="status" aria-label="Loading">
-        <span class="sr-only">Loading...</span>
+    <div {{ $attributes->merge(['class' => 'animate-spin rounded-full border-2 border-solid border-current border-t-transparent ' . $sizeClasses . ' ' . $colorClasses]) }} role="status" aria-label="Memuat">
+        <span class="sr-only">Memuat...</span>
     </div>
 @else
     {{-- Default TailAdmin SVG circle spinner from demo.tailadmin.com/spinners --}}
     <svg {{ $attributes->merge(['class' => 'animate-spin ' . $sizeClasses . ' ' . $colorClasses]) }}
         role="status"
-        aria-label="Loading"
+        aria-label="Memuat"
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 24 24"
         fill="none"
@@ -43,6 +43,6 @@ $colorClasses = [
         stroke-linecap="round"
         stroke-linejoin="round">
         <path d="M21 12a9 9 0 11-6.219-8.56" />
-        <span class="sr-only">Loading...</span>
+        <span class="sr-only">Memuat...</span>
     </svg>
 @endif

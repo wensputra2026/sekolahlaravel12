@@ -203,7 +203,7 @@ class MenuHelper
                     ],
                     [
                         'icon' => 'gear',
-                        'name' => 'Utility & Settings',
+                        'name' => 'Utilitas & Pengaturan',
                         'path' => '/admin/utility',
                     ],
                     [

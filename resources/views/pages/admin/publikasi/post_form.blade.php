@@ -105,9 +105,9 @@
                 <div>
                     <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Status</label>
                     <select name="status" class="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-xs sm:text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-                        <option value="Publish" {{ strtolower($curStatus) === 'publish' ? 'selected' : '' }}>Publish</option>
-                        <option value="Draft" {{ strtolower($curStatus) === 'draft' ? 'selected' : '' }}>Draft</option>
-                        <option value="Pending" {{ strtolower($curStatus) === 'pending' ? 'selected' : '' }}>Pending</option>
+                        <option value="Publish" {{ strtolower($curStatus) === 'publish' ? 'selected' : '' }}>Terbit (Publish)</option>
+                        <option value="Draft" {{ strtolower($curStatus) === 'draft' ? 'selected' : '' }}>Draf</option>
+                        <option value="Pending" {{ strtolower($curStatus) === 'pending' ? 'selected' : '' }}>Menunggu</option>
                         <option value="Arsip" {{ strtolower($curStatus) === 'arsip' ? 'selected' : '' }}>Arsip</option>
                     </select>
                 </div>

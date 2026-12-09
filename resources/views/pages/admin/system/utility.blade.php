@@ -679,16 +679,16 @@
                                 <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">Target</label>
                                 <select name="target" x-model="editForm.target"
                                     class="h-10 w-full rounded-xl border border-gray-200 bg-white px-2.5 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                                    <option value="_self">Same Tab</option>
-                                    <option value="_blank">New Tab</option>
+                                    <option value="_self">Tab Saat Ini</option>
+                                    <option value="_blank">Tab Baru</option>
                                 </select>
                             </div>
                             <div>
                                 <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">Status</label>
                                 <select name="status" x-model="editForm.status"
                                     class="h-10 w-full rounded-xl border border-gray-200 bg-white px-2.5 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                                    <option value="Active">Active</option>
-                                    <option value="Inactive">Inactive</option>
+                                    <option value="Active">Aktif</option>
+                                    <option value="Inactive">Nonaktif</option>
                                 </select>
                             </div>
                         </div>

@@ -45,8 +45,8 @@
                 <select name="status" onchange="this.form.submit()"
                     class="h-9 rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-700 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
                     <option value="">Semua Status</option>
-                    <option value="Pending" {{ ($statusFilter ?? '') === 'Pending' ? 'selected' : '' }}>Pending</option>
-                    <option value="Approved" {{ ($statusFilter ?? '') === 'Approved' ? 'selected' : '' }}>Approved</option>
+                    <option value="Pending" {{ ($statusFilter ?? '') === 'Pending' ? 'selected' : '' }}>Menunggu</option>
+                    <option value="Approved" {{ ($statusFilter ?? '') === 'Approved' ? 'selected' : '' }}>Disetujui</option>
                     <option value="Spam" {{ ($statusFilter ?? '') === 'Spam' ? 'selected' : '' }}>Spam</option>
                 </select>
                 <div class="relative">
@@ -116,11 +116,11 @@
                             </td>
                             <td class="px-4 py-3.5 text-center">
                                 @if($c->status === 'Approved')
-                                    <span class="inline-flex items-center rounded-full bg-success-50 px-2.5 py-1 text-xs font-semibold text-success-700 dark:bg-success-500/15 dark:text-success-400">Approved</span>
+                                    <span class="inline-flex items-center rounded-full bg-success-50 px-2.5 py-1 text-xs font-semibold text-success-700 dark:bg-success-500/15 dark:text-success-400">Disetujui</span>
                                 @elseif($c->status === 'Spam')
                                     <span class="inline-flex items-center rounded-full bg-error-50 px-2.5 py-1 text-xs font-semibold text-error-700 dark:bg-error-500/15 dark:text-error-400">Spam</span>
                                 @else
-                                    <span class="inline-flex items-center rounded-full bg-warning-50 px-2.5 py-1 text-xs font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">Pending</span>
+                                    <span class="inline-flex items-center rounded-full bg-warning-50 px-2.5 py-1 text-xs font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">Menunggu</span>
                                 @endif
                             </td>
                             <td class="px-4 py-3.5 text-center">

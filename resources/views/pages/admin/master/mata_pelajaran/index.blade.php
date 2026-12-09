@@ -49,14 +49,14 @@
             <!-- Left: Entries & Status Filter Form -->
             <form action="{{ url('admin/master/mata_pelajaran') }}" method="GET" class="flex flex-wrap items-center gap-3">
                 <div class="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                    <span>Show</span>
+                    <span>Tampilkan</span>
                     <select name="per_page" onchange="this.form.submit()"
                         class="h-9 rounded-lg border border-gray-300 bg-transparent px-2.5 text-sm font-medium text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 cursor-pointer">
                         <option value="10" {{ $perPage == 10 ? 'selected' : '' }}>10</option>
                         <option value="25" {{ $perPage == 25 ? 'selected' : '' }}>25</option>
                         <option value="50" {{ $perPage == 50 ? 'selected' : '' }}>50</option>
                         <option value="100" {{ $perPage == 100 ? 'selected' : '' }}>100</option>
-                        <option value="all" {{ $perPage === 'all' ? 'selected' : '' }}>All</option>
+                        <option value="all" {{ $perPage === 'all' ? 'selected' : '' }}>Semua</option>
                     </select>
                     <span>entries</span>
                 </div>

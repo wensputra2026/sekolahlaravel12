@@ -20,8 +20,8 @@
             <form method="GET" action="{{ route('admin.bukutamu.index') }}" class="flex flex-wrap items-center gap-2">
                 <select name="status" onchange="this.form.submit()" class="h-9 rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
                     <option value="">Semua Status</option>
-                    <option value="Show" {{ ($statusFilter ?? '') === 'Show' ? 'selected' : '' }}>Show</option>
-                    <option value="Hidden" {{ ($statusFilter ?? '') === 'Hidden' ? 'selected' : '' }}>Hidden</option>
+                    <option value="Show" {{ ($statusFilter ?? '') === 'Show' ? 'selected' : '' }}>Tampil</option>
+                    <option value="Hidden" {{ ($statusFilter ?? '') === 'Hidden' ? 'selected' : '' }}>Disembunyikan</option>
                 </select>
                 <div class="relative">
                     <input type="text" name="keyword" value="{{ $keyword ?? '' }}" placeholder="Cari nama / pesan..."
@@ -56,7 +56,7 @@
                             </td>
                             <td class="py-3 px-4 text-gray-600 dark:text-gray-300">{{ $g->message }}</td>
                             <td class="py-3 px-4 text-center">
-                                <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $isShow ? 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' }}">{{ $g->status ?: 'Show' }}</span>
+                                <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $isShow ? 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' }}">{{ $isShow ? 'Tampil' : 'Disembunyikan' }}</span>
                             </td>
                             <td class="py-3 px-4 text-center">
                                 <div class="flex items-center justify-center gap-1.5">

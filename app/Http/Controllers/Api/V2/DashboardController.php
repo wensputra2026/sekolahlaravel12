@@ -32,6 +32,11 @@ class DashboardController extends Controller
         $year = TahunAjaran::current();
         $school = Schema::hasTable('school_identity') ? DB::table('school_identity')->first() : null;
 
+        try {
+            app(\App\Services\PortalNotificationService::class)->forUser($user, $activeRole);
+        } catch (\Throwable) {
+        }
+
         $unreadNotifications = Schema::hasTable('user_notifications')
             ? DB::table('user_notifications')->where('user_id', $user->id)->where('is_read', false)->count()
             : 0;
@@ -297,11 +302,19 @@ class DashboardController extends Controller
         $user = $request->user();
         $activeRole = $this->authController->resolveActiveRole($request, $user);
 
+        // Generate & sync live GTK / Siswa / Admin notifications (absensi masuk/pulang, jadwal mengajar/pelajaran, jurnal, materi, BK, Guru Wali, izin pending)
+        $liveItems = [];
+        try {
+            $liveItems = app(\App\Services\PortalNotificationService::class)->forUser($user, $activeRole);
+        } catch (\Throwable) {
+        }
+
         $rows = Schema::hasTable('user_notifications')
             ? DB::table('user_notifications')
                 ->where('user_id', $user->id)
+                ->orderBy('is_read')
                 ->orderByDesc('id')
-                ->limit(30)
+                ->limit(40)
                 ->get()
             : collect();
 
@@ -314,33 +327,17 @@ class DashboardController extends Controller
             'is_read' => (bool) ($r->is_read ?? false),
         ])->values()->all();
 
-        if (count($items) < 5) {
-            $today = now()->toDateString();
-            if (($user->isAdmin() || in_array($activeRole, ['tata-usaha', 'kepala-sekolah'], true)) && Schema::hasTable('absensi')) {
-                $pendingIzin = DB::table('absensi')->where('tanggal', $today)->where('status_konfirmasi', 'Pending')->count();
-                if ($pendingIzin > 0) {
-                    $items[] = [
-                        'id' => 900001,
-                        'notif_key' => 'live_pending_izin_' . $today,
-                        'title' => "{$pendingIzin} Pengajuan Izin/Sakit Menunggu",
-                        'body' => 'Ketuk untuk meninjau persetujuan absensi hari ini.',
-                        'url' => url('/admin/absensi/logs'),
-                        'is_read' => false,
-                    ];
-                }
-            }
-            if (!$user->isAdmin() && !now()->isWeekend()) {
-                $att = $this->buildTodayAttendanceSummary($user);
-                if ($att && !$att['checked_in']) {
-                    $items[] = [
-                        'id' => 900002,
-                        'notif_key' => 'live_belum_absen_' . $today,
-                        'title' => 'Belum Absen Masuk Hari Ini',
-                        'body' => 'Ketuk menu Presensi untuk melakukan absensi GPS & wajah.',
-                        'url' => $user->isSiswa() ? '/siswa/absensi' : '/gtk/absensi',
-                        'is_read' => false,
-                    ];
-                }
+        // Fallback if user_notifications table is not available in DB
+        if (empty($items) && !empty($liveItems)) {
+            foreach ($liveItems as $idx => $li) {
+                $items[] = [
+                    'id' => 910000 + $idx,
+                    'notif_key' => (string) ($li['notif_key'] ?? ('live_' . $idx)),
+                    'title' => (string) ($li['title'] ?? 'Notifikasi'),
+                    'body' => (string) ($li['desc'] ?? $li['body'] ?? ''),
+                    'url' => $li['url'] ?? null,
+                    'is_read' => (bool) ($li['is_read'] ?? false),
+                ];
             }
         }
 

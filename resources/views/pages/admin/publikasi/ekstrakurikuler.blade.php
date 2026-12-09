@@ -144,7 +144,7 @@
                                         loading="lazy" />
                                 @else
                                     <div class="mx-auto flex size-12 items-center justify-center rounded-xl border border-dashed border-gray-200 bg-gray-50 text-[10px] text-gray-400 dark:border-gray-700 dark:bg-gray-800">
-                                        No Img
+                                        Tanpa Foto
                                     </div>
                                 @endif
                             </td>

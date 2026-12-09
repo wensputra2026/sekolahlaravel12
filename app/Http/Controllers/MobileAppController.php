@@ -141,9 +141,9 @@ class MobileAppController extends Controller
         $items = [];
 
         try {
-            // 1. Pengingat Jadwal Mengajar (15 menit sebelum mulai — khusus GTK, Senin-Jumat)
+            // 1. Pengingat Jadwal Mengajar (GTK) & Jadwal Pelajaran (Siswa) 15 menit sebelum mulai (Senin-Jumat)
+            $activeTa = official_school_year();
             if (!in_array($hariIni, ['Sabtu', 'Minggu'], true) && !empty($user->id_gtk) && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
-                $activeTa = official_school_year();
                 $schedules = DB::table('jadwal_pelajaran as jp')
                     ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
                     ->join('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
@@ -168,15 +168,47 @@ class MobileAppController extends Controller
                 }
             }
 
-            // 2. Pengingat Belum Absen Masuk (Senin-Jumat pada jam absen pagi s.d. 11:30)
+            if (!in_array($hariIni, ['Sabtu', 'Minggu'], true) && $user->isSiswa() && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
+                $activeSiswaSched = \App\Services\PhotoSyncService::resolveActiveSiswaForUser($user);
+                if ($activeSiswaSched && !empty($activeSiswaSched->id_kelas)) {
+                    $siswaScheds = DB::table('jadwal_pelajaran as jp')
+                        ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
+                        ->join('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
+                        ->leftJoin('gtk', 'gtk.id', '=', 'gm.gtk_id')
+                        ->where('gm.kelas_id', $activeSiswaSched->id_kelas)
+                        ->when($activeTa && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('gm.tahun_ajaran_id', $activeTa->id))
+                        ->where('jp.hari', $hariIni)
+                        ->where('jp.jam_mulai', '>=', $now->format('H:i:s'))
+                        ->where('jp.jam_mulai', '<=', $now->copy()->addMinutes(15)->format('H:i:s'))
+                        ->select('jp.id', 'jp.jam_mulai', 'jp.jam_selesai', 'mp.nama as mapel', 'gtk.nama as guru')
+                        ->get();
+
+                    foreach ($siswaScheds as $sc) {
+                        $mulai = substr((string) $sc->jam_mulai, 0, 5);
+                        $selesai = substr((string) $sc->jam_selesai, 0, 5);
+                        $items[] = [
+                            'id' => "siswa_sched_{$today}_{$sc->id}",
+                            'title' => 'Jadwal Pelajaran Segera Dimulai',
+                            'body' => "{$sc->mapel} pukul {$mulai}–{$selesai}" . (!empty($sc->guru) ? " bersama {$sc->guru}" : '') . '.',
+                            'url' => '/siswa/jadwal',
+                        ];
+                    }
+                }
+            }
+
+            // 2. Pengingat Belum Absen Masuk & Pulang (Senin-Jumat)
             if (!in_array($hariIni, ['Sabtu', 'Minggu'], true) && Schema::hasTable('absensi')) {
                 $absSettings = $this->absensiService->getSettings();
                 $jamMulai = substr((string) ($absSettings->jam_masuk_mulai ?? '06:30:00'), 0, 5);
+                $jamPulang = substr((string) ($absSettings->jam_pulang_mulai ?? '13:00:00'), 0, 5);
                 $hmNow = $now->format('H:i');
 
+                $activeSiswaAbs = $user->isSiswa() ? \App\Services\PhotoSyncService::resolveActiveSiswaForUser($user) : null;
+                $siswaAbsId = $activeSiswaAbs?->id ?: ($user->id_siswa ?? null);
+
                 if ($hmNow >= $jamMulai && $hmNow <= '11:30') {
-                    if ($user->isSiswa() && !empty($user->id_siswa)) {
-                        $done = DB::table('absensi')->where('tanggal', $today)->where('id_siswa', $user->id_siswa)->exists();
+                    if ($user->isSiswa() && !empty($siswaAbsId)) {
+                        $done = DB::table('absensi')->where('tanggal', $today)->where('id_siswa', $siswaAbsId)->exists();
                         if (!$done) {
                             $items[] = [
                                 'id' => "absen_siswa_{$today}_{$user->id}",
@@ -198,6 +230,36 @@ class MobileAppController extends Controller
                                 'id' => "absen_gtk_{$today}_{$user->id}",
                                 'title' => 'Pengingat Absensi GTK',
                                 'body' => 'Anda belum melakukan absensi masuk hari ini. Ketuk untuk membuka halaman absensi.',
+                                'url' => '/gtk/absensi',
+                            ];
+                        }
+                    }
+                } elseif ($hmNow >= $jamPulang) {
+                    if ($user->isSiswa() && !empty($siswaAbsId)) {
+                        $hasMasuk = DB::table('absensi')->where('tanggal', $today)->where('id_siswa', $siswaAbsId)->where('jenis', 'Masuk')->exists();
+                        $hasPulang = DB::table('absensi')->where('tanggal', $today)->where('id_siswa', $siswaAbsId)->where('jenis', 'Pulang')->exists();
+                        if ($hasMasuk && !$hasPulang) {
+                            $items[] = [
+                                'id' => "absen_pulang_siswa_{$today}_{$user->id}",
+                                'title' => 'Pengingat Absen Pulang',
+                                'body' => 'Sudah memasuki waktu pulang sekolah. Ketuk untuk mencatat absen pulang.',
+                                'url' => '/siswa/absensi',
+                            ];
+                        }
+                    } elseif ($user->isGtk() && !empty($user->id_gtk)) {
+                        $hasMasuk = DB::table('absensi')->where('tanggal', $today)->where('id_gtk', $user->id_gtk)->where('jenis', 'Masuk')->exists();
+                        $hasPulang = DB::table('absensi')->where('tanggal', $today)->where('id_gtk', $user->id_gtk)->where('jenis', 'Pulang')->exists();
+                        $isDl = Schema::hasTable('dinas_luar')
+                            && DB::table('dinas_luar')
+                                ->where('id_gtk', $user->id_gtk)
+                                ->where('tanggal_mulai', '<=', $today)
+                                ->where('tanggal_selesai', '>=', $today)
+                                ->exists();
+                        if ($hasMasuk && !$hasPulang && !$isDl) {
+                            $items[] = [
+                                'id' => "absen_pulang_gtk_{$today}_{$user->id}",
+                                'title' => 'Pengingat Absen Pulang GTK',
+                                'body' => 'Jam kerja hari ini memasuki waktu pulang. Jangan lupa absen pulang.',
                                 'url' => '/gtk/absensi',
                             ];
                         }

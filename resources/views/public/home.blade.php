@@ -955,7 +955,7 @@
                             </div>
                             <h3 class="text-base font-bold text-gray-900 group-hover:text-brand-500 transition-colors">{{ $item->name }}</h3>
                             <p class="mt-2 text-xs sm:text-sm text-gray-600 line-clamp-3 leading-relaxed">
-                                {{ \Illuminate\Support\Str::limit(strip_tags($item->description), 130) }}
+                                {{ \Illuminate\Support\Str::limit(trim((string) preg_replace('/\s*\(?\s*20\d{2}\s*\/\s*20\d{2}(?:\s+(?:Ganjil|Genap|Semester\s+\d+))?\s*\)?/i', '', strip_tags((string) $item->description))), 130) }}
                             </p>
                         </div>
                     @endforeach
@@ -991,7 +991,7 @@
                             </div>
                             <h3 class="text-base font-bold text-gray-900 group-hover:text-brand-500 transition-colors mt-1">{{ $item->name }}</h3>
                             <p class="mt-2 text-xs sm:text-sm text-gray-600 line-clamp-3 leading-relaxed">
-                                {{ \Illuminate\Support\Str::limit(strip_tags($item->description), 130) }}
+                                {{ \Illuminate\Support\Str::limit(trim((string) preg_replace('/\s*\(?\s*20\d{2}\s*\/\s*20\d{2}(?:\s+(?:Ganjil|Genap|Semester\s+\d+))?\s*\)?/i', '', strip_tags((string) $item->description))), 130) }}
                             </p>
                         </div>
                     @endforeach

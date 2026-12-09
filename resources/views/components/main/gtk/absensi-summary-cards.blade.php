@@ -40,7 +40,7 @@
         <div class="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-4 shadow-theme-xs dark:border-amber-500/20 dark:bg-amber-500/10">
             <div class="text-xs font-medium text-amber-700 dark:text-amber-300">Menunggu Verifikasi</div>
             <div class="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">{{ $summary['pending'] ?? 0 }}</div>
-            <div class="text-[11px] text-amber-600/70 dark:text-amber-300/70">Status Pending</div>
+            <div class="text-[11px] text-amber-600/70 dark:text-amber-300/70">Status Menunggu</div>
         </div>
         <div class="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4 shadow-theme-xs dark:border-emerald-500/20 dark:bg-emerald-500/10">
             <div class="text-xs font-medium text-emerald-700 dark:text-emerald-300">Disetujui</div>

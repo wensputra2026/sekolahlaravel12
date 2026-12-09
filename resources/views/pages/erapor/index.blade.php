@@ -70,8 +70,16 @@
                 $hasAdminFilter = !empty($selectedFilterGtk) || !empty($selectedFilterKelas) || !empty($selectedFilterMapel);
             @endphp
             <form id="admin-erapor-filter-form" method="GET" action="{{ $baseUrl }}"
-                  class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 items-end"
+                  class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800 space-y-3"
                   x-data="{
+                      quickQ: '',
+                      gmAll: @js($gmOpts),
+                      selectedGmId: '{{ $gmId ?: '' }}',
+                      get quickMatches() {
+                          const s = this.quickQ.trim().toLowerCase();
+                          if (!s) return [];
+                          return this.gmAll.filter(o => o.label.toLowerCase().includes(s)).slice(0, 12);
+                      },
                       submitWith(field, val) {
                           const f = this.$el;
                           const inp = f.querySelector('input[name=\'' + field + '\']');
@@ -81,6 +89,11 @@
                               if (gmInp) gmInp.value = '';
                           }
                           f.requestSubmit ? f.requestSubmit() : f.submit();
+                      },
+                      onQuickType() {
+                          if (this.quickQ.trim().length >= 3 && this.quickMatches.length === 1 && String(this.quickMatches[0].id) !== String(this.selectedGmId)) {
+                              this.submitWith('guru_mapel_id', this.quickMatches[0].id);
+                          }
                       }
                   }">
                 <input type="hidden" name="tab" value="{{ $activeTab }}">
@@ -89,131 +102,93 @@
                 <input type="hidden" name="filter_mapel_id" value="{{ $selectedFilterMapel ?: '' }}">
                 <input type="hidden" name="guru_mapel_id" value="{{ $gmId ?: '' }}">
 
-                {{-- 1. Searchable Select: Guru --}}
-                <div class="lg:col-span-3 relative"
-                     x-data="{ open: false, q: '', opts: @js($gtkOpts), selected: '{{ $selectedFilterGtk ?: '' }}', get currentLabel() { const f = this.opts.find(o => o.id === this.selected); return f ? f.label : 'Semua Guru'; }, get filtered() { const s = this.q.trim().toLowerCase(); return s ? this.opts.filter(o => o.label.toLowerCase().includes(s)) : this.opts; } }"
-                     @click.outside="open = false">
-                    <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Filter Per Guru</label>
-                    <button type="button" @click="open = !open; if (open) $nextTick(() => $refs.searchInput.focus())"
-                        class="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-800 hover:border-brand-400 dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
-                        <span class="truncate" x-text="currentLabel"></span>
-                        <svg class="size-4 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                    </button>
-                    <div x-cloak x-show="open" class="absolute z-40 mt-1 w-full rounded-xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
-                        <input x-ref="searchInput" type="text" x-model="q" placeholder="Ketik nama guru..."
-                            class="mb-1.5 h-8 w-full rounded-lg border border-gray-200 bg-gray-50 px-2.5 text-xs text-gray-800 focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                        <div class="max-h-56 overflow-y-auto space-y-0.5 text-xs">
-                            <button type="button" @click="open = false; submitWith('filter_gtk_id', '')"
-                                class="flex w-full items-center rounded-lg px-2.5 py-1.5 text-start font-semibold hover:bg-brand-50 dark:hover:bg-brand-500/15 cursor-pointer"
-                                :class="selected === '' ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300' : 'text-gray-700 dark:text-gray-200'">
-                                Semua Guru
-                            </button>
-                            <template x-for="opt in filtered" :key="opt.id">
-                                <button type="button" @click="open = false; submitWith('filter_gtk_id', opt.id)"
-                                    class="flex w-full items-center rounded-lg px-2.5 py-1.5 text-start hover:bg-brand-50 dark:hover:bg-brand-500/15 cursor-pointer"
-                                    :class="selected === opt.id ? 'bg-brand-50 font-bold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300' : 'text-gray-700 dark:text-gray-200'"
-                                    x-text="opt.label"></button>
-                            </template>
-                            <p x-show="filtered.length === 0" class="px-2.5 py-2 text-center text-[11px] text-gray-400">Guru tidak ditemukan</p>
-                        </div>
+                {{-- Filter Otomatis Langsung: Ketik langsung tanpa harus klik dropdown --}}
+                <div class="relative">
+                    <div class="relative">
+                        <span class="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-gray-400">
+                            <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 5.65 5.65a7.5 7.5 0 0 0 11 11Z"/></svg>
+                        </span>
+                        <input type="text" x-model="quickQ" @input.debounce.550ms="onQuickType()"
+                            @keydown.enter.prevent="if (quickMatches.length > 0) submitWith('guru_mapel_id', quickMatches[0].id)"
+                            placeholder="Filter otomatis cepat: ketik nama guru, kelas, atau mata pelajaran..."
+                            class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50/70 ps-9 pe-24 text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white" />
+                        <button type="button" x-cloak x-show="quickQ.trim() !== ''" @click="quickQ = ''"
+                            class="absolute inset-y-0 end-2 my-auto h-7 rounded-lg px-2 text-[11px] font-semibold text-gray-500 hover:bg-gray-200/70 dark:hover:bg-gray-800 cursor-pointer">
+                            Bersihkan
+                        </button>
+                    </div>
+                    <div x-cloak x-show="quickQ.trim() !== ''" class="mt-2 flex flex-wrap gap-1.5">
+                        <template x-for="opt in quickMatches" :key="'qm-' + opt.id">
+                            <button type="button" @click="submitWith('guru_mapel_id', opt.id)"
+                                class="inline-flex items-center rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer"
+                                :class="String(selectedGmId) === String(opt.id) ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-brand-400 hover:bg-brand-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'"
+                                x-text="opt.label"></button>
+                        </template>
+                        <span x-show="quickMatches.length === 0" class="text-[11px] text-gray-400 px-1 py-1">Tidak ada kelas / mapel / guru yang cocok.</span>
                     </div>
                 </div>
 
-                {{-- 2. Searchable Select: Kelas --}}
-                <div class="lg:col-span-2 relative"
-                     x-data="{ open: false, q: '', opts: @js($kelasOpts), selected: '{{ $selectedFilterKelas ?: '' }}', get currentLabel() { const f = this.opts.find(o => o.id === this.selected); return f ? f.label : 'Semua Kelas'; }, get filtered() { const s = this.q.trim().toLowerCase(); return s ? this.opts.filter(o => o.label.toLowerCase().includes(s)) : this.opts; } }"
-                     @click.outside="open = false">
-                    <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Filter Per Kelas</label>
-                    <button type="button" @click="open = !open; if (open) $nextTick(() => $refs.searchInput.focus())"
-                        class="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-800 hover:border-brand-400 dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
-                        <span class="truncate" x-text="currentLabel"></span>
-                        <svg class="size-4 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                    </button>
-                    <div x-cloak x-show="open" class="absolute z-40 mt-1 w-full rounded-xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
-                        <input x-ref="searchInput" type="text" x-model="q" placeholder="Ketik kelas..."
-                            class="mb-1.5 h-8 w-full rounded-lg border border-gray-200 bg-gray-50 px-2.5 text-xs text-gray-800 focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                        <div class="max-h-56 overflow-y-auto space-y-0.5 text-xs">
-                            <button type="button" @click="open = false; submitWith('filter_kelas_id', '')"
-                                class="flex w-full items-center rounded-lg px-2.5 py-1.5 text-start font-semibold hover:bg-brand-50 dark:hover:bg-brand-500/15 cursor-pointer"
-                                :class="selected === '' ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300' : 'text-gray-700 dark:text-gray-200'">
-                                Semua Kelas
-                            </button>
-                            <template x-for="opt in filtered" :key="opt.id">
-                                <button type="button" @click="open = false; submitWith('filter_kelas_id', opt.id)"
-                                    class="flex w-full items-center rounded-lg px-2.5 py-1.5 text-start hover:bg-brand-50 dark:hover:bg-brand-500/15 cursor-pointer"
-                                    :class="selected === opt.id ? 'bg-brand-50 font-bold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300' : 'text-gray-700 dark:text-gray-200'"
-                                    x-text="opt.label"></button>
-                            </template>
-                            <p x-show="filtered.length === 0" class="px-2.5 py-2 text-center text-[11px] text-gray-400">Kelas tidak ditemukan</p>
-                        </div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 items-end">
+                    {{-- 1. Select Otomatis: Guru --}}
+                    <div class="lg:col-span-3">
+                        <label for="erapor-filter-gtk" class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Filter Per Guru (Otomatis)</label>
+                        <select id="erapor-filter-gtk" @change="submitWith('filter_gtk_id', $event.target.value)"
+                            class="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-800 focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
+                            <option value="">Semua Guru ({{ count($gtkOpts) }})</option>
+                            @foreach($gtkOpts as $opt)
+                                <option value="{{ $opt['id'] }}" {{ (string) ($selectedFilterGtk ?? '') === (string) $opt['id'] ? 'selected' : '' }}>{{ $opt['label'] }}</option>
+                            @endforeach
+                        </select>
                     </div>
-                </div>
 
-                {{-- 3. Searchable Select: Mata Pelajaran --}}
-                <div class="lg:col-span-3 relative"
-                     x-data="{ open: false, q: '', opts: @js($mapelOpts), selected: '{{ $selectedFilterMapel ?: '' }}', get currentLabel() { const f = this.opts.find(o => o.id === this.selected); return f ? f.label : 'Semua Mapel'; }, get filtered() { const s = this.q.trim().toLowerCase(); return s ? this.opts.filter(o => o.label.toLowerCase().includes(s)) : this.opts; } }"
-                     @click.outside="open = false">
-                    <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Filter Per Mata Pelajaran</label>
-                    <button type="button" @click="open = !open; if (open) $nextTick(() => $refs.searchInput.focus())"
-                        class="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-800 hover:border-brand-400 dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
-                        <span class="truncate" x-text="currentLabel"></span>
-                        <svg class="size-4 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                    </button>
-                    <div x-cloak x-show="open" class="absolute z-40 mt-1 w-full rounded-xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
-                        <input x-ref="searchInput" type="text" x-model="q" placeholder="Ketik mata pelajaran..."
-                            class="mb-1.5 h-8 w-full rounded-lg border border-gray-200 bg-gray-50 px-2.5 text-xs text-gray-800 focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                        <div class="max-h-56 overflow-y-auto space-y-0.5 text-xs">
-                            <button type="button" @click="open = false; submitWith('filter_mapel_id', '')"
-                                class="flex w-full items-center rounded-lg px-2.5 py-1.5 text-start font-semibold hover:bg-brand-50 dark:hover:bg-brand-500/15 cursor-pointer"
-                                :class="selected === '' ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300' : 'text-gray-700 dark:text-gray-200'">
-                                Semua Mapel
-                            </button>
-                            <template x-for="opt in filtered" :key="opt.id">
-                                <button type="button" @click="open = false; submitWith('filter_mapel_id', opt.id)"
-                                    class="flex w-full items-center rounded-lg px-2.5 py-1.5 text-start hover:bg-brand-50 dark:hover:bg-brand-500/15 cursor-pointer"
-                                    :class="selected === opt.id ? 'bg-brand-50 font-bold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300' : 'text-gray-700 dark:text-gray-200'"
-                                    x-text="opt.label"></button>
-                            </template>
-                            <p x-show="filtered.length === 0" class="px-2.5 py-2 text-center text-[11px] text-gray-400">Mapel tidak ditemukan</p>
-                        </div>
+                    {{-- 2. Select Otomatis: Kelas --}}
+                    <div class="lg:col-span-2">
+                        <label for="erapor-filter-kelas" class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Filter Per Kelas (Otomatis)</label>
+                        <select id="erapor-filter-kelas" @change="submitWith('filter_kelas_id', $event.target.value)"
+                            class="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-800 focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
+                            <option value="">Semua Kelas ({{ count($kelasOpts) }})</option>
+                            @foreach($kelasOpts as $opt)
+                                <option value="{{ $opt['id'] }}" {{ (string) ($selectedFilterKelas ?? '') === (string) $opt['id'] ? 'selected' : '' }}>{{ $opt['label'] }}</option>
+                            @endforeach
+                        </select>
                     </div>
-                </div>
 
-                {{-- 4. Searchable Select: Active Rombel + Mapel Assignment --}}
-                <div class="{{ $hasAdminFilter ? 'lg:col-span-3' : 'lg:col-span-4' }} relative"
-                     x-data="{ open: false, q: '', opts: @js($gmOpts), selected: '{{ $gmId ?: '' }}', get currentLabel() { const f = this.opts.find(o => o.id === this.selected); return f ? f.label : (this.opts.length ? 'Pilih Kelas & Mapel' : 'Tidak ada data cocok'); }, get filtered() { const s = this.q.trim().toLowerCase(); return s ? this.opts.filter(o => o.label.toLowerCase().includes(s)) : this.opts; } }"
-                     @click.outside="open = false">
-                    <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">
-                        Pilih Kelas &amp; Mapel ({{ count($gmOpts) }})
-                    </label>
-                    <button type="button" @click="open = !open; if (open) $nextTick(() => $refs.searchInput.focus())"
-                        class="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-brand-400 bg-brand-50/40 px-3 text-xs font-bold text-brand-900 hover:border-brand-500 dark:border-brand-500/50 dark:bg-brand-500/10 dark:text-white cursor-pointer">
-                        <span class="truncate" x-text="currentLabel"></span>
-                        <svg class="size-4 shrink-0 text-brand-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                    </button>
-                    <div x-cloak x-show="open" class="absolute z-40 mt-1 w-full rounded-xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
-                        <input x-ref="searchInput" type="text" x-model="q" placeholder="Cari kelas / mapel / guru..."
-                            class="mb-1.5 h-8 w-full rounded-lg border border-gray-200 bg-gray-50 px-2.5 text-xs text-gray-800 focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                        <div class="max-h-60 overflow-y-auto space-y-0.5 text-xs">
-                            <template x-for="opt in filtered" :key="opt.id">
-                                <button type="button" @click="open = false; submitWith('guru_mapel_id', opt.id)"
-                                    class="flex w-full items-center rounded-lg px-2.5 py-1.5 text-start hover:bg-brand-50 dark:hover:bg-brand-500/15 cursor-pointer"
-                                    :class="selected === opt.id ? 'bg-brand-50 font-bold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300' : 'text-gray-700 dark:text-gray-200'"
-                                    x-text="opt.label"></button>
-                            </template>
-                            <p x-show="filtered.length === 0" class="px-2.5 py-2 text-center text-[11px] text-gray-400">Tidak ada penugasan cocok</p>
-                        </div>
+                    {{-- 3. Select Otomatis: Mata Pelajaran --}}
+                    <div class="lg:col-span-3">
+                        <label for="erapor-filter-mapel" class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Filter Per Mata Pelajaran (Otomatis)</label>
+                        <select id="erapor-filter-mapel" @change="submitWith('filter_mapel_id', $event.target.value)"
+                            class="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-800 focus:border-brand-500 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
+                            <option value="">Semua Mapel ({{ count($mapelOpts) }})</option>
+                            @foreach($mapelOpts as $opt)
+                                <option value="{{ $opt['id'] }}" {{ (string) ($selectedFilterMapel ?? '') === (string) $opt['id'] ? 'selected' : '' }}>{{ $opt['label'] }}</option>
+                            @endforeach
+                        </select>
                     </div>
-                </div>
 
-                @if($hasAdminFilter)
-                    <div class="lg:col-span-1">
-                        <a href="{{ route($routePrefix . '.index', ['tab' => $activeTab]) }}"
-                           class="inline-flex h-10 w-full items-center justify-center rounded-xl border border-gray-300 bg-gray-50 px-3 text-xs font-bold text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 transition">
-                            Reset
-                        </a>
+                    {{-- 4. Select Otomatis: Active Rombel + Mapel Assignment --}}
+                    <div class="{{ $hasAdminFilter ? 'lg:col-span-3' : 'lg:col-span-4' }}">
+                        <label for="erapor-filter-gm" class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">
+                            Pilih Kelas &amp; Mapel ({{ count($gmOpts) }})
+                        </label>
+                        <select id="erapor-filter-gm" @change="submitWith('guru_mapel_id', $event.target.value)"
+                            class="h-10 w-full rounded-xl border border-brand-400 bg-brand-50/40 px-3 text-xs font-bold text-brand-900 focus:border-brand-500 focus:outline-hidden dark:border-brand-500/50 dark:bg-brand-500/10 dark:text-white cursor-pointer">
+                            @forelse($gmOpts as $opt)
+                                <option value="{{ $opt['id'] }}" {{ (string) ($gmId ?? '') === (string) $opt['id'] ? 'selected' : '' }}>{{ $opt['label'] }}</option>
+                            @empty
+                                <option value="">Tidak ada penugasan cocok</option>
+                            @endforelse
+                        </select>
                     </div>
-                @endif
+
+                    @if($hasAdminFilter)
+                        <div class="lg:col-span-1">
+                            <a href="{{ route($routePrefix . '.index', ['tab' => $activeTab]) }}"
+                               class="inline-flex h-10 w-full items-center justify-center rounded-xl border border-gray-300 bg-gray-50 px-3 text-xs font-bold text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 transition">
+                                Reset
+                            </a>
+                        </div>
+                    @endif
+                </div>
             </form>
         @endif
 

@@ -29,12 +29,36 @@ class PortalNotificationService
         }
 
         $role = strtolower(session('current_role', $user->role ?? 'admin'));
+        return $this->forUser($user, $role);
+    }
+
+    public function forUser($user, ?string $role = null): array
+    {
+        if (!$user) {
+            return [];
+        }
+
+        $role = strtolower(trim((string) ($role ?? $user->role ?? 'admin')));
         $isAdmin = in_array($role, ['admin', 'operator', 'superadmin'], true);
         $isSiswa = ($role === 'siswa');
-        $today = now()->toDateString();
-        $nowTime = now()->format('H:i:s');
+        $now = now();
+        $today = $now->toDateString();
+        $nowTime = $now->format('H:i:s');
         $hariMap = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
-        $hariIni = $hariMap[(int) now()->format('N')] ?? 'Senin';
+        $hariIni = $hariMap[(int) $now->format('N')] ?? 'Senin';
+        $activeYear = function_exists('official_school_year') ? official_school_year() : null;
+        $activeYearId = $activeYear?->id;
+
+        $jamPulangMulai = '13:00:00';
+        try {
+            if (Schema::hasTable('absensi_settings')) {
+                $absSetting = DB::table('absensi_settings')->orderByDesc('id')->first();
+                if (!empty($absSetting->jam_pulang_mulai)) {
+                    $jamPulangMulai = (string) $absSetting->jam_pulang_mulai;
+                }
+            }
+        } catch (\Throwable) {
+        }
 
         $items = [];
 
@@ -123,16 +147,23 @@ class PortalNotificationService
                 $gtk = $this->resolveGtkForUser($user);
 
                 if ($gtk) {
-                    // 2a. Pengingat Belum Absen Masuk Hari Ini (Senin - Jumat, 5 hari sekolah)
-                    if (Schema::hasTable('absensi') && !in_array($hariIni, ['Sabtu', 'Minggu'], true)) {
-                        $hasMasuk = DB::table('absensi')
+                    $isDinasLuar = Schema::hasTable('dinas_luar')
+                        && DB::table('dinas_luar')
                             ->where('id_gtk', $gtk->id)
-                            ->where('tanggal', $today)
-                            ->where('jenis', 'Masuk')
+                            ->where('tanggal_mulai', '<=', $today)
+                            ->where('tanggal_selesai', '>=', $today)
                             ->exists();
 
-                        if (!$hasMasuk) {
+                    // 2a. Pengingat Belum Absen Masuk & Pulang Hari Ini (Senin - Jumat, 5 hari sekolah)
+                    if (Schema::hasTable('absensi') && !in_array($hariIni, ['Sabtu', 'Minggu'], true) && !$isDinasLuar) {
+                        $hasAnyToday = DB::table('absensi')
+                            ->where('id_gtk', $gtk->id)
+                            ->where('tanggal', $today)
+                            ->exists();
+
+                        if (!$hasAnyToday) {
                             $items[] = [
+                                'notif_key' => "gtk_absen_masuk_{$today}_{$gtk->id}",
                                 'type' => 'warning',
                                 'title' => 'Anda Belum Absen Masuk Hari Ini',
                                 'desc' => 'Presensi masuk tanggal ' . format_tanggal_indo($today) . ' belum tercatat. Segera lakukan absensi mandiri.',
@@ -142,28 +173,66 @@ class PortalNotificationService
                                 'action_label' => 'Absen Sekarang',
                                 'time' => 'Hari ini',
                             ];
+                        } elseif ($nowTime >= $jamPulangMulai) {
+                            $hasMasuk = DB::table('absensi')
+                                ->where('id_gtk', $gtk->id)
+                                ->where('tanggal', $today)
+                                ->where('jenis', 'Masuk')
+                                ->exists();
+                            $hasPulang = DB::table('absensi')
+                                ->where('id_gtk', $gtk->id)
+                                ->where('tanggal', $today)
+                                ->where('jenis', 'Pulang')
+                                ->exists();
+                            if ($hasMasuk && !$hasPulang) {
+                                $items[] = [
+                                    'notif_key' => "gtk_absen_pulang_{$today}_{$gtk->id}",
+                                    'type' => 'warning',
+                                    'title' => 'Pengingat Absen Pulang Hari Ini',
+                                    'desc' => 'Jam kerja hari ini sudah memasuki waktu pulang. Jangan lupa melakukan presensi pulang sebelum meninggalkan sekolah.',
+                                    'tag' => 'Absensi',
+                                    'badge' => 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400',
+                                    'url' => url('gtk/absensi'),
+                                    'action_label' => 'Absen Pulang',
+                                    'time' => 'Sore ini',
+                                ];
+                            }
                         }
                     }
 
-                    // 2b. Pengingat Jadwal Mengajar Hari Ini & Jurnal Belum Diisi
+                    // 2b. Pengingat Jadwal Mengajar Hari Ini & Jurnal Belum Diisi (difilter ke Tahun Ajaran aktif)
                     if (Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
                         $todaySchedules = DB::table('jadwal_pelajaran')
                             ->join('guru_mapel', 'guru_mapel.id', '=', 'jadwal_pelajaran.guru_mapel_id')
                             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
                             ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
                             ->where('guru_mapel.gtk_id', $gtk->id)
+                            ->when($activeYearId && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('guru_mapel.tahun_ajaran_id', $activeYearId))
                             ->where('jadwal_pelajaran.hari', $hariIni)
-                            ->select('jadwal_pelajaran.jam_mulai', 'jadwal_pelajaran.jam_selesai', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas')
+                            ->select('jadwal_pelajaran.id', 'jadwal_pelajaran.jam_mulai', 'jadwal_pelajaran.jam_selesai', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas')
                             ->orderBy('jadwal_pelajaran.jam_mulai')
                             ->get();
 
-                        foreach ($todaySchedules->take(3) as $sch) {
+                        foreach ($todaySchedules->take(6) as $sch) {
                             $mulai = substr((string) ($sch->jam_mulai ?? ''), 0, 5);
                             $selesai = substr((string) ($sch->jam_selesai ?? ''), 0, 5);
                             $isOngoing = $nowTime >= ($sch->jam_mulai ?? '00:00:00') && $nowTime <= ($sch->jam_selesai ?? '23:59:59');
+                            $isSoon = false;
+                            if (!empty($sch->jam_mulai)) {
+                                $startSec = strtotime($today . ' ' . $sch->jam_mulai);
+                                $nowSec = strtotime($today . ' ' . $nowTime);
+                                if ($startSec !== false && $nowSec !== false) {
+                                    $diffMin = ($startSec - $nowSec) / 60;
+                                    $isSoon = $diffMin > 0 && $diffMin <= 15;
+                                }
+                            }
+                            $prefix = $isSoon
+                                ? 'Segera Masuk Kelas: '
+                                : ($isOngoing ? 'Sedang Berlangsung: ' : 'Jadwal Mengajar Hari Ini: ');
                             $items[] = [
-                                'type' => $isOngoing ? 'warning' : 'info',
-                                'title' => ($isOngoing ? 'Sedang Berlangsung: ' : 'Jadwal Mengajar Hari Ini: ') . ($sch->nama_mapel ?: 'Mapel'),
+                                'notif_key' => "gtk_jadwal_{$today}_{$sch->id}" . ($isSoon ? '_soon' : ($isOngoing ? '_live' : '')),
+                                'type' => ($isOngoing || $isSoon) ? 'warning' : 'info',
+                                'title' => $prefix . ($sch->nama_mapel ?: 'Mapel'),
                                 'desc' => 'Anda dijadwalkan masuk mengajar di kelas ' . ($sch->nama_kelas ?: '-') . " pukul {$mulai} - {$selesai}.",
                                 'tag' => 'Jadwal KBM',
                                 'badge' => 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400',
@@ -180,6 +249,7 @@ class PortalNotificationService
                                 ->count();
                             if ($jurnalToday === 0) {
                                 $items[] = [
+                                    'notif_key' => "gtk_jurnal_empty_{$today}_{$gtk->id}",
                                     'type' => 'warning',
                                     'title' => 'Jurnal Mengajar Hari Ini Belum Diisi',
                                     'desc' => 'Anda memiliki ' . $todaySchedules->count() . ' sesi mengajar hari ini (' . $hariIni . '), namun belum ada catatan jurnal KBM.',
@@ -285,9 +355,10 @@ class PortalNotificationService
                 }
 
                 if ($siswaId && Schema::hasTable('absensi') && !in_array($hariIni, ['Sabtu', 'Minggu'], true)) {
-                    $hasMasuk = DB::table('absensi')->where('id_siswa', $siswaId)->where('tanggal', $today)->where('jenis', 'Masuk')->exists();
-                    if (!$hasMasuk) {
+                    $hasAnyToday = DB::table('absensi')->where('id_siswa', $siswaId)->where('tanggal', $today)->exists();
+                    if (!$hasAnyToday) {
                         $items[] = [
+                            'notif_key' => "siswa_absen_masuk_{$today}_{$siswaId}",
                             'type' => 'warning',
                             'title' => 'Anda Belum Absen Masuk Hari Ini',
                             'desc' => 'Segera kirim presensi masuk agar kehadiran Anda hari ini tercatat.',
@@ -296,6 +367,66 @@ class PortalNotificationService
                             'url' => url('siswa/absensi'),
                             'action_label' => 'Absen Sekarang',
                             'time' => 'Hari ini',
+                        ];
+                    } elseif ($nowTime >= $jamPulangMulai) {
+                        $hasMasuk = DB::table('absensi')->where('id_siswa', $siswaId)->where('tanggal', $today)->where('jenis', 'Masuk')->exists();
+                        $hasPulang = DB::table('absensi')->where('id_siswa', $siswaId)->where('tanggal', $today)->where('jenis', 'Pulang')->exists();
+                        if ($hasMasuk && !$hasPulang) {
+                            $items[] = [
+                                'notif_key' => "siswa_absen_pulang_{$today}_{$siswaId}",
+                                'type' => 'warning',
+                                'title' => 'Pengingat Absen Pulang Sekolah',
+                                'desc' => 'Sudah memasuki jam pulang sekolah. Lakukan absen pulang sebelum meninggalkan lingkungan sekolah.',
+                                'tag' => 'Absensi',
+                                'badge' => 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400',
+                                'url' => url('siswa/absensi'),
+                                'action_label' => 'Absen Pulang',
+                                'time' => 'Sore ini',
+                            ];
+                        }
+                    }
+                }
+
+                // 4a-bis. Jadwal Pelajaran Siswa Hari Ini (difilter ke kelas & TA aktif siswa)
+                $siswaKelasId = (int) ($activeSiswa?->id_kelas ?? 0);
+                if ($siswaKelasId > 0 && !in_array($hariIni, ['Sabtu', 'Minggu'], true) && Schema::hasTable('jadwal_pelajaran') && Schema::hasTable('guru_mapel')) {
+                    $siswaSchedules = DB::table('jadwal_pelajaran as jp')
+                        ->join('guru_mapel as gm', 'gm.id', '=', 'jp.guru_mapel_id')
+                        ->leftJoin('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
+                        ->leftJoin('gtk', 'gtk.id', '=', 'gm.gtk_id')
+                        ->where('gm.kelas_id', $siswaKelasId)
+                        ->when($activeYearId && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('gm.tahun_ajaran_id', $activeYearId))
+                        ->where('jp.hari', $hariIni)
+                        ->select('jp.id', 'jp.jam_mulai', 'jp.jam_selesai', 'mp.nama as nama_mapel', 'gtk.nama as nama_guru')
+                        ->orderBy('jp.jam_mulai')
+                        ->get();
+
+                    foreach ($siswaSchedules->take(4) as $sc) {
+                        $mulai = substr((string) ($sc->jam_mulai ?? ''), 0, 5);
+                        $selesai = substr((string) ($sc->jam_selesai ?? ''), 0, 5);
+                        $isOngoing = $nowTime >= ($sc->jam_mulai ?? '00:00:00') && $nowTime <= ($sc->jam_selesai ?? '23:59:59');
+                        $isSoon = false;
+                        if (!empty($sc->jam_mulai)) {
+                            $startSec = strtotime($today . ' ' . $sc->jam_mulai);
+                            $nowSec = strtotime($today . ' ' . $nowTime);
+                            if ($startSec !== false && $nowSec !== false) {
+                                $diffMin = ($startSec - $nowSec) / 60;
+                                $isSoon = $diffMin > 0 && $diffMin <= 15;
+                            }
+                        }
+                        $prefix = $isSoon
+                            ? 'Pelajaran Segera Dimulai: '
+                            : ($isOngoing ? 'Pelajaran Berlangsung: ' : 'Jadwal Hari Ini: ');
+                        $items[] = [
+                            'notif_key' => "siswa_jadwal_{$today}_{$sc->id}" . ($isSoon ? '_soon' : ($isOngoing ? '_live' : '')),
+                            'type' => ($isSoon || $isOngoing) ? 'warning' : 'info',
+                            'title' => $prefix . ($sc->nama_mapel ?: 'Mata Pelajaran'),
+                            'desc' => "Pukul {$mulai} - {$selesai}" . (!empty($sc->nama_guru) ? " • Guru: {$sc->nama_guru}" : ''),
+                            'tag' => 'Jadwal Pelajaran',
+                            'badge' => 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400',
+                            'url' => url('siswa/jadwal'),
+                            'action_label' => 'Lihat Jadwal',
+                            'time' => "{$hariIni}, {$mulai}",
                         ];
                     }
                 }
@@ -370,7 +501,28 @@ class PortalNotificationService
                 }
 
                 if (Schema::hasTable('materi_belajar')) {
-                    $cnt = DB::table('materi_belajar')->where('created_at', '>=', now()->subDays(7))->count();
+                    $materiCntQuery = DB::table('materi_belajar')
+                        ->where('created_at', '>=', now()->subDays(7))
+                        ->when($activeYearId && Schema::hasColumn('materi_belajar', 'tahun_ajaran_id'), fn ($q) => $q->where(fn ($w) => $w->where('tahun_ajaran_id', $activeYearId)->orWhereNull('tahun_ajaran_id')));
+                    if ($siswaKelasId > 0) {
+                        $allowedMapelIds = Schema::hasTable('guru_mapel')
+                            ? DB::table('guru_mapel')
+                                ->where('kelas_id', $siswaKelasId)
+                                ->when($activeYearId && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+                                ->pluck('mata_pelajaran_id')
+                                ->all()
+                            : [];
+                        $materiCntQuery->where(function ($q) use ($siswaKelasId, $allowedMapelIds) {
+                            $q->where('kelas_id', $siswaKelasId)
+                              ->orWhere(function ($sub) use ($allowedMapelIds) {
+                                  $sub->whereNull('kelas_id');
+                                  if (!empty($allowedMapelIds)) {
+                                      $sub->whereIn('mata_pelajaran_id', $allowedMapelIds);
+                                  }
+                              });
+                        });
+                    }
+                    $cnt = $materiCntQuery->count();
                     if ($cnt > 0) {
                         $items[] = [
                             'type' => 'info',

@@ -605,10 +605,48 @@ class PublicSiteData
                 $table = ['facilities' => 'facilities', 'extracurriculars' => 'extracurriculars', 'achievements' => 'achievements'][$page];
                 $data['title'] = ['facilities' => 'Fasilitas Sekolah', 'extracurriculars' => 'Ekstrakurikuler', 'achievements' => 'Prestasi Sekolah'][$page];
                 $data['items'] = $this->rows($table, fn ($q) => $q->orderByDesc('created_at'));
+
+                $ekskulBdcMap = [];
+                $stripSchoolYearSuffix = static fn (?string $text): string => trim((string) preg_replace('/\s*\(?\s*20\d{2}\s*\/\s*20\d{2}(?:\s+(?:Ganjil|Genap|Semester\s+\d+))?\s*\)?/i', '', (string) $text));
+                if ($page === 'extracurriculars') {
+                    if (Schema::hasTable('settings')) {
+                        $rawMap = DB::table('settings')->where('setting_key', 'ekskul_bdc_members_map')->value('value');
+                        $decodedMap = json_decode((string) $rawMap, true);
+                        if (is_array($decodedMap)) {
+                            $ekskulBdcMap = $decodedMap;
+                        }
+                    }
+                    $data['items'] = $data['items']->map(function ($it) use ($ekskulBdcMap, $stripSchoolYearSuffix) {
+                        $clean = clone $it;
+                        if (isset($clean->description)) {
+                            $clean->description = $stripSchoolYearSuffix((string) $clean->description);
+                        }
+                        if (isset($clean->year)) {
+                            $clean->year = null;
+                        }
+                        $k = mb_strtolower(trim((string) ($clean->name ?? '')));
+                        if (isset($ekskulBdcMap[$k])) {
+                            $clean->pembina_name = $ekskulBdcMap[$k]['pembina_name'] ?? null;
+                            $clean->member_count = (int) ($ekskulBdcMap[$k]['member_count'] ?? 0);
+                        }
+                        return $clean;
+                    });
+                }
+
                 if ($parameter) {
                     $data['record'] = DB::table($table)->where('slug', $parameter)->first();
                     abort_unless($data['record'], 404);
                     $data['title'] = $data['record']->name;
+                    if ($page === 'extracurriculars') {
+                        if (isset($data['record']->description)) {
+                            $data['record']->description = $stripSchoolYearSuffix((string) $data['record']->description);
+                        }
+                        if (isset($data['record']->year)) {
+                            $data['record']->year = null;
+                        }
+                        $k = mb_strtolower(trim((string) ($data['record']->name ?? '')));
+                        $data['ekskulBdc'] = $ekskulBdcMap[$k] ?? null;
+                    }
                     $imageTable = ['facilities' => 'facility_images', 'extracurriculars' => 'extracurricular_images', 'achievements' => 'achievement_images'][$page];
                     $foreignKey = ['facilities' => 'facility_id', 'extracurriculars' => 'extracurricular_id', 'achievements' => 'achievement_id'][$page];
                     $data['items'] = $this->rows($imageTable, fn ($q) => $q->where($foreignKey, $data['record']->id));

@@ -78,8 +78,8 @@
                     </label>
                     <select name="status" required
                         class="w-full h-11 rounded-xl border border-gray-200 bg-white px-3.5 text-xs sm:text-sm text-gray-800 shadow-theme-xs focus:border-brand-500 focus:outline-hidden dark:border-gray-800 dark:bg-gray-900 dark:text-white cursor-pointer">
-                        <option value="Active" {{ old('status', $tahun->status ?? 'Active') === 'Active' ? 'selected' : '' }}>Active (Aktif)</option>
-                        <option value="Inactive" {{ old('status', $tahun->status ?? '') === 'Inactive' ? 'selected' : '' }}>Inactive (Tidak Aktif)</option>
+                        <option value="Active" {{ old('status', $tahun->status ?? 'Active') === 'Active' ? 'selected' : '' }}>Aktif</option>
+                        <option value="Inactive" {{ old('status', $tahun->status ?? '') === 'Inactive' ? 'selected' : '' }}>Nonaktif</option>
                     </select>
                 </div>
             </div>

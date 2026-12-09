@@ -72,7 +72,13 @@ class SchoolInfoController extends Controller
             $query->where(fn ($q) => $q->where('name', 'like', "%{$kw}%")->orWhere('email', 'like', "%{$kw}%")->orWhere('message', 'like', "%{$kw}%"));
         }
         if ($request->filled('status')) {
-            $query->where('status', $request->status);
+            if ($request->status === 'Show') {
+                $query->whereIn(DB::raw("LOWER(COALESCE(status, 'show'))"), ['show', 'approved', 'aktif', 'active']);
+            } elseif ($request->status === 'Hidden') {
+                $query->whereIn(DB::raw("LOWER(COALESCE(status, ''))"), ['hidden', 'hide', 'nonaktif', 'inactive']);
+            } else {
+                $query->where('status', $request->status);
+            }
         }
         $guestbooks = $query->orderBy('id', 'desc')->paginate(10)->withQueryString();
 
@@ -110,7 +116,9 @@ class SchoolInfoController extends Controller
         }
         if ($request->filled('status')) {
             if ($request->status === 'Baru') {
-                $query->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'Dibaca'));
+                $query->where(fn ($q) => $q->whereNull('status')->orWhereNotIn(DB::raw('LOWER(status)'), ['dibaca', 'read']));
+            } elseif ($request->status === 'Dibaca') {
+                $query->whereIn(DB::raw("LOWER(COALESCE(status, ''))"), ['dibaca', 'read']);
             } else {
                 $query->where('status', $request->status);
             }

@@ -57,15 +57,16 @@
                                 <div class="font-semibold text-gray-800 dark:text-white">{{ $c->subject ?: '-' }}</div>
                                 <p class="text-xs text-gray-600 dark:text-gray-300 mt-0.5 line-clamp-2">{{ $c->message }}</p>
                             </td>
+                            @php $isRead = in_array(strtolower($c->status ?? ''), ['dibaca', 'read'], true); @endphp
                             <td class="py-3 px-4 text-center">
-                                <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold {{ strtolower($c->status ?? '') === 'dibaca' ? 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400' : 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300' }}">{{ $c->status ?: 'Baru' }}</span>
+                                <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $isRead ? 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400' : 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300' }}">{{ $isRead ? 'Dibaca' : 'Belum Dibaca' }}</span>
                             </td>
                             <td class="py-3 px-4 text-center">
                                 <div class="flex items-center justify-center gap-1.5">
                                     <button type="button" @click="activeMsg = @js(['name' => $c->name, 'email' => $c->email, 'whatsapp' => $c->whatsapp ?? '', 'subject' => $c->subject ?: '-', 'message' => $c->message, 'date' => $c->created_at ? format_tanggal_indo($c->created_at, true) : '-']); detailModal = true"
                                         class="px-2.5 py-1 rounded-lg text-xs font-semibold border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">Baca</button>
-                                    @if(strtolower($c->status ?? '') !== 'dibaca')
-                                        <form action="{{ route('admin.kontak.read', $c->id) }}" method="POST">@csrf<button type="submit" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-brand-50 text-brand-600 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">Dibaca</button></form>
+                                    @if(!$isRead)
+                                        <form action="{{ route('admin.kontak.read', $c->id) }}" method="POST">@csrf<button type="submit" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-brand-50 text-brand-600 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">Tandai Dibaca</button></form>
                                     @endif
                                     <form action="{{ route('admin.kontak.delete', $c->id) }}" method="POST" onsubmit="return confirm('Hapus pesan ini?')">@csrf<button type="submit" class="inline-flex size-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-error-600 hover:bg-error-50 dark:border-gray-700 dark:bg-gray-800 cursor-pointer"><x-svg.trash class="size-4" /></button></form>
                                 </div>

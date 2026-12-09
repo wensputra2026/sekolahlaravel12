@@ -2868,7 +2868,7 @@ class BenlutuDataCenterSyncService
             $memberCount = count($members);
             $totalMembers += $memberCount;
 
-            $autoDesc = "Pembina: {$pembina} • Anggota aktif: {$memberCount} siswa" . ($semester !== '' ? " ({$semester})" : '') . '.';
+            $autoDesc = "Pembina: {$pembina} • Anggota aktif: {$memberCount} siswa.";
 
             $lowerKey = mb_strtolower($name);
             $existing = $existingByLower[$lowerKey] ?? null;

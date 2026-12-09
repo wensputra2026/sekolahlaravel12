@@ -46,7 +46,11 @@
                     <div class="p-4 flex items-center justify-between gap-3">
                         <div class="min-w-0">
                             <div class="font-semibold text-sm text-gray-800 dark:text-white truncate">{{ $pr->nama_program }}</div>
-                            <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $pr->kategori ?: '-' }} &bull; <span class="font-semibold">{{ $pr->status ?: 'Pending' }}</span></div>
+                            @php
+                                $stRaw = strtolower(trim((string) ($pr->status ?? '')));
+                                $stLabel = in_array($stRaw, ['approved', 'disetujui'], true) ? 'Disetujui' : (in_array($stRaw, ['rejected', 'ditolak'], true) ? 'Ditolak' : 'Menunggu');
+                            @endphp
+                            <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $pr->kategori ?: '-' }} &bull; <span class="font-semibold">{{ $stLabel }}</span></div>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             <form method="POST" action="{{ url('gtk/kepala-sekolah/validasi-dokumen/program/' . $pr->id) }}">

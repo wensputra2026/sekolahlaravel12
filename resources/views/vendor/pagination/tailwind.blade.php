@@ -25,11 +25,11 @@
                 {{-- "Three Dots" Separator / More pages --}}
                 @if (is_string($element))
                     <li>
-                        <span class="inline-flex size-10 shrink-0 items-center justify-center text-sm font-medium text-gray-500 dark:text-gray-400" aria-label="More pages">
+                        <span class="inline-flex size-10 shrink-0 items-center justify-center text-sm font-medium text-gray-500 dark:text-gray-400" aria-label="Halaman lainnya">
                             <svg class="size-5" viewBox="0 0 20 20" fill="none">
                                 <path d="M6 10a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm5.5 0a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm5.5 0a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z" fill="currentColor"/>
                             </svg>
-                            <span class="sr-only">More pages</span>
+                            <span class="sr-only">Halaman lainnya</span>
                         </span>
                     </li>
                 @endif
