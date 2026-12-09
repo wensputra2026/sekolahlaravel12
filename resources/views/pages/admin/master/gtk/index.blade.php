@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="space-y-6" x-data="{ copyModalOpen: false, dapodikModalOpen: false }" @keydown.escape.window="copyModalOpen = false; dapodikModalOpen = false">
+<div class="space-y-6" x-data="{ copyModalOpen: false }" @keydown.escape.window="copyModalOpen = false">
 
     <!-- Page Header & Breadcrumb -->
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -64,20 +64,10 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
-                    <a href="{{ route('admin.master.gtk.import_view') }}"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-success-200 bg-success-50 px-3 py-2 text-xs font-semibold text-success-700 hover:bg-success-100 dark:border-success-500/20 dark:bg-success-500/10 dark:text-success-300 transition">
-                        <x-svg.upload class="size-3.5" />
-                        <span>Import Excel</span>
-                    </a>
                     <button type="button" @click="copyModalOpen = true"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-blue-light-200 bg-blue-light-50 px-3 py-2 text-xs font-semibold text-blue-light-700 hover:bg-blue-light-100 dark:border-blue-light-500/20 dark:bg-blue-light-500/10 dark:text-blue-light-300 transition cursor-pointer">
                         <x-svg.copy class="size-3.5" />
                         <span>Salin Data</span>
-                    </button>
-                    <button type="button" @click="dapodikModalOpen = true"
-                        class="inline-flex items-center gap-1.5 rounded-xl bg-success-600 px-3 py-2 text-xs font-semibold text-white hover:bg-success-700 transition cursor-pointer">
-                        <x-svg.history class="size-3.5" />
-                        <span>Sinkron Dapodik</span>
                     </button>
                     <a href="{{ route('admin.master.gtk.create', ['page_gtk' => $gtk->currentPage()]) }}"
                         class="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-4 py-2 text-xs font-semibold text-white shadow-theme-xs hover:bg-brand-600 focus:outline-hidden transition-all">
@@ -343,44 +333,6 @@
                             class="rounded-xl bg-brand-500 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-600 cursor-pointer">
                         Salin Data
                     </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Modal Sinkronisasi Dapodik GTK -->
-    <div x-show="dapodikModalOpen" x-cloak class="fixed inset-0 z-99999 flex items-center justify-center bg-gray-900/55 p-4 backdrop-blur-xs">
-        <div @click.outside="dapodikModalOpen = false" class="w-full max-w-lg rounded-2xl border border-gray-200 bg-white shadow-theme-xl dark:border-gray-800 dark:bg-gray-900 overflow-hidden">
-            <div class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-800">
-                <div>
-                    <h3 class="text-base font-bold text-gray-800 dark:text-white/90">Sinkronisasi Data GTK dari Dapodik</h3>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Mendukung <code>daftar-guru-*.xlsx</code> dan <code>formulir_ptk_*.xlsx</code> (upsert by NIP/NUPTK/NIK).</p>
-                </div>
-                <button type="button" @click="dapodikModalOpen = false" class="text-gray-400 hover:text-gray-600 cursor-pointer"><x-svg.x class="size-5" /></button>
-            </div>
-            <form action="{{ route('admin.master.gtk.sync_dapodik') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-4">
-                @csrf
-                <div>
-                    <label class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">File Excel Export Dapodik *</label>
-                    <input type="file" name="file_excel" accept=".xlsx,.xls,.csv" required
-                        class="block w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 file:me-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300" />
-                </div>
-                <div>
-                    <label class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">Jenis File</label>
-                    <select name="mode" class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                        <option value="auto">Otomatis Deteksi (Direkomendasikan)</option>
-                        <option value="gtk">Daftar Guru / PTK (daftar-guru)</option>
-                        <option value="formulir_ptk">Formulir PTK Individu (formulir_ptk)</option>
-                    </select>
-                </div>
-                <label class="flex items-center gap-2.5 text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
-                    <input type="checkbox" name="create_users" value="1" class="size-4 rounded border-gray-300 text-brand-600" />
-                    <span>Otomatis buat akun login portal GTK bagi PTK baru</span>
-                </label>
-                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 pt-4 dark:border-gray-800">
-                    <button type="button" @click="dapodikModalOpen = false" class="rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600 dark:border-gray-700 dark:text-gray-300 cursor-pointer">Batal</button>
-                    <button type="submit" name="action_mode" value="preview" class="rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">Simulasi Preview</button>
-                    <button type="submit" name="action_mode" value="commit" class="rounded-xl bg-success-600 px-5 py-2 text-xs font-semibold text-white hover:bg-success-700 cursor-pointer">Sinkronkan Sekarang</button>
                 </div>
             </form>
         </div>
