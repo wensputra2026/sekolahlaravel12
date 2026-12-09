@@ -38,8 +38,14 @@ trait HandlesGtkProfileDashboard
 
         $stats = [
             'jadwal' => DB::table('jadwal_pelajaran')->whereIn('guru_mapel_id', $guruMapelIds)->count(),
-            'jurnal' => DB::table('jurnal_mengajar')->where('gtk_id', $gtkId)->count(),
-            'materi' => DB::table('materi_belajar')->where('gtk_id', $gtkId)->count(),
+            'jurnal' => DB::table('jurnal_mengajar')
+                ->where('gtk_id', $gtkId)
+                ->when($activeYear, fn ($q) => $q->whereIn('guru_mapel_id', $guruMapelIds))
+                ->count(),
+            'materi' => DB::table('materi_belajar')
+                ->where('gtk_id', $gtkId)
+                ->when($activeYear && Schema::hasColumn('materi_belajar', 'tahun_ajaran_id'), fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id)->orWhereNull('tahun_ajaran_id')))
+                ->count(),
             'perangkat' => DB::table('perangkat_pembelajaran')
                 ->where('gtk_id', $gtkId)
                 ->when($activeYear, fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id)->orWhereNull('tahun_ajaran_id')))
@@ -52,7 +58,7 @@ trait HandlesGtkProfileDashboard
             'absensi_bulan' => DB::table('absensi')->where('id_gtk', $gtkId)->whereMonth('tanggal', now()->month)->whereYear('tanggal', now()->year)->count(),
         ];
 
-        $assignedTasks = $this->getAssignedTasks($gtkId);
+        $assignedTasks = $this->getAssignedTasks($gtkId, $activeYear?->id);
 
         $teachingAssignments = DB::table('jadwal_pelajaran')
             ->join('guru_mapel', 'guru_mapel.id', '=', 'jadwal_pelajaran.guru_mapel_id')
@@ -77,7 +83,11 @@ trait HandlesGtkProfileDashboard
 
         $isWaliKelas = $waliKelasRow !== null || $assignedTasks->contains(fn ($t) => in_array(strtolower($t->slug ?? ''), ['wali_kelas', 'wali-kelas'], true));
         $jumlahSiswaBinaan = $waliKelasRow
-            ? DB::table('siswa')->where('id_kelas', $waliKelasRow->id)->where('status', 'Aktif')->count()
+            ? DB::table('siswa')
+                ->where('id_kelas', $waliKelasRow->id)
+                ->where('status', 'Aktif')
+                ->when($activeYear && Schema::hasColumn('siswa', 'school_year_id'), fn ($q) => $q->where('school_year_id', $activeYear->id))
+                ->count()
             : 0;
 
         $todayLogs = DB::table('absensi')
@@ -464,16 +474,26 @@ trait HandlesGtkProfileDashboard
         return redirect()->back()->with('success', 'Materi belajar berhasil dihapus.');
     }
 
-    private function getAssignedTasks(int $gtkId)
+    private function getAssignedTasks(int $gtkId, ?int $activeYearId = null)
     {
         if (!$gtkId || !Schema::hasTable('gtk_tugas') || !Schema::hasTable('tugas_tambahan')) {
             return collect();
         }
 
-        return DB::table('gtk_tugas')
+        $query = DB::table('gtk_tugas')
             ->join('tugas_tambahan', 'tugas_tambahan.id', '=', 'gtk_tugas.tugas_tambahan_id')
-            ->where('gtk_tugas.gtk_id', $gtkId)
-            ->select('tugas_tambahan.*')
+            ->where('gtk_tugas.gtk_id', $gtkId);
+
+        if ($activeYearId && Schema::hasColumn('gtk_tugas', 'tahun_ajaran_id')) {
+            $hasActiveTasks = (clone $query)->where('gtk_tugas.tahun_ajaran_id', $activeYearId)->exists();
+            if ($hasActiveTasks) {
+                $query->where('gtk_tugas.tahun_ajaran_id', $activeYearId);
+            } else {
+                $query->where(fn ($q) => $q->whereNull('gtk_tugas.tahun_ajaran_id')->orWhere('gtk_tugas.tahun_ajaran_id', $activeYearId));
+            }
+        }
+
+        return $query->select('tugas_tambahan.*')
             ->distinct()
             ->get();
     }

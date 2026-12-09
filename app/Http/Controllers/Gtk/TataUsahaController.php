@@ -861,9 +861,11 @@ class TataUsahaController extends Controller
 
     public function kartuPelajar(Request $request)
     {
+        $activeYearId = function_exists('active_school_year') ? active_school_year()?->id : null;
         $query = DB::table('siswa')
             ->leftJoin('kelas', 'kelas.id', '=', 'siswa.id_kelas')
             ->where('siswa.status', 'Aktif')
+            ->when($activeYearId && \Illuminate\Support\Facades\Schema::hasColumn('siswa', 'school_year_id'), fn ($q) => $q->where('siswa.school_year_id', $activeYearId))
             ->select('siswa.*', 'kelas.nama as nama_kelas');
 
         if ($request->filled('kelas_id')) {
@@ -874,7 +876,11 @@ class TataUsahaController extends Controller
             $query->where(fn ($q) => $q->where('siswa.nama', 'like', "%{$kw}%")->orWhere('siswa.nisn', 'like', "%{$kw}%")->orWhere('siswa.nipd', 'like', "%{$kw}%"));
         }
 
-        $kelasOpts = DB::table('kelas')->orderBy('nama')->pluck('nama', 'id')->toArray();
+        $kelasOpts = DB::table('kelas')
+            ->when($activeYearId && \Illuminate\Support\Facades\Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+            ->orderBy('nama')
+            ->pluck('nama', 'id')
+            ->toArray();
         $school = DB::table('school_identity')->first();
         $bgDepan = file_exists(public_path('uploads/kartu/kartu_pelajar_depan.png')) ? 'uploads/kartu/kartu_pelajar_depan.png' : null;
         $bgBelakang = file_exists(public_path('uploads/kartu/kartu_pelajar_belakang.png')) ? 'uploads/kartu/kartu_pelajar_belakang.png' : null;

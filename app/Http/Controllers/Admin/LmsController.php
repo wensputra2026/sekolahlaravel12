@@ -11,10 +11,16 @@ class LmsController extends Controller
 {
     public function index(Request $request)
     {
+        $activeYear = function_exists('active_school_year') ? active_school_year() : null;
+        $activeYearId = $activeYear?->id;
+        $hasMateriTa = Schema::hasColumn('materi_belajar', 'tahun_ajaran_id');
+        $hasKelasTa = Schema::hasColumn('kelas', 'tahun_ajaran_id');
+
         $query = DB::table('materi_belajar')
             ->leftJoin('gtk', 'gtk.id', '=', 'materi_belajar.gtk_id')
             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'materi_belajar.mata_pelajaran_id')
             ->leftJoin('kelas', 'kelas.id', '=', 'materi_belajar.kelas_id')
+            ->when($activeYearId && $hasMateriTa, fn ($q) => $q->where(fn ($sub) => $sub->where('materi_belajar.tahun_ajaran_id', $activeYearId)->orWhereNull('materi_belajar.tahun_ajaran_id')))
             ->select(
                 'materi_belajar.*',
                 'gtk.nama as nama_guru',
@@ -42,9 +48,11 @@ class LmsController extends Controller
         }
 
         // Summary KPI counts
-        $totalCount = DB::table('materi_belajar')->count();
+        $kpiBase = DB::table('materi_belajar')
+            ->when($activeYearId && $hasMateriTa, fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $activeYearId)->orWhereNull('tahun_ajaran_id')));
+        $totalCount = (clone $kpiBase)->count();
         $aktifCount = Schema::hasColumn('materi_belajar', 'is_active')
-            ? DB::table('materi_belajar')->where('is_active', 1)->count()
+            ? (clone $kpiBase)->where('is_active', 1)->count()
             : $totalCount;
         $draftCount = max(0, $totalCount - $aktifCount);
 
@@ -87,14 +95,16 @@ class LmsController extends Controller
             $item->resource_url = $this->resolveResourceUrl($item);
         }
 
-        $kelasList = DB::table('kelas')->orderBy('nama', 'asc')->get();
+        $kelasList = DB::table('kelas')
+            ->when($activeYearId && $hasKelasTa, fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+            ->orderBy('nama', 'asc')
+            ->get();
         $gtkList = DB::table('gtk')->orderBy('nama', 'asc')->get(['id', 'nama']);
         $mapelList = DB::table('mata_pelajaran')
             ->whereRaw("LOWER(COALESCE(status,'aktif')) IN ('aktif', 'active')")
             ->orderBy('nama', 'asc')
             ->get(['id', 'nama']);
 
-        $activeYear = function_exists('active_school_year') ? active_school_year() : null;
         $defaultSemester = str_contains(strtolower((string) ($activeYear->semester ?? '')), 'genap') ? 'Genap' : 'Ganjil';
 
         return view('pages.admin.lms.index', [

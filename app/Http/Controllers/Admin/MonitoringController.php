@@ -12,6 +12,8 @@ class MonitoringController extends Controller
 {
     public function jurnal(Request $request)
     {
+        $activeYear = function_exists('active_school_year') ? active_school_year() : null;
+        $activeYearId = $activeYear?->id;
         $tanggal = $request->input('tanggal') ?: $request->input('date');
         $gtkId = $request->input('gtk_id');
         $kelasId = $request->input('kelas_id');
@@ -21,6 +23,7 @@ class MonitoringController extends Controller
             ->leftJoin('guru_mapel', 'guru_mapel.id', '=', 'jurnal_mengajar.guru_mapel_id')
             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
             ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
+            ->when($activeYearId, fn ($q) => $q->where(fn ($sub) => $sub->where('guru_mapel.tahun_ajaran_id', $activeYearId)->orWhereNull('guru_mapel.tahun_ajaran_id')))
             ->select(
                 'jurnal_mengajar.*',
                 'gtk.nama as nama_guru',
@@ -48,7 +51,10 @@ class MonitoringController extends Controller
             ->withQueryString();
 
         $gtkList = DB::table('gtk')->orderBy('nama', 'asc')->get();
-        $kelasList = DB::table('kelas')->orderBy('nama', 'asc')->get();
+        $kelasList = DB::table('kelas')
+            ->when($activeYearId && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+            ->orderBy('nama', 'asc')
+            ->get();
 
         return view('pages.admin.monitoring.jurnal', [
             'title' => 'Monitoring Jurnal Mengajar / Harian',
@@ -63,6 +69,7 @@ class MonitoringController extends Controller
 
     public function jurnalExportExcel(Request $request)
     {
+        $activeYearId = function_exists('active_school_year') ? active_school_year()?->id : null;
         $tanggal = $request->input('tanggal') ?: $request->input('date');
         $gtkId = $request->input('gtk_id');
         $kelasId = $request->input('kelas_id');
@@ -72,6 +79,7 @@ class MonitoringController extends Controller
             ->leftJoin('guru_mapel', 'guru_mapel.id', '=', 'jurnal_mengajar.guru_mapel_id')
             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
             ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
+            ->when($activeYearId, fn ($q) => $q->where(fn ($sub) => $sub->where('guru_mapel.tahun_ajaran_id', $activeYearId)->orWhereNull('guru_mapel.tahun_ajaran_id')))
             ->select(
                 'jurnal_mengajar.*',
                 'gtk.nama as nama_guru',
@@ -132,6 +140,7 @@ class MonitoringController extends Controller
 
     public function jurnalExportPdf(Request $request)
     {
+        $activeYearId = function_exists('active_school_year') ? active_school_year()?->id : null;
         $tanggal = $request->input('tanggal') ?: $request->input('date');
         $gtkId = $request->input('gtk_id');
         $kelasId = $request->input('kelas_id');
@@ -141,6 +150,7 @@ class MonitoringController extends Controller
             ->leftJoin('guru_mapel', 'guru_mapel.id', '=', 'jurnal_mengajar.guru_mapel_id')
             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
             ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
+            ->when($activeYearId, fn ($q) => $q->where(fn ($sub) => $sub->where('guru_mapel.tahun_ajaran_id', $activeYearId)->orWhereNull('guru_mapel.tahun_ajaran_id')))
             ->select(
                 'jurnal_mengajar.*',
                 'gtk.nama as nama_guru',
@@ -261,12 +271,14 @@ class MonitoringController extends Controller
 
     public function asesmen(Request $request)
     {
+        $activeYearId = function_exists('active_school_year') ? active_school_year()?->id : null;
         $query = DB::table('penilaian_siswa')
             ->leftJoin('gtk', 'gtk.id', '=', 'penilaian_siswa.gtk_id')
             ->leftJoin('siswa', 'siswa.id', '=', 'penilaian_siswa.siswa_id')
             ->leftJoin('guru_mapel', 'guru_mapel.id', '=', 'penilaian_siswa.guru_mapel_id')
             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
             ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
+            ->when($activeYearId, fn ($q) => $q->where(fn ($sub) => $sub->where('guru_mapel.tahun_ajaran_id', $activeYearId)->orWhereNull('guru_mapel.tahun_ajaran_id')))
             ->select(
                 'penilaian_siswa.*',
                 'gtk.nama as nama_guru',
@@ -307,7 +319,10 @@ class MonitoringController extends Controller
         $asesmen = $query->orderBy('penilaian_siswa.id', 'desc')->paginate(10)->withQueryString();
 
         $gtkList = DB::table('gtk')->orderBy('nama', 'asc')->get(['id', 'nama']);
-        $kelasList = DB::table('kelas')->orderBy('nama', 'asc')->get(['id', 'nama']);
+        $kelasList = DB::table('kelas')
+            ->when($activeYearId && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+            ->orderBy('nama', 'asc')
+            ->get(['id', 'nama']);
         $mapelList = DB::table('mata_pelajaran')->orderBy('nama', 'asc')->get(['id', 'nama']);
         $jenisList = DB::table('penilaian_siswa')
             ->whereNotNull('jenis_nilai')
@@ -337,6 +352,7 @@ class MonitoringController extends Controller
 
     public function remedial(Request $request)
     {
+        $activeYearId = function_exists('active_school_year') ? active_school_year()?->id : null;
         $query = DB::table('remedial_pengayaan')
             ->leftJoin('penilaian_siswa', 'penilaian_siswa.id', '=', 'remedial_pengayaan.penilaian_siswa_id')
             ->leftJoin('siswa', 'siswa.id', '=', 'penilaian_siswa.siswa_id')
@@ -344,6 +360,7 @@ class MonitoringController extends Controller
             ->leftJoin('guru_mapel', 'guru_mapel.id', '=', 'penilaian_siswa.guru_mapel_id')
             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
             ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
+            ->when($activeYearId, fn ($q) => $q->where(fn ($sub) => $sub->where('guru_mapel.tahun_ajaran_id', $activeYearId)->orWhereNull('guru_mapel.tahun_ajaran_id')))
             ->select(
                 'remedial_pengayaan.*',
                 'penilaian_siswa.jenis_nilai',
@@ -390,9 +407,11 @@ class MonitoringController extends Controller
     public function standar(Request $request)
     {
         $service = app(StandarService::class);
-        $activeTa = function_exists('getTahunAjaranAktif') ? getTahunAjaranAktif() : null;
-        $tahunAjaranId = session('tahun_ajaran_id') ?? ($activeTa['id'] ?? null);
-        $tahunAjaranNama = session('tahun_ajaran_nama') ?? ($activeTa ? (($activeTa['year'] ?? '') . ' - Semester ' . ($activeTa['semester'] ?? '1')) : 'Semua Periode');
+        $activeYear = function_exists('active_school_year') ? active_school_year() : null;
+        $tahunAjaranId = $activeYear?->id ?? session('active_tahun_ajaran_id') ?? session('tahun_ajaran_id');
+        $tahunAjaranNama = $activeYear
+            ? trim(($activeYear->year ?? '') . ' - Semester ' . ($activeYear->semester ?? 'Ganjil'))
+            : (session('tahun_ajaran_nama') ?? 'Semua Periode');
 
         $standar = $service->getAllStandar($tahunAjaranId);
         $scores = array_column($standar, 'persentase');
@@ -413,8 +432,8 @@ class MonitoringController extends Controller
     public function standarDetail($id)
     {
         $service = app(StandarService::class);
-        $activeTa = function_exists('getTahunAjaranAktif') ? getTahunAjaranAktif() : null;
-        $tahunAjaranId = session('tahun_ajaran_id') ?? ($activeTa['id'] ?? null);
+        $activeYear = function_exists('active_school_year') ? active_school_year() : null;
+        $tahunAjaranId = $activeYear?->id ?? session('active_tahun_ajaran_id') ?? session('tahun_ajaran_id');
 
         $data = $service->getStandarByKeyOrId($id, $tahunAjaranId);
         if (!$data) {
@@ -434,9 +453,11 @@ class MonitoringController extends Controller
     public function standarExportPdf(Request $request)
     {
         $service = app(StandarService::class);
-        $activeTa = function_exists('getTahunAjaranAktif') ? getTahunAjaranAktif() : null;
-        $tahunAjaranId = session('tahun_ajaran_id') ?? ($activeTa['id'] ?? null);
-        $tahunAjaranNama = session('tahun_ajaran_nama') ?? ($activeTa ? (($activeTa['year'] ?? '') . ' - Semester ' . ($activeTa['semester'] ?? '1')) : 'Semua Periode');
+        $activeYear = function_exists('active_school_year') ? active_school_year() : null;
+        $tahunAjaranId = $activeYear?->id ?? session('active_tahun_ajaran_id') ?? session('tahun_ajaran_id');
+        $tahunAjaranNama = $activeYear
+            ? trim(($activeYear->year ?? '') . ' - Semester ' . ($activeYear->semester ?? 'Ganjil'))
+            : (session('tahun_ajaran_nama') ?? 'Semua Periode');
 
         $standar = $service->getAllStandar($tahunAjaranId);
         $school = Schema::hasTable('school_identity') ? DB::table('school_identity')->first() : null;

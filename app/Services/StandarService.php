@@ -81,8 +81,8 @@ class StandarService
                 ['label' => 'Total Perangkat Pembelajaran', 'value' => $total, 'link' => url('admin/kurikulum/verifikasi_perangkat')],
                 ['label' => 'Perangkat Lengkap (File/Drive)', 'value' => $completed, 'link' => url('admin/kurikulum/verifikasi_perangkat')],
                 ['label' => 'Mata Pelajaran Aktif', 'value' => Schema::hasTable('mata_pelajaran') ? DB::table('mata_pelajaran')->whereRaw("LOWER(COALESCE(status,'aktif')) IN ('aktif','active')")->count() : 0, 'link' => url('admin/master/mata_pelajaran')],
-                ['label' => 'Dokumen KTSP / Kurikulum', 'value' => Schema::hasTable('dokumen_ktsp') ? DB::table('dokumen_ktsp')->count() : 0, 'link' => url('admin/kurikulum/dokumen')],
-                ['label' => 'Program Kerja Kurikulum', 'value' => Schema::hasTable('pk_kurikulum') ? DB::table('pk_kurikulum')->count() : 0, 'link' => url('admin/kurikulum/pk')],
+                ['label' => 'Dokumen KTSP / Kurikulum', 'value' => Schema::hasTable('dokumen_ktsp') ? DB::table('dokumen_ktsp')->when($tahun_ajaran_id && Schema::hasColumn('dokumen_ktsp', 'tahun_ajaran_id'), fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $tahun_ajaran_id)->orWhereNull('tahun_ajaran_id')))->count() : 0, 'link' => url('admin/kurikulum/dokumen')],
+                ['label' => 'Program Kerja Kurikulum', 'value' => Schema::hasTable('pk_kurikulum') ? DB::table('pk_kurikulum')->when($tahun_ajaran_id && Schema::hasColumn('pk_kurikulum', 'tahun_ajaran_id'), fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $tahun_ajaran_id)->orWhereNull('tahun_ajaran_id')))->count() : 0, 'link' => url('admin/kurikulum/pk')],
             ],
         ];
     }
@@ -97,14 +97,28 @@ class StandarService
         if (Schema::hasTable('jurnal_mengajar')) {
             $query = DB::table('jurnal_mengajar');
             if ($tahun_ajaran_id) {
-                if (Schema::hasColumn('jurnal_mengajar', 'id_tahun_ajaran')) {
-                    $query->where('id_tahun_ajaran', $tahun_ajaran_id);
-                } elseif (Schema::hasColumn('jurnal_mengajar', 'tahun_ajaran_id')) {
+                if (Schema::hasColumn('jurnal_mengajar', 'tahun_ajaran_id')) {
                     $query->where('tahun_ajaran_id', $tahun_ajaran_id);
+                } elseif (Schema::hasTable('guru_mapel') && Schema::hasColumn('jurnal_mengajar', 'guru_mapel_id')) {
+                    $query->leftJoin('guru_mapel', 'guru_mapel.id', '=', 'jurnal_mengajar.guru_mapel_id')
+                        ->where(fn ($q) => $q->where('guru_mapel.tahun_ajaran_id', $tahun_ajaran_id)->orWhereNull('guru_mapel.tahun_ajaran_id'));
                 }
             }
             $filled = $query->count();
         }
+
+        $jadwalCount = Schema::hasTable('jadwal_pelajaran')
+            ? DB::table('jadwal_pelajaran')
+                ->when($tahun_ajaran_id && Schema::hasTable('guru_mapel'), fn ($q) => $q
+                    ->join('guru_mapel', 'guru_mapel.id', '=', 'jadwal_pelajaran.guru_mapel_id')
+                    ->where('guru_mapel.tahun_ajaran_id', $tahun_ajaran_id))
+                ->count()
+            : 0;
+        $materiCount = Schema::hasTable('materi_belajar')
+            ? DB::table('materi_belajar')
+                ->when($tahun_ajaran_id && Schema::hasColumn('materi_belajar', 'tahun_ajaran_id'), fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $tahun_ajaran_id)->orWhereNull('tahun_ajaran_id')))
+                ->count()
+            : 0;
 
         $target = 100;
         $persentase = $this->calculatePercentage($filled, $target);
@@ -123,8 +137,8 @@ class StandarService
             ],
             'metrics' => [
                 ['label' => 'Jurnal Mengajar Terisi', 'value' => $filled, 'link' => url('admin/jurnal')],
-                ['label' => 'Jadwal Pelajaran', 'value' => Schema::hasTable('jadwal_pelajaran') ? DB::table('jadwal_pelajaran')->count() : 0, 'link' => url('admin/master/jadwal')],
-                ['label' => 'Materi Belajar (LMS)', 'value' => Schema::hasTable('materi_belajar') ? DB::table('materi_belajar')->count() : 0, 'link' => url('admin/materi')],
+                ['label' => 'Jadwal Pelajaran', 'value' => $jadwalCount, 'link' => url('admin/master/jadwal')],
+                ['label' => 'Materi Belajar (LMS)', 'value' => $materiCount, 'link' => url('admin/materi')],
                 ['label' => 'Log Absensi', 'value' => Schema::hasTable('absensi') ? DB::table('absensi')->count() : 0, 'link' => url('admin/absensi/logs')],
             ],
         ];
@@ -140,8 +154,15 @@ class StandarService
         $total_lulus = 0;
 
         if (Schema::hasTable('siswa')) {
-            $total_siswa = DB::table('siswa')->where('status', 'Aktif')->count();
-            $total_lulus = DB::table('siswa')->whereIn('status', ['Alumni', 'Lulus'])->count();
+            $hasSiswaSy = Schema::hasColumn('siswa', 'school_year_id');
+            $total_siswa = DB::table('siswa')
+                ->where('status', 'Aktif')
+                ->when($tahun_ajaran_id && $hasSiswaSy, fn ($q) => $q->where('school_year_id', $tahun_ajaran_id))
+                ->count();
+            $total_lulus = DB::table('siswa')
+                ->whereIn('status', ['Alumni', 'Lulus'])
+                ->when($tahun_ajaran_id && $hasSiswaSy, fn ($q) => $q->where('school_year_id', $tahun_ajaran_id))
+                ->count();
         }
 
         if ($total_lulus === 0 && Schema::hasTable('alumni')) {
@@ -280,12 +301,16 @@ class StandarService
      * 6. Standar Pengelolaan
      * Data: Organizational structure, School documents
      */
-    public function getStandarPengelolaan(): array
+    public function getStandarPengelolaan($tahun_ajaran_id = null): array
     {
         $suratMasuk = Schema::hasTable('surat_masuk') ? DB::table('surat_masuk')->count() : 0;
         $suratKeluar = Schema::hasTable('surat_keluar') ? DB::table('surat_keluar')->count() : 0;
         $notulen = Schema::hasTable('notulen_rapat') ? DB::table('notulen_rapat')->count() : 0;
-        $pkHumas = Schema::hasTable('pk_humas') ? DB::table('pk_humas')->count() : 0;
+        $pkHumas = Schema::hasTable('pk_humas')
+            ? DB::table('pk_humas')
+                ->when($tahun_ajaran_id && Schema::hasColumn('pk_humas', 'tahun_ajaran_id'), fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $tahun_ajaran_id)->orWhereNull('tahun_ajaran_id')))
+                ->count()
+            : 0;
 
         $persentase = 80;
 
@@ -379,16 +404,26 @@ class StandarService
         if (Schema::hasTable('penilaian_siswa')) {
             $baseQuery = DB::table('penilaian_siswa');
             if ($tahun_ajaran_id) {
-                if (Schema::hasColumn('penilaian_siswa', 'id_tahun_ajaran')) {
-                    $baseQuery->where('id_tahun_ajaran', $tahun_ajaran_id);
-                } elseif (Schema::hasColumn('penilaian_siswa', 'tahun_ajaran_id')) {
+                if (Schema::hasColumn('penilaian_siswa', 'tahun_ajaran_id')) {
                     $baseQuery->where('tahun_ajaran_id', $tahun_ajaran_id);
+                } elseif (Schema::hasTable('guru_mapel') && Schema::hasColumn('penilaian_siswa', 'guru_mapel_id')) {
+                    $baseQuery->join('guru_mapel', 'guru_mapel.id', '=', 'penilaian_siswa.guru_mapel_id')
+                        ->where('guru_mapel.tahun_ajaran_id', $tahun_ajaran_id);
                 }
             }
 
             $total = (clone $baseQuery)->count();
-            $pass = (clone $baseQuery)->where('nilai', '>=', 75)->count();
+            $pass = (clone $baseQuery)->where('penilaian_siswa.nilai', '>=', 75)->count();
         }
+
+        $remedialCount = Schema::hasTable('remedial_pengayaan')
+            ? DB::table('remedial_pengayaan')
+                ->when($tahun_ajaran_id && Schema::hasTable('penilaian_siswa') && Schema::hasTable('guru_mapel'), fn ($q) => $q
+                    ->join('penilaian_siswa', 'penilaian_siswa.id', '=', 'remedial_pengayaan.penilaian_siswa_id')
+                    ->join('guru_mapel', 'guru_mapel.id', '=', 'penilaian_siswa.guru_mapel_id')
+                    ->where('guru_mapel.tahun_ajaran_id', $tahun_ajaran_id))
+                ->count()
+            : 0;
 
         $persentase = $this->calculatePercentage($pass, $total);
 
@@ -407,7 +442,7 @@ class StandarService
             'metrics' => [
                 ['label' => 'Total Penilaian / Asesmen', 'value' => $total, 'link' => url('admin/asesmen')],
                 ['label' => 'Nilai Tuntas (≥75)', 'value' => $pass, 'link' => url('admin/asesmen')],
-                ['label' => 'Remedial & Pengayaan', 'value' => Schema::hasTable('remedial_pengayaan') ? DB::table('remedial_pengayaan')->count() : 0, 'link' => url('admin/remedial')],
+                ['label' => 'Remedial & Pengayaan', 'value' => $remedialCount, 'link' => url('admin/remedial')],
                 ['label' => 'Leger Rapor Siswa', 'value' => Schema::hasTable('siswa_nilai_rapor') ? DB::table('siswa_nilai_rapor')->count() : 0, 'link' => url('admin/master/siswa/leger_rapor')],
             ],
         ];
@@ -421,7 +456,7 @@ class StandarService
             'skl'         => $this->getStandarSKL($tahun_ajaran_id),
             'ptk'         => $this->getStandarPTK(),
             'sarpras'     => $this->getStandarSarpras(),
-            'pengelolaan' => $this->getStandarPengelolaan(),
+            'pengelolaan' => $this->getStandarPengelolaan($tahun_ajaran_id),
             'biaya'       => $this->getStandarPembiayaan($tahun_ajaran_id),
             'penilaian'   => $this->getStandarPenilaian($tahun_ajaran_id),
         ];

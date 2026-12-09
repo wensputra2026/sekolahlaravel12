@@ -14,7 +14,7 @@ class HumasKesiswaanController extends Controller
             'title' => 'Dashboard Hubungan Masyarakat (Humas)',
             'subtitle' => 'Pengelolaan program kerja humas, publikasi prestasi, agenda, dan dokumentasi galeri sekolah.',
             'cards' => [
-                ['label' => 'Program Kerja Humas', 'value' => DB::table('pk_humas')->count(), 'url' => url('gtk/humas/program'), 'hint' => 'Kelola Program'],
+                ['label' => 'Program Kerja Humas', 'value' => DB::table('pk_humas')->when(function_exists('active_school_year') && active_school_year() && \Illuminate\Support\Facades\Schema::hasColumn('pk_humas', 'tahun_ajaran_id'), fn ($q) => $q->where(fn ($w) => $w->where('tahun_ajaran_id', active_school_year()->id)->orWhereNull('tahun_ajaran_id')))->count(), 'url' => url('gtk/humas/program'), 'hint' => 'Kelola Program'],
                 ['label' => 'Agenda Sekolah', 'value' => DB::table('events')->count(), 'url' => url('gtk/humas/agenda'), 'hint' => 'Kelola Agenda'],
                 ['label' => 'Prestasi Tercatat', 'value' => DB::table('achievements')->count(), 'url' => url('gtk/humas/prestasi'), 'hint' => 'Kelola Prestasi'],
                 ['label' => 'Album Galeri', 'value' => DB::table('albums')->count(), 'url' => url('gtk/humas/galeri/foto'), 'color' => 'text-brand-600'],
@@ -28,7 +28,9 @@ class HumasKesiswaanController extends Controller
             'recentTable' => [
                 'title' => 'Program Kerja Humas Terbaru',
                 'viewAllUrl' => url('gtk/humas/program'),
-                'rows' => DB::table('pk_humas')->orderByDesc('id')->limit(6)->get(),
+                'rows' => DB::table('pk_humas')
+                    ->when(function_exists('active_school_year') && active_school_year() && \Illuminate\Support\Facades\Schema::hasColumn('pk_humas', 'tahun_ajaran_id'), fn ($q) => $q->where(fn ($w) => $w->where('tahun_ajaran_id', active_school_year()->id)->orWhereNull('tahun_ajaran_id')))
+                    ->orderByDesc('id')->limit(6)->get(),
                 'columns' => [
                     ['key' => 'nama_program', 'label' => 'Program', 'class' => 'font-semibold text-gray-800 dark:text-white'],
                     ['key' => 'waktu', 'label' => 'Waktu'],
@@ -50,8 +52,10 @@ class HumasKesiswaanController extends Controller
 
     public function humasProgram(Request $request)
     {
+        $activeYearId = function_exists('active_school_year') ? active_school_year()?->id : null;
         $rows = DB::table('pk_humas')
-            ->when($request->filled('keyword'), fn ($q) => $q->where('nama_program', 'like', '%' . trim($request->keyword) . '%')->orWhere('kategori', 'like', '%' . trim($request->keyword) . '%'))
+            ->when($activeYearId && \Illuminate\Support\Facades\Schema::hasColumn('pk_humas', 'tahun_ajaran_id'), fn ($q) => $q->where(fn ($w) => $w->where('tahun_ajaran_id', $activeYearId)->orWhereNull('tahun_ajaran_id')))
+            ->when($request->filled('keyword'), fn ($q) => $q->where(fn ($w) => $w->where('nama_program', 'like', '%' . trim($request->keyword) . '%')->orWhere('kategori', 'like', '%' . trim($request->keyword) . '%')))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
             ->orderBy('id', 'desc')
             ->paginate(10)

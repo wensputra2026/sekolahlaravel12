@@ -469,8 +469,13 @@ class MobilePortalController extends Controller
                     ['label' => 'Validasi Dok.', 'value' => number_format($docPending), 'sub' => 'Menunggu tinjauan', 'tone' => $docPending > 0 ? 'gold' : 'teal', 'href' => url('/gtk/kepala-sekolah/validasi-dokumen')],
                 ];
             } elseif ($role === 'wali-kelas' && !empty($user->id_gtk)) {
+                $activeYearId = function_exists('active_school_year') ? active_school_year()?->id : null;
                 $kelas = Schema::hasTable('kelas')
-                    ? DB::table('kelas')->where('wali_kelas_id', $user->id_gtk)->orderByDesc('id')->first()
+                    ? DB::table('kelas')
+                        ->where('wali_kelas_id', $user->id_gtk)
+                        ->when($activeYearId && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYearId))
+                        ->orderByDesc('id')
+                        ->first()
                     : null;
                 $siswaIds = ($kelas && Schema::hasTable('siswa'))
                     ? DB::table('siswa')->where('id_kelas', $kelas->id)->where('status', 'Aktif')->pluck('id')

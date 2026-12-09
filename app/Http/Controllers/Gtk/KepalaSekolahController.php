@@ -27,14 +27,24 @@ class KepalaSekolahController extends Controller
             ->when($yearId && !$hasKelasTa && $hasKelasSy, fn ($q) => $q->where('school_year_id', $yearId))
             ->count();
 
+        $perangkatScope = fn ($q) => $q->when(
+            $yearId && Schema::hasColumn('perangkat_pembelajaran', 'tahun_ajaran_id'),
+            fn ($sub) => $sub->where(fn ($w) => $w->where('perangkat_pembelajaran.tahun_ajaran_id', $yearId)->orWhereNull('perangkat_pembelajaran.tahun_ajaran_id'))
+        );
+
         $stats = [
             'gtk' => DB::table('gtk')->count(),
             'siswa' => $siswaActiveCount,
             'kelas' => $kelasActiveCount,
-            'jurnal_bulan' => DB::table('jurnal_mengajar')->whereMonth('tanggal', now()->month)->whereYear('tanggal', now()->year)->count(),
-            'perangkat_total' => DB::table('perangkat_pembelajaran')->count(),
-            'perangkat_valid' => DB::table('perangkat_pembelajaran')->whereIn('status', ['Disetujui', 'Approved', 'Valid'])->count(),
-            'perangkat_pending' => DB::table('perangkat_pembelajaran')->whereIn('status', ['Pending', 'Menunggu', 'Diajukan', ''])->orWhereNull('status')->count(),
+            'jurnal_bulan' => DB::table('jurnal_mengajar')
+                ->leftJoin('guru_mapel', 'guru_mapel.id', '=', 'jurnal_mengajar.guru_mapel_id')
+                ->when($yearId, fn ($q) => $q->where(fn ($w) => $w->where('guru_mapel.tahun_ajaran_id', $yearId)->orWhereNull('guru_mapel.tahun_ajaran_id')))
+                ->whereMonth('jurnal_mengajar.tanggal', now()->month)
+                ->whereYear('jurnal_mengajar.tanggal', now()->year)
+                ->count(),
+            'perangkat_total' => DB::table('perangkat_pembelajaran')->tap($perangkatScope)->count(),
+            'perangkat_valid' => DB::table('perangkat_pembelajaran')->tap($perangkatScope)->whereIn('status', ['Disetujui', 'Approved', 'Valid'])->count(),
+            'perangkat_pending' => DB::table('perangkat_pembelajaran')->tap($perangkatScope)->where(fn ($w) => $w->whereIn('status', ['Pending', 'Menunggu', 'Diajukan', ''])->orWhereNull('status'))->count(),
             'absensi_hari_ini' => DB::table('absensi')->where('tanggal', $today)->count(),
             'absensi_gtk_hari_ini' => DB::table('absensi')->where('tanggal', $today)->whereNotNull('id_gtk')->count(),
             'absensi_siswa_hari_ini' => DB::table('absensi')->where('tanggal', $today)->whereNotNull('id_siswa')->count(),
@@ -46,6 +56,7 @@ class KepalaSekolahController extends Controller
             ->leftJoin('guru_mapel', 'guru_mapel.id', '=', 'jurnal_mengajar.guru_mapel_id')
             ->leftJoin('mata_pelajaran', 'mata_pelajaran.id', '=', 'guru_mapel.mata_pelajaran_id')
             ->leftJoin('kelas', 'kelas.id', '=', 'guru_mapel.kelas_id')
+            ->when($yearId, fn ($q) => $q->where(fn ($w) => $w->where('guru_mapel.tahun_ajaran_id', $yearId)->orWhereNull('guru_mapel.tahun_ajaran_id')))
             ->select('jurnal_mengajar.id', 'jurnal_mengajar.tanggal', 'jurnal_mengajar.materi', 'gtk.nama as nama_guru', 'mata_pelajaran.nama as nama_mapel', 'kelas.nama as nama_kelas')
             ->orderBy('jurnal_mengajar.tanggal', 'desc')
             ->orderBy('jurnal_mengajar.id', 'desc')
@@ -54,6 +65,7 @@ class KepalaSekolahController extends Controller
 
         $pendingPerangkat = DB::table('perangkat_pembelajaran')
             ->leftJoin('gtk', 'gtk.id', '=', 'perangkat_pembelajaran.gtk_id')
+            ->tap($perangkatScope)
             ->select('perangkat_pembelajaran.*', 'gtk.nama as nama_guru')
             ->orderBy('perangkat_pembelajaran.id', 'desc')
             ->limit(6)

@@ -84,12 +84,17 @@ trait HandlesGtkGuruWali
             $isBk = $activeRole === 'bk' || auth()->user()?->hasRole('bk');
             $isKepsek = $activeRole === 'kepala-sekolah' || auth()->user()?->hasRole('kepala-sekolah');
             $waliKelasIds = Schema::hasTable('kelas')
-                ? DB::table('kelas')->where('wali_kelas_id', $gtkId)->pluck('id')->all()
+                ? DB::table('kelas')
+                    ->where('wali_kelas_id', $gtkId)
+                    ->when($activeYear && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+                    ->pluck('id')
+                    ->all()
                 : [];
 
             $kolaborasiMasuk = DB::table('guru_wali_kolaborasi as gk')
                 ->leftJoin('siswa', 'siswa.id', '=', 'gk.siswa_id')
                 ->leftJoin('gtk as gw', 'gw.id', '=', 'gk.guru_wali_id')
+                ->when($activeYear && Schema::hasColumn('guru_wali_kolaborasi', 'school_year_id'), fn ($q) => $q->where(fn ($w) => $w->where('gk.school_year_id', $activeYear->id)->orWhereNull('gk.school_year_id')))
                 ->where(function ($q) use ($gtkId, $isBk, $isKepsek, $waliKelasIds) {
                     $q->where('gk.target_gtk_id', $gtkId);
                     if ($isBk) {

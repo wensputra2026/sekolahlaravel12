@@ -40,13 +40,19 @@ class KurikulumController extends Controller
                 ->when($tahunAjaranId, fn ($q) => $q->where(fn ($sq) => $sq->where('tahun_ajaran_id', $tahunAjaranId)->orWhereNull('tahun_ajaran_id')))
                 ->count(),
             'perangkat_pending' => DB::table('perangkat_pembelajaran')
+                ->when($tahunAjaranId, fn ($q) => $q->where(fn ($sq) => $sq->where('tahun_ajaran_id', $tahunAjaranId)->orWhereNull('tahun_ajaran_id')))
                 ->whereIn('status', ['Pending', 'Menunggu', 'Draft', 'Submitted'])
                 ->count(),
             'perangkat_approved' => DB::table('perangkat_pembelajaran')
+                ->when($tahunAjaranId, fn ($q) => $q->where(fn ($sq) => $sq->where('tahun_ajaran_id', $tahunAjaranId)->orWhereNull('tahun_ajaran_id')))
                 ->whereIn('status', ['Disetujui', 'Approved', 'Valid'])
                 ->count(),
             'mapel' => DB::table('mata_pelajaran')->whereRaw("LOWER(status) IN ('aktif','active')")->count(),
-            'jurnal_total' => DB::table('jurnal_mengajar')->count(),
+            'jurnal_total' => DB::table('jurnal_mengajar')
+                ->when($tahunAjaranId, fn ($q) => $q
+                    ->leftJoin('guru_mapel', 'guru_mapel.id', '=', 'jurnal_mengajar.guru_mapel_id')
+                    ->where(fn ($sq) => $sq->where('guru_mapel.tahun_ajaran_id', $tahunAjaranId)->orWhereNull('guru_mapel.tahun_ajaran_id')))
+                ->count(),
         ];
 
         $teacherProgress = $this->kurikulumService->getTeacherProgressMatrix($tahunAjaranId);
@@ -74,6 +80,7 @@ class KurikulumController extends Controller
 
         $recentPerangkat = DB::table('perangkat_pembelajaran')
             ->leftJoin('gtk', 'gtk.id', '=', 'perangkat_pembelajaran.gtk_id')
+            ->when($tahunAjaranId, fn ($q) => $q->where(fn ($sq) => $sq->where('perangkat_pembelajaran.tahun_ajaran_id', $tahunAjaranId)->orWhereNull('perangkat_pembelajaran.tahun_ajaran_id')))
             ->select('perangkat_pembelajaran.*', 'gtk.nama as nama_guru')
             ->orderBy('perangkat_pembelajaran.id', 'desc')
             ->limit(10)

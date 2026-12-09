@@ -44,7 +44,7 @@ class GtkProfileService
     public function loadFormContext(?object $gtk = null): array
     {
         $gtkId = (int) ($gtk->id ?? 0);
-        $activeYear = TahunAjaran::where('status', 'Active')->first();
+        $activeYear = TahunAjaran::current();
         $school = Schema::hasTable('school_identity') ? DB::table('school_identity')->first() : null;
 
         $refList = static function (string $table, array $fallback = [], string $orderBy = 'nama') {
@@ -189,7 +189,7 @@ class GtkProfileService
     public function saveProfile(Request $request, ?int $gtkId = null, bool $isAdmin = false): Gtk
     {
         $gtk = $gtkId ? Gtk::findOrFail($gtkId) : new Gtk();
-        $activeYear = TahunAjaran::where('status', 'Active')->first();
+        $activeYear = TahunAjaran::current();
         $gtkColumns = Schema::hasTable('gtk') ? Schema::getColumnListing('gtk') : [];
 
         $candidateFields = [
