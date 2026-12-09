@@ -32,141 +32,142 @@
 @endphp
 
 <div x-data="window.__plottingPanel()">
-    {{-- Prinsip 5: Sticky Thumb-Friendly Search & Quick Batch Bar (>= 44px) --}}
-    <div class="sticky top-[58px] sm:top-[66px] z-20 rounded-t-2xl border-b border-gray-100 bg-white/95 px-4 py-3.5 shadow-theme-xs backdrop-blur-sm sm:px-5 dark:border-gray-800 dark:bg-gray-900/95 space-y-3">
-        <div class="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+    {{-- Prinsip 5: Sticky Thumb-Friendly Search & Quick Batch Bar --}}
+    <div class="sticky top-[58px] sm:top-[66px] z-20 rounded-t-2xl border-b border-gray-100 bg-white/95 px-4 py-3 shadow-theme-xs backdrop-blur-sm sm:px-5 dark:border-gray-800 dark:bg-gray-900/95 space-y-2.5">
+        <div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
             <div class="relative flex-1 min-w-0">
                 <span class="pointer-events-none absolute inset-y-0 start-3.5 flex items-center text-gray-400">
                     <x-svg.search class="size-4" />
                 </span>
                 <input type="search" x-model="quickSearch" placeholder="Cari cepat guru, mapel, atau kelas..."
-                    class="h-11 w-full rounded-xl border border-gray-200 bg-gray-50/70 ps-10 pe-10 text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                    class="h-10.5 w-full rounded-xl border border-gray-200 bg-gray-50/70 ps-10 pe-10 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-500 focus:bg-white focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                 <button type="button" x-show="quickSearch.length > 0" x-cloak @click="quickSearch = ''" aria-label="Hapus pencarian"
-                    class="absolute inset-y-0 end-0 flex h-11 min-w-11 items-center justify-center text-gray-400 hover:text-gray-600 cursor-pointer">
+                    class="absolute inset-y-0 end-0 flex h-10.5 min-w-10.5 items-center justify-center text-gray-400 hover:text-gray-600 cursor-pointer">
                     <x-svg.x class="size-4" />
                 </button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-                <label class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3.5 text-xs font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <label class="inline-flex h-10.5 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
                     <input type="checkbox" x-model="onlyUnscheduled" class="size-4 rounded border-gray-300 text-brand-600">
                     <span>Belum diatur saja</span>
                 </label>
-                <label class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3.5 text-xs font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer" title="Setelah simpan 1 baris, otomatis lanjutkan preset JP pada baris berikutnya di kelas yang sama">
+                <label class="inline-flex h-10.5 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer" title="Setelah simpan 1 baris, otomatis lanjutkan preset JP pada baris berikutnya di kelas yang sama">
                     <input type="checkbox" x-model="autoAdvanceJp" class="size-4 rounded border-gray-300 text-brand-600">
                     <span>Auto-lanjut JP</span>
                 </label>
             </div>
         </div>
 
-        {{-- Filter Tingkat (X / XI / XII) & Kelas + 1-Klik Terapkan Hari --}}
-        <div class="flex flex-wrap items-center gap-2">
-            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                <span class="shrink-0 text-[11px] font-semibold text-gray-500 dark:text-gray-400 pe-1">Tingkat:</span>
+        {{-- Baris Filter Tingkat + Kelas + Set Hari Cepat --}}
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="shrink-0 text-[11px] font-semibold text-gray-500 dark:text-gray-400 pe-0.5">Tingkat:</span>
                 @foreach(['' => 'Semua', 'X' => 'Kelas X', 'XI' => 'Kelas XI', 'XII' => 'Kelas XII'] as $tCode => $tLabel)
                     <button type="button"
                             @click="filterTingkat = @js($tCode); filterKelasId = ''"
                             :class="filterTingkat === @js($tCode)
                                 ? 'border-brand-500 bg-brand-500 text-white shadow-theme-xs'
                                 : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'"
-                            class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border px-3 text-xs font-semibold transition cursor-pointer">
+                            class="inline-flex h-9 shrink-0 items-center justify-center rounded-xl border px-2.5 text-xs font-semibold transition cursor-pointer">
                         {{ $tLabel }}
                     </button>
                 @endforeach
+
+                <select x-model="filterKelasId"
+                        class="h-9 rounded-xl border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
+                    <option value="">-- Semua Kelas (X, XI, XII) --</option>
+                    @foreach($kelasList as $kl)
+                        <option value="{{ $kl->id }}">{{ $kl->nama }}</option>
+                    @endforeach
+                </select>
             </div>
 
-            <select x-model="filterKelasId"
-                    class="h-10 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
-                <option value="">-- Semua Kelas (X, XI, XII) --</option>
-                @foreach($kelasList as $kl)
-                    <option value="{{ $kl->id }}">{{ $kl->nama }}</option>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="shrink-0 text-[11px] font-semibold text-gray-500 dark:text-gray-400 pe-0.5">Set Hari Cepat:</span>
+                @foreach($hariList as $h)
+                    <button type="button"
+                            @click="applyBatchHari(@js($h))"
+                            :class="batchHari === @js($h)
+                                ? 'border-brand-500 bg-brand-500 text-white shadow-theme-xs'
+                                : 'border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'"
+                            class="inline-flex h-9 shrink-0 items-center justify-center rounded-xl border px-2.5 text-xs font-semibold transition cursor-pointer">
+                        {{ $h }}
+                    </button>
                 @endforeach
-            </select>
-        </div>
-
-        {{-- 1-Klik Terapkan Hari Default ke Semua Baris Tampil --}}
-        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <span class="shrink-0 text-[11px] font-semibold text-gray-500 dark:text-gray-400 pe-1">Set Hari Cepat:</span>
-            @foreach($hariList as $h)
-                <button type="button"
-                        @click="applyBatchHari(@js($h))"
-                        :class="batchHari === @js($h)
-                            ? 'border-brand-500 bg-brand-500 text-white shadow-theme-xs'
-                            : 'border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'"
-                        class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border px-3 text-xs font-semibold transition cursor-pointer">
-                    {{ $h }}
-                </button>
-            @endforeach
-            <span class="ms-auto hidden sm:inline shrink-0 text-[11px] text-gray-500 dark:text-gray-400">
-                <strong class="text-gray-800 dark:text-white" x-text="filteredRows().length"></strong> plotting tampil
-            </span>
+                <span class="ms-1 hidden sm:inline shrink-0 rounded-lg bg-gray-100 px-2.5 py-1 text-[11px] text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                    <strong class="text-gray-900 dark:text-white" x-text="filteredRows().length"></strong> plotting
+                </span>
+            </div>
         </div>
     </div>
 
-    {{-- Desktop Table Mode (Prinsip 1: Scroll Horizontal + Kolom Identitas Sticky) --}}
+    {{-- Desktop Table Mode (Compact 1-Line Controls + Sticky Identity Column) --}}
     <div class="hidden md:block max-w-full overflow-x-auto custom-scrollbar">
-        <table data-no-responsive class="w-full min-w-[920px] text-start border-collapse">
+        <table data-no-responsive class="w-full min-w-[1040px] text-start border-collapse">
             <thead>
-                <tr class="border-b border-gray-200 bg-gray-50/90 text-start text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:border-gray-800 dark:bg-gray-900/90 dark:text-gray-400">
-                    <th class="sticky start-0 z-10 min-w-[260px] max-w-[300px] border-e border-gray-200 bg-gray-50 px-4 py-3.5 shadow-[2px_0_8px_-2px_rgba(0,0,0,0.06)] dark:border-gray-800 dark:bg-gray-900">
+                <tr class="border-b border-gray-200 bg-gray-50/90 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:border-gray-800 dark:bg-gray-900/90 dark:text-gray-400">
+                    <th class="sticky start-0 z-10 min-w-[270px] max-w-[310px] border-e border-gray-200 bg-gray-50 px-4 py-3 text-start shadow-[2px_0_8px_-2px_rgba(0,0,0,0.06)] dark:border-gray-800 dark:bg-gray-900">
                         Kelas, Mapel &amp; Guru (Otomatis)
                     </th>
-                    <th class="px-3 py-3.5 w-32">Hari</th>
-                    <th class="px-3 py-3.5">Jam Pelajaran (Preset / Mulai–Selesai)</th>
-                    <th class="px-3 py-3.5 w-36">Ruangan</th>
-                    <th class="px-4 py-3.5 text-end w-32">Aksi</th>
+                    <th class="px-3 py-3 text-start w-32">Hari</th>
+                    <th class="px-3 py-3 text-start w-[390px]">Jam Pelajaran (Preset / Mulai–Selesai)</th>
+                    <th class="px-3 py-3 text-start w-36">Ruangan</th>
+                    <th class="px-4 py-3 text-end w-28">Aksi</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 text-xs dark:divide-gray-800">
                 <template x-for="(r, idx) in filteredRows()" :key="r.id">
-                    <tr class="group transition" :class="r.error ? 'bg-error-50/40 dark:bg-error-500/[0.06]' : 'hover:bg-gray-50/60 dark:hover:bg-white/[0.02]'">
-                        <td class="sticky start-0 z-10 border-e border-gray-100 px-4 py-3 shadow-[2px_0_8px_-2px_rgba(0,0,0,0.05)] transition dark:border-gray-800"
+                    <tr class="group transition align-middle" :class="r.error ? 'bg-error-50/40 dark:bg-error-500/[0.06]' : 'hover:bg-gray-50/60 dark:hover:bg-white/[0.02]'">
+                        <td class="sticky start-0 z-10 border-e border-gray-100 px-4 py-2.5 shadow-[2px_0_8px_-2px_rgba(0,0,0,0.05)] transition dark:border-gray-800"
                             :class="r.error ? 'bg-error-50 dark:bg-gray-900' : 'bg-white group-hover:bg-gray-50 dark:bg-gray-900 dark:group-hover:bg-gray-800/95'">
-                            <div class="flex items-start gap-2.5">
-                                <span class="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-[11px] font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" x-text="r.kelas_nama"></span>
-                                <div class="min-w-0 flex-1">
-                                    <div class="font-bold text-gray-900 dark:text-white truncate" x-text="r.mapel_nama"></div>
-                                    <div class="text-[11px] text-gray-500 dark:text-gray-400 truncate" x-text="r.gtk_nama"></div>
-                                    <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                                        <span x-show="r.scheduled_cnt > 0" class="inline-flex items-center rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success-700 dark:bg-success-500/15 dark:text-success-300" x-text="r.scheduled_cnt + ' sesi terjadwal'"></span>
-                                        <span x-show="r.scheduled_cnt === 0" class="inline-flex items-center rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">Belum diatur</span>
-                                    </div>
-                                    <div x-show="r.error" x-cloak class="mt-1 text-[11px] font-medium text-error-600 dark:text-error-400" x-text="r.error"></div>
-                                    <div x-show="r.saved_msg" x-cloak class="mt-1 text-[11px] font-medium text-success-600 dark:text-success-400" x-text="r.saved_msg"></div>
+                            <div class="min-w-0">
+                                <div class="font-bold text-gray-900 dark:text-white truncate" x-text="r.mapel_nama"></div>
+                                <div class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400 truncate" x-text="r.gtk_nama"></div>
+                                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                    <span class="inline-flex items-center rounded-md bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700 whitespace-nowrap dark:bg-brand-500/15 dark:text-brand-300" x-text="r.kelas_nama"></span>
+                                    <span x-show="r.scheduled_cnt > 0" class="inline-flex items-center rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success-700 whitespace-nowrap dark:bg-success-500/15 dark:text-success-300" x-text="r.scheduled_cnt + ' sesi terjadwal'"></span>
+                                    <span x-show="r.scheduled_cnt === 0" class="inline-flex items-center rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-semibold text-warning-700 whitespace-nowrap dark:bg-warning-500/15 dark:text-warning-300">Belum diatur</span>
                                 </div>
+                                <div x-show="r.error" x-cloak class="mt-1 text-[11px] font-medium text-error-600 dark:text-error-400" x-text="r.error"></div>
+                                <div x-show="r.saved_msg" x-cloak class="mt-1 text-[11px] font-medium text-success-600 dark:text-success-400" x-text="r.saved_msg"></div>
                             </div>
                         </td>
-                        <td class="px-3 py-3">
+                        <td class="px-3 py-2.5">
                             <select x-model="r.hari" @change="r.error = ''"
-                                class="h-11 w-full rounded-xl border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                                class="h-10 w-full rounded-xl border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
                                 @foreach($hariList as $h)
                                     <option value="{{ $h }}">{{ $h }}</option>
                                 @endforeach
                             </select>
                         </td>
-                        <td class="px-3 py-3">
-                            <div class="flex flex-wrap items-center gap-1.5">
+                        <td class="px-3 py-2.5">
+                            <div class="flex items-center gap-1.5 flex-nowrap">
                                 <select @change="applyRowPreset(r, $event.target.value)"
-                                    class="h-11 rounded-xl border border-gray-200 bg-gray-50 px-2.5 text-xs font-medium text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
+                                    class="h-10 w-36 shrink-0 rounded-xl border border-gray-200 bg-gray-50 px-2.5 text-xs font-medium text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
                                     <option value="">Preset JP...</option>
                                     @foreach($slotPresets as $p)
                                         <option value="{{ $p['mulai'] }}|{{ $p['selesai'] }}">{{ $p['label'] }}</option>
                                     @endforeach
                                 </select>
-                                <input type="time" x-model="r.jam_mulai" @change="r.error = ''"
-                                    class="h-11 w-28 rounded-xl border border-gray-200 bg-white px-2.5 text-xs font-mono text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
-                                <span class="text-gray-400">–</span>
-                                <input type="time" x-model="r.jam_selesai" @change="r.error = ''"
-                                    class="h-11 w-28 rounded-xl border border-gray-200 bg-white px-2.5 text-xs font-mono text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                                <div class="w-[104px] shrink-0">
+                                    <input type="time" x-model="r.jam_mulai" @change="r.error = ''"
+                                        class="h-10 w-full rounded-xl border border-gray-200 bg-white px-2.5 text-xs font-mono text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                                </div>
+                                <span class="shrink-0 text-gray-400">–</span>
+                                <div class="w-[104px] shrink-0">
+                                    <input type="time" x-model="r.jam_selesai" @change="r.error = ''"
+                                        class="h-10 w-full rounded-xl border border-gray-200 bg-white px-2.5 text-xs font-mono text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                                </div>
                             </div>
                         </td>
-                        <td class="px-3 py-3">
+                        <td class="px-3 py-2.5">
                             <input type="text" x-model="r.ruangan" :placeholder="r.kelas_nama"
-                                class="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                                class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
                         </td>
-                        <td class="px-4 py-3 text-end whitespace-nowrap">
+                        <td class="px-4 py-2.5 text-end whitespace-nowrap">
                             <button type="button" @click="saveRow(r)" :disabled="r.saving"
-                                class="inline-flex h-11 min-w-[96px] items-center justify-center gap-1.5 rounded-xl bg-brand-500 px-3.5 text-xs font-semibold text-white hover:bg-brand-600 disabled:opacity-50 transition cursor-pointer">
+                                class="inline-flex h-10 min-w-[88px] items-center justify-center gap-1.5 rounded-xl bg-brand-500 px-3.5 text-xs font-semibold text-white hover:bg-brand-600 disabled:opacity-50 transition cursor-pointer">
                                 <span x-text="r.saving ? 'Menyimpan...' : (r.scheduled_cnt > 0 ? '+ Sesi' : 'Simpan')"></span>
                             </button>
                         </td>
@@ -192,10 +193,10 @@
                 <button type="button" @click="toggleExpand(r.id)" :aria-expanded="isExpanded(r.id)"
                         class="flex min-h-[76px] w-full items-center justify-between gap-2.5 px-3.5 py-3 text-start cursor-pointer">
                     <div class="flex min-w-0 flex-1 items-center gap-3">
-                        <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" x-text="r.kelas_nama"></div>
+                        <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-xs font-extrabold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" x-text="r.tingkat || 'Kls'"></div>
                         <div class="min-w-0 flex-1">
                             <div class="text-sm font-bold leading-snug text-gray-900 dark:text-white line-clamp-2" x-text="r.mapel_nama"></div>
-                            <div class="mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400" x-text="r.gtk_nama"></div>
+                            <div class="mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400" x-text="r.kelas_nama + ' • ' + r.gtk_nama"></div>
                         </div>
                     </div>
                     <div class="flex shrink-0 items-center gap-1.5">
