@@ -158,16 +158,7 @@ trait HandlesGtkProfileDashboard
 
     public function activityLog(Request $request)
     {
-        $userId = auth()->id();
-        $logs = DB::table('activity_logs')
-            ->when($userId, fn ($q) => $q->where('user_id', $userId))
-            ->orderBy('id', 'desc')
-            ->paginate(10);
-
-        return view('pages.gtk.activity_log', [
-            'title' => 'Riwayat Aktivitas GTK',
-            'logs' => $logs,
-        ]);
+        return app(\App\Http\Controllers\UserActivityController::class)->index($request, 'gtk');
     }
 
     public function materi(Request $request)

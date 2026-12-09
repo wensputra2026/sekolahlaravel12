@@ -195,6 +195,7 @@ Route::prefix('app')->name('mobile.')->group(function () {
     Route::get('/informasi', [\App\Http\Controllers\MobilePortalController::class, 'informasi'])->name('informasi');
     Route::get('/pesan', [\App\Http\Controllers\MobilePortalController::class, 'pesan'])->name('pesan');
     Route::get('/profil', [\App\Http\Controllers\MobilePortalController::class, 'profil'])->name('profil');
+    Route::get('/aktivitas', [\App\Http\Controllers\UserActivityController::class, 'index'])->name('aktivitas');
 });
 
 // Lightweight Mobile JSON API v1 (reuses existing web session auth & business logic, zero table duplication)

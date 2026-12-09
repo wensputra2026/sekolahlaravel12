@@ -67,6 +67,16 @@
                 <svg class="size-4 text-gray-400 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             </a>
 
+            @if(!empty($activityLogUrl))
+                <a href="{{ $activityLogUrl }}" class="flex items-center justify-between px-4 py-3.5 text-start text-sm font-semibold text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
+                    <div>
+                        <span class="block">Riwayat Aktivitas Saya</span>
+                        <span class="block text-[11px] font-medium text-gray-500 dark:text-gray-400">Rekam aktivitas Web &amp; APK khusus akun Anda</span>
+                    </div>
+                    <svg class="size-4 shrink-0 text-gray-400 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                </a>
+            @endif
+
             @if($user->isGtk())
                 <a href="{{ route('gtk.wajah_mandiri') }}" class="flex items-center justify-between px-4 py-3.5 text-sm font-semibold text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
                     <span>Daftar Wajah Mandiri</span>

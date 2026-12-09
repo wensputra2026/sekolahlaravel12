@@ -52,6 +52,8 @@ Route::prefix('siswa')->group(function () {
     Route::get('/profil', [SiswaPortalController::class, 'profil'])->name('siswa.profil');
     Route::get('/profile', [SiswaPortalController::class, 'profil']);
     Route::post('/profil/update', [SiswaPortalController::class, 'updateProfil'])->name('siswa.profil.update');
+    Route::get('/activity_log', [SiswaPortalController::class, 'activityLog'])->name('siswa.activity_log');
+    Route::get('/aktivitas', [SiswaPortalController::class, 'activityLog']);
     Route::get('/skl', [SiswaPortalController::class, 'skl'])->name('siswa.skl');
     Route::get('/skl/file', [SiswaPortalController::class, 'sklFile'])->name('siswa.skl.file');
     Route::get('/e_ijazah', [SiswaPortalController::class, 'eIjazah'])->name('siswa.e_ijazah');

@@ -67,6 +67,7 @@
             ['name' => 'Jadwal Pelajaran', 'cat' => 'Akademik', 'url' => url('siswa/jadwal')],
             ['name' => 'Wali Kelas & Guru Wali', 'cat' => 'Akademik', 'url' => url('siswa/wali_kelas')],
             ['name' => 'Profil Saya', 'cat' => 'Pribadi', 'url' => url('siswa/profil')],
+            ['name' => 'Riwayat Aktivitas Saya', 'cat' => 'Pribadi', 'url' => url('siswa/activity_log')],
             ['name' => 'Surat Keterangan Lulus (SKL)', 'cat' => 'Pribadi', 'url' => url('siswa/skl')],
             ['name' => 'E-Ijazah Digital', 'cat' => 'Pribadi', 'url' => url('siswa/e_ijazah')],
         ];
@@ -83,6 +84,7 @@
             ['name' => 'Perangkat Pembelajaran', 'cat' => 'GTK', 'url' => url('gtk/perangkat')],
             ['name' => 'Siswa Bimbingan (Guru Wali)', 'cat' => 'GTK', 'url' => url('gtk/guru-wali')],
             ['name' => 'Profil Saya', 'cat' => 'Pribadi', 'url' => url('gtk/profile')],
+            ['name' => 'Riwayat Aktivitas Saya', 'cat' => 'Pribadi', 'url' => url('gtk/activity_log')],
         ];
         if ($hdrRole === 'perpustakaan') {
             $quickMenus = array_merge([

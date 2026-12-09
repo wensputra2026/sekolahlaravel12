@@ -24,6 +24,11 @@ $_chevron = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="
     @include('layouts.partials.sidebar.admin')
 @elseif($isExtraRole)
     @include('layouts.partials.sidebar.roles')
+    <li class="pt-3 pb-1 px-3 list-none" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Akun Saya</span>
+    </li>
+    <li class="relative"><a href="{{ url('gtk/profile') }}" class="menu-item group {{ request()->is('gtk/profile*') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.user-circle class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Profil Saya</span></span></a></li>
+    <li class="relative"><a href="{{ url('gtk/activity_log') }}" class="menu-item group {{ request()->is('gtk/activity_log*') || request()->is('gtk/aktivitas*') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.history class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Riwayat Aktivitas</span></span></a></li>
 @elseif($isSiswa)
     @include('layouts.partials.sidebar.siswa')
 @else

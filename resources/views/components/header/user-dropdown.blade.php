@@ -25,7 +25,9 @@ $profileUrl = $isActiveSiswa
     ? url('siswa/profil')
     : ($isActiveAdmin ? url('profile') : url('gtk/profile'));
 
-$activityUrl = $isActiveAdmin ? url('admin/activity') : (!$isActiveSiswa ? url('gtk/activity_log') : null);
+$activityUrl = $isActiveAdmin
+    ? url('admin/activity')
+    : ($isActiveSiswa ? url('siswa/activity_log') : url('gtk/activity_log'));
 
 // Resolve unified photo URL (identical across APK, Header, and Chat)
 if ($user instanceof \App\Models\User) {

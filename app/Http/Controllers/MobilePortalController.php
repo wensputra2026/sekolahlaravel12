@@ -225,6 +225,12 @@ class MobilePortalController extends Controller
             default => route('gtk.profile'),
         };
 
+        $activityLogUrl = match (true) {
+            $user->isAdmin() => url('/admin/activity'),
+            $user->isSiswa() => route('siswa.activity_log'),
+            default => route('gtk.activity_log'),
+        };
+
         $apkInfo = $this->mobileAppService->getReleaseInfo();
 
         return view('pages.mobile.profil', $ctx + [
@@ -237,6 +243,7 @@ class MobilePortalController extends Controller
             'needFaceEnroll' => $this->needsGtkFaceEnroll($user),
             'webDashboardUrl' => $webDashboardUrl,
             'editProfileUrl' => $editProfileUrl,
+            'activityLogUrl' => $activityLogUrl,
             'appVersionLabel' => 'v' . ($apkInfo['version_name'] ?? '1.2.0'),
         ]);
     }

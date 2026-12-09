@@ -44,6 +44,7 @@
     </div>
 </li>
 <li class="relative"><a href="{{ url('siswa/profil') }}" class="menu-item group {{ request()->is('siswa/profil*') || request()->is('siswa/profile*') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.user-circle class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Profil Saya</span></span></a></li>
+<li class="relative"><a href="{{ url('siswa/activity_log') }}" class="menu-item group {{ request()->is('siswa/activity_log*') || request()->is('siswa/aktivitas*') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.history class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Riwayat Aktivitas</span></span></a></li>
 @if($siswaKelulusanEnabled)
 <li class="relative"><a href="{{ url('siswa/kelulusan') }}" class="menu-item group {{ request()->is('siswa/kelulusan*') ? 'menu-item-active' : 'menu-item-inactive' }}"><span class="flex items-center gap-3"><x-svg.award class="size-6" /><span class="menu-item-text" x-show="$store.sidebar.isExpanded || $store.sidebar.isHovered || $store.sidebar.isMobileOpen">Info Kelulusan</span></span></a></li>
 @endif

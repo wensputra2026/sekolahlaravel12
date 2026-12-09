@@ -454,6 +454,7 @@ class MainActivity : AppCompatActivity() {
             path.contains("/materi") -> "Materi Belajar"
             path.contains("/perangkat") -> "Perangkat Ajar"
             path.contains("/notifications") -> "Notifikasi"
+            path.contains("/activity_log") || path.contains("/aktivitas") || path.contains("/activity") -> "Riwayat Aktivitas"
             path.contains("/profil") || path.contains("/profile") -> "Profil Pengguna"
             else -> ""
         }

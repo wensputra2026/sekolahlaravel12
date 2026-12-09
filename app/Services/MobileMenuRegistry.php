@@ -173,6 +173,7 @@ class MobileMenuRegistry
                     ['label' => 'Komentar', 'href' => url('/siswa/komentar'), 'icon' => 'mail', 'tone' => 'indigo'],
                     ['label' => 'Pusat Unduhan', 'href' => route('public.downloads'), 'icon' => 'document', 'tone' => 'emerald'],
                     ['label' => 'Pengumuman', 'href' => route('mobile.informasi', ['tab' => 'pengumuman']), 'icon' => 'megaphone', 'tone' => 'rose'],
+                    ['label' => 'Riwayat Aktivitas', 'href' => route('siswa.activity_log'), 'icon' => 'history', 'tone' => 'purple'],
                     ['label' => 'Profil Saya', 'href' => route('mobile.profil'), 'icon' => 'user', 'tone' => 'navy'],
                 ],
             ];
@@ -204,6 +205,7 @@ class MobileMenuRegistry
                 ['label' => 'Remedial', 'href' => route('gtk.remedial'), 'icon' => 'clipboard', 'tone' => 'orange'],
                 ['label' => 'Guru Wali', 'href' => route('gtk.guru_wali'), 'icon' => 'users', 'tone' => 'purple'],
                 ['label' => 'Publikasi Blog', 'href' => route('gtk.blog'), 'icon' => 'megaphone', 'tone' => 'sky'],
+                ['label' => 'Riwayat Aktivitas', 'href' => route('gtk.activity_log'), 'icon' => 'history', 'tone' => 'purple'],
                 ['label' => 'Pusat Unduhan', 'href' => route('public.downloads'), 'icon' => 'document', 'tone' => 'emerald'],
             ],
         ];

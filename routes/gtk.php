@@ -51,6 +51,7 @@ Route::prefix('gtk')->group(function () {
     Route::get('/profile', [GtkCoreController::class, 'profile'])->name('gtk.profile');
     Route::post('/profile/update', [GtkCoreController::class, 'updateProfile'])->name('gtk.profile.update');
     Route::get('/activity_log', [GtkCoreController::class, 'activityLog'])->name('gtk.activity_log');
+    Route::get('/aktivitas', [GtkCoreController::class, 'activityLog']);
 
     Route::get('/materi', [GtkCoreController::class, 'materi'])->name('gtk.materi');
     Route::post('/materi/store', [GtkCoreController::class, 'storeMateri'])->name('gtk.materi.store');

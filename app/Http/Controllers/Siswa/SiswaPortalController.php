@@ -14,6 +14,11 @@ class SiswaPortalController extends Controller
 {
     use ResolvesPortalContext;
 
+    public function activityLog(Request $request)
+    {
+        return app(\App\Http\Controllers\UserActivityController::class)->index($request, 'siswa');
+    }
+
     public function dashboard(Request $request)
     {
         $siswa = $this->resolveSiswa($request);
