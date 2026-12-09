@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="space-y-6" x-data="{ openDapodik: false }" @keydown.escape.window="openDapodik = false">
+<div class="space-y-6">
 
     <!-- Page Header -->
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -10,7 +10,7 @@
                 Data Peserta Didik (Siswa)
             </h2>
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                Kelola data induk kesiswaan dan sinkronkan pembaruan data langsung dari file Excel Dapodik.
+                Kelola data induk kesiswaan, rombel kelas, dan profil peserta didik aktif.
             </p>
         </div>
     </div>
@@ -116,18 +116,6 @@
             </form>
 
             <div class="flex flex-wrap items-center gap-2">
-                <button type="button" @click="openDapodik = true"
-                    class="inline-flex items-center gap-1.5 rounded-xl bg-success-600 px-3.5 py-2 text-xs font-semibold text-white shadow-theme-xs hover:bg-success-700 transition cursor-pointer">
-                    <svg class="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
-                    </svg>
-                    <span>Sinkron Dapodik</span>
-                </button>
-                <a href="{{ route('admin.master.siswa.import_view') }}"
-                    class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 transition">
-                    <x-svg.download class="size-3.5" />
-                    <span>Import</span>
-                </a>
                 <a href="{{ route('admin.master.siswa.create') }}"
                     class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-xs sm:text-sm font-medium text-white shadow-theme-xs hover:bg-brand-600 focus:outline-hidden transition-all">
                     <x-svg.plus class="size-4" />
@@ -237,86 +225,6 @@
                 {{ $siswa->links() }}
             </div>
         @endif
-    </div>
-
-    <!-- Modal Sinkronisasi Data Siswa Dapodik -->
-    <div x-show="openDapodik" x-cloak class="fixed inset-0 z-99999 flex items-center justify-center bg-gray-900/55 p-4 backdrop-blur-xs">
-        <div @click.outside="openDapodik = false" class="w-full max-w-xl rounded-2xl border border-gray-200 bg-white shadow-theme-xl dark:border-gray-800 dark:bg-gray-900 overflow-hidden">
-            <div class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-800">
-                <div>
-                    <h3 class="text-base font-bold text-gray-800 dark:text-white/90">Sinkronisasi Data Siswa dari Dapodik</h3>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                        Mendukung file Excel resmi Dapodik (<code>daftar_pd-*.xlsx</code> dan <code>Daftar Peserta Didik Keluar-*.xls</code>) — pembaruan non-destruktif (upsert by NISN/NIPD/NIK).
-                    </p>
-                </div>
-                <button type="button" @click="openDapodik = false" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer">
-                    <x-svg.x class="size-5" />
-                </button>
-            </div>
-
-            <form action="{{ route('admin.master.siswa.sync_dapodik') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-4">
-                @csrf
-                <div>
-                    <label class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                        File Excel Export Dapodik <span class="text-error-500">*</span>
-                    </label>
-                    <input type="file" name="file_excel" accept=".xlsx,.xls,.csv" required
-                        class="block w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 file:me-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:file:bg-brand-500/15 dark:file:text-brand-400" />
-                    <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
-                        Maksimal 20MB. Data siswa yang sudah ada akan otomatis diperbarui sesuai NISN/NIPD/NIK tanpa menghapus data sebelumnya.
-                    </p>
-                </div>
-
-                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                        <label class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">Jenis File Dapodik</label>
-                        <select name="mode"
-                            class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
-                            <option value="auto">Otomatis Deteksi (Direkomendasikan)</option>
-                            <option value="siswa">Daftar Peserta Didik Aktif (daftar_pd)</option>
-                            <option value="siswa_keluar">Daftar Peserta Didik Keluar / Lulus</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">Tahun Ajaran Tujuan</label>
-                        <select name="school_year_id"
-                            class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
-                            @foreach($tahun_ajaran_all ?? [] as $ta)
-                                <option value="{{ $ta->id }}" {{ ($active_year->id ?? null) == $ta->id ? 'selected' : '' }}>
-                                    {{ $ta->year }} {{ $ta->semester ?? '' }} {{ ($ta->status ?? '') === 'Active' ? '(Aktif)' : '' }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                </div>
-
-                <div class="space-y-2 rounded-xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
-                    <label class="flex items-center gap-2.5 text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
-                        <input type="checkbox" name="auto_create_kelas" value="1" checked class="size-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
-                        <span>Otomatis buat Rombel / Kelas baru jika belum terdaftar pada Tahun Ajaran ini</span>
-                    </label>
-                    <label class="flex items-center gap-2.5 text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
-                        <input type="checkbox" name="create_users" value="1" class="size-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
-                        <span>Otomatis buat akun login portal siswa bagi peserta didik baru</span>
-                    </label>
-                </div>
-
-                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 pt-4 dark:border-gray-800">
-                    <button type="button" @click="openDapodik = false"
-                        class="rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer">
-                        Batal
-                    </button>
-                    <button type="submit" name="action_mode" value="preview"
-                        class="rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
-                        Simulasi Preview
-                    </button>
-                    <button type="submit" name="action_mode" value="commit"
-                        class="rounded-xl bg-success-600 px-5 py-2 text-xs font-semibold text-white shadow-theme-xs hover:bg-success-700 cursor-pointer">
-                        Sinkronkan Sekarang
-                    </button>
-                </div>
-            </form>
-        </div>
     </div>
 </div>
 @endsection

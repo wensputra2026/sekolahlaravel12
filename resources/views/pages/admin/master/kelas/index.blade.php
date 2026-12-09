@@ -56,11 +56,6 @@
             </form>
 
             <div class="flex flex-wrap items-center gap-2">
-                <a href="{{ route('admin.master.kelas.import_view') }}"
-                    class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 transition">
-                    <x-svg.download class="size-3.5" />
-                    <span>Import</span>
-                </a>
                 <button type="button" @click="openCreate()"
                     class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-xs sm:text-sm font-medium text-white shadow-theme-xs hover:bg-brand-600 focus:outline-hidden transition-all cursor-pointer">
                     <x-svg.plus class="size-4" />

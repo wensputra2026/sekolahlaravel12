@@ -94,13 +94,6 @@
                     @endif
                 </form>
 
-                <!-- Import Excel -->
-                <a href="{{ url('admin/master/mata_pelajaran/import_view') }}"
-                    class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20 shadow-theme-xs transition-colors no-underline">
-                    <x-svg.file class="size-4" />
-                    <span>Import Excel</span>
-                </a>
-
                 <!-- Tambah Mapel -->
                 <button type="button" @click="openCreate()"
                     class="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-brand-500 px-3.5 text-sm font-medium text-white shadow-theme-xs hover:bg-brand-600 transition-colors cursor-pointer">
