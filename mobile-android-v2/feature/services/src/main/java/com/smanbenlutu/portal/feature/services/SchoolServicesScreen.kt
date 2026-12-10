@@ -3,30 +3,13 @@ package com.smanbenlutu.portal.feature.services
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Book
-import androidx.compose.material.icons.rounded.Collections
-import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.ContactPhone
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.HowToReg
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -49,8 +32,11 @@ import androidx.lifecycle.viewModelScope
 import com.smanbenlutu.portal.core.common.AppResult
 import com.smanbenlutu.portal.core.common.SchoolConfig
 import com.smanbenlutu.portal.designsystem.components.SmanCard
+import com.smanbenlutu.portal.designsystem.components.SmanLoadingState
 import com.smanbenlutu.portal.designsystem.components.SmanTopBar
 import com.smanbenlutu.portal.designsystem.theme.SmanBenColors
+import com.smanbenlutu.portal.designsystem.theme.SmanRadius
+import com.smanbenlutu.portal.designsystem.theme.SmanSpacing
 import com.smanbenlutu.portal.domain.model.SchoolServiceLink
 import com.smanbenlutu.portal.domain.repository.DashboardRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -95,14 +81,14 @@ class SchoolServicesViewModel @Inject constructor(
 }
 
 private fun serviceIconAndTint(key: String): Pair<ImageVector, Color> = when (key.lowercase()) {
-    "website" -> Icons.Rounded.Language to SmanBenColors.BrandBlue
-    "ppdb" -> Icons.Rounded.HowToReg to SmanBenColors.BrandEmerald
-    "perpustakaan" -> Icons.Rounded.Book to SmanBenColors.BrandGold
-    "elearning" -> Icons.Rounded.School to SmanBenColors.IndigoAccent
-    "cbt" -> Icons.Rounded.Computer to SmanBenColors.ErrorRed
-    "dokumen" -> Icons.Rounded.Description to SmanBenColors.TealAccent
-    "galeri" -> Icons.Rounded.Collections to SmanBenColors.PurpleAccent
-    else -> Icons.Rounded.ContactPhone to SmanBenColors.SkyAccent
+    "website" -> Icons.Rounded.Language to SmanBenColors.AccentBlue
+    "ppdb" -> Icons.Rounded.HowToReg to SmanBenColors.Success
+    "perpustakaan" -> Icons.Rounded.MenuBook to SmanBenColors.Navy800
+    "elearning" -> Icons.Rounded.School to SmanBenColors.Indigo
+    "cbt" -> Icons.Rounded.Computer to SmanBenColors.Error
+    "dokumen" -> Icons.Rounded.Description to SmanBenColors.Teal
+    "galeri" -> Icons.Rounded.Collections to SmanBenColors.Info
+    else -> Icons.Rounded.ContactPhone to SmanBenColors.Navy800
 }
 
 @Composable
@@ -126,7 +112,7 @@ fun SchoolServicesScreen(
     ) { padding ->
         if (state.isLoading) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = SmanBenColors.BrandNavy)
+                SmanLoadingState("Memuat layanan sekolah...")
             }
         } else {
             LazyVerticalGrid(
@@ -134,15 +120,14 @@ fun SchoolServicesScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(SmanSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
             ) {
-                items(state.items) { item ->
+                items(state.items, key = { it.key }) { item ->
                     val (icon, tint) = serviceIconAndTint(item.key)
                     SmanCard(
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 16.dp,
                         onClick = {
                             if (item.key.equals("cbt", ignoreCase = true)) {
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
@@ -154,23 +139,23 @@ fun SchoolServicesScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(SmanSpacing.md),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(tint.copy(alpha = 0.13f)),
+                                    .clip(RoundedCornerShape(SmanRadius.md))
+                                    .background(tint.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(icon, contentDescription = item.label, tint = tint, modifier = Modifier.size(25.dp))
+                                Icon(icon, contentDescription = item.label, tint = tint, modifier = Modifier.size(24.dp))
                             }
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(SmanSpacing.sm))
                             Text(
                                 text = item.label,
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center,
                             )
                         }

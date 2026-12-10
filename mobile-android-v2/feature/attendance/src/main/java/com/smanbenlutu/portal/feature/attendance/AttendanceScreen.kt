@@ -2,57 +2,26 @@ package com.smanbenlutu.portal.feature.attendance
 
 import android.Manifest
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccessTime
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,128 +29,229 @@ import androidx.lifecycle.viewModelScope
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import com.smanbenlutu.portal.core.camera.FaceCameraPreview
-import com.smanbenlutu.portal.core.camera.FaceVerificationState
+import com.smanbenlutu.portal.core.camera.FaceScanUpdate
 import com.smanbenlutu.portal.core.camera.LocationFetcher
 import com.smanbenlutu.portal.core.common.AppResult
 import com.smanbenlutu.portal.core.common.GeoUtils
-import com.smanbenlutu.portal.designsystem.components.SmanCard
-import com.smanbenlutu.portal.designsystem.components.SmanTopBar
-import com.smanbenlutu.portal.designsystem.components.StatusPill
+import com.smanbenlutu.portal.designsystem.components.*
 import com.smanbenlutu.portal.designsystem.theme.SmanBenColors
+import com.smanbenlutu.portal.designsystem.theme.SmanRadius
+import com.smanbenlutu.portal.designsystem.theme.SmanSpacing
+import com.smanbenlutu.portal.domain.model.AttendanceLogRecord
+import com.smanbenlutu.portal.domain.model.AttendanceMonthStats
 import com.smanbenlutu.portal.domain.model.AttendanceStatusInfo
 import com.smanbenlutu.portal.domain.repository.AttendanceRepository
+import com.smanbenlutu.portal.domain.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.inject.Inject
-import kotlin.math.roundToInt
 
 data class AttendanceUiState(
     val isLoading: Boolean = true,
     val isSubmitting: Boolean = false,
-    val statusInfo: AttendanceStatusInfo? = null,
-    val latitude: Double = 0.0,
-    val longitude: Double = 0.0,
+    val isLoadingRekap: Boolean = false,
+    val status: AttendanceStatusInfo? = null,
+    val currentLat: Double? = null,
+    val currentLng: Double? = null,
     val distanceMeters: Double? = null,
     val isMockLocation: Boolean = false,
+    val faceDetected: Boolean = false,
+    val livenessPassed: Boolean = false,
+    val faceHint: String = "Posisikan wajah di tengah bingkai kamera",
+    val snapshotBase64: String? = null,
     val feedbackMessage: String? = null,
-    val isError: Boolean = false,
+    val isErrorFeedback: Boolean = false,
+    val selectedMonth: YearMonth = YearMonth.now(),
+    val rekapStats: AttendanceMonthStats? = null,
+    val rekapLogs: List<AttendanceLogRecord> = emptyList(),
 )
 
 @HiltViewModel
 class AttendanceViewModel @Inject constructor(
-    private val attendanceRepository: AttendanceRepository,
+    private val repository: AttendanceRepository,
+    authRepository: AuthRepository,
 ) : ViewModel() {
+
     private val _uiState = MutableStateFlow(AttendanceUiState())
     val uiState: StateFlow<AttendanceUiState> = _uiState.asStateFlow()
 
+    val activeRole: StateFlow<String> = authRepository.activeRole
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
     init {
-        loadStatus()
+        refresh()
     }
 
-    fun loadStatus() {
+    fun refresh() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            when (val res = attendanceRepository.fetchStatus()) {
-                is AppResult.Success -> _uiState.update { it.copy(isLoading = false, statusInfo = res.data) }
-                is AppResult.Error -> _uiState.update { it.copy(isLoading = false, feedbackMessage = res.message, isError = true) }
+            when (val res = repository.fetchStatus()) {
+                is AppResult.Success -> {
+                    val info = res.data
+                    _uiState.update { cur ->
+                        val dist = if (cur.currentLat != null && cur.currentLng != null) {
+                            GeoUtils.distanceMeters(cur.currentLat, cur.currentLng, info.schoolLat, info.schoolLng)
+                        } else cur.distanceMeters
+                        cur.copy(
+                            isLoading = false,
+                            status = info,
+                            distanceMeters = dist,
+                            rekapStats = cur.rekapStats ?: info.monthStats,
+                            rekapLogs = cur.rekapLogs.ifEmpty { info.recentLogs },
+                        )
+                    }
+                }
+                is AppResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, feedbackMessage = res.message, isErrorFeedback = true)
+                }
+                AppResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun loadMonthRekap(month: YearMonth) {
+        val bulanParam = month.format(DateTimeFormatter.ofPattern("yyyy-MM"))
+        viewModelScope.launch {
+            _uiState.update { it.copy(selectedMonth = month, isLoadingRekap = true) }
+            when (val res = repository.fetchMonthlyRekap(bulanParam)) {
+                is AppResult.Success -> _uiState.update {
+                    it.copy(isLoadingRekap = false, rekapStats = res.data.first, rekapLogs = res.data.second)
+                }
+                is AppResult.Error -> _uiState.update {
+                    it.copy(isLoadingRekap = false, feedbackMessage = res.message, isErrorFeedback = true)
+                }
                 AppResult.Loading -> Unit
             }
         }
     }
 
     fun updateLocation(lat: Double, lng: Double, isMock: Boolean) {
-        val info = _uiState.value.statusInfo ?: return
-        val dist = GeoUtils.distanceMeters(lat, lng, info.schoolLat, info.schoolLng)
+        val info = _uiState.value.status
+        val dist = if (info != null && GeoUtils.isValidCoordinate(lat, lng)) {
+            GeoUtils.distanceMeters(lat, lng, info.schoolLat, info.schoolLng)
+        } else null
         _uiState.update {
             it.copy(
-                latitude = lat,
-                longitude = lng,
+                currentLat = lat,
+                currentLng = lng,
                 distanceMeters = dist,
                 isMockLocation = isMock,
-                feedbackMessage = if (isMock) "Terdeteksi Fake GPS / Mock Location. Matikan aplikasi lokasi palsu!" else null,
-                isError = isMock,
             )
         }
     }
 
-    fun submitCheckInOut(jenis: String, faceState: FaceVerificationState) {
-        val cur = _uiState.value
-        if (cur.isSubmitting) return
+    fun onFaceUpdate(update: FaceScanUpdate) {
+        _uiState.update { cur ->
+            cur.copy(
+                faceDetected = update.faceDetected,
+                livenessPassed = update.livenessPassed,
+                faceHint = update.statusHint,
+                snapshotBase64 = update.snapshotBase64 ?: cur.snapshotBase64,
+            )
+        }
+    }
+
+    fun resetFaceCapture() {
+        _uiState.update {
+            it.copy(
+                faceDetected = false,
+                livenessPassed = false,
+                snapshotBase64 = null,
+                faceHint = "Posisikan wajah di tengah bingkai kamera",
+            )
+        }
+    }
+
+    fun submitLive(jenis: String) {
+        val st = _uiState.value
+        val info = st.status
+        if (st.isMockLocation) {
+            _uiState.update {
+                it.copy(
+                    feedbackMessage = "Lokasi GPS palsu (mock location) terdeteksi. Nonaktifkan aplikasi pengubah lokasi terlebih dahulu.",
+                    isErrorFeedback = true,
+                )
+            }
+            return
+        }
+        val lat = st.currentLat ?: 0.0
+        val lng = st.currentLng ?: 0.0
+        if (info != null && !info.allowOutside && !GeoUtils.isValidCoordinate(lat, lng)) {
+            _uiState.update {
+                it.copy(feedbackMessage = "Koordinat GPS belum terkunci. Tekan tombol Segarkan GPS.", isErrorFeedback = true)
+            }
+            return
+        }
+        if (info?.faceEnabled == true && (!st.faceDetected || (info.livenessEnabled && !st.livenessPassed))) {
+            _uiState.update {
+                it.copy(feedbackMessage = "Selesaikan verifikasi wajah & kedipan mata di kamera terlebih dahulu.", isErrorFeedback = true)
+            }
+            return
+        }
+
         viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, feedbackMessage = null, isError = false) }
+            _uiState.update { it.copy(isSubmitting = true, feedbackMessage = null) }
             when (
-                val res = attendanceRepository.submitAttendance(
+                val res = repository.submitAttendance(
                     jenis = jenis,
-                    latitude = cur.latitude,
-                    longitude = cur.longitude,
-                    livenessVerified = faceState.livenessPassed,
-                    nativeFaceVerified = faceState.faceDetected,
-                    fotoBase64 = faceState.snapshotBase64,
-                    manualStatus = null,
-                    keterangan = null,
+                    latitude = lat,
+                    longitude = lng,
+                    livenessVerified = st.livenessPassed || (info?.livenessEnabled == false),
+                    nativeFaceVerified = st.faceDetected || (info?.faceEnabled == false),
+                    isMockLocation = st.isMockLocation,
+                    fotoBase64 = st.snapshotBase64,
                 )
             ) {
                 is AppResult.Success -> {
-                    _uiState.update { it.copy(isSubmitting = false, feedbackMessage = res.data, isError = false) }
-                    loadStatus()
+                    _uiState.update {
+                        it.copy(isSubmitting = false, feedbackMessage = res.data, isErrorFeedback = false)
+                    }
+                    refresh()
+                    loadMonthRekap(_uiState.value.selectedMonth)
                 }
-                is AppResult.Error -> {
-                    _uiState.update { it.copy(isSubmitting = false, feedbackMessage = res.message, isError = true) }
+                is AppResult.Error -> _uiState.update {
+                    it.copy(isSubmitting = false, feedbackMessage = res.message, isErrorFeedback = true)
                 }
                 AppResult.Loading -> Unit
             }
         }
     }
 
-    fun submitManualReport(status: String, keterangan: String) {
-        if (keterangan.isBlank()) {
-            _uiState.update { it.copy(feedbackMessage = "Alasan / keterangan wajib diisi.", isError = true) }
+    fun submitManual(statusManual: String, keterangan: String) {
+        if (keterangan.trim().length < 5) {
+            _uiState.update {
+                it.copy(feedbackMessage = "Tuliskan alasan/keterangan minimal 5 karakter.", isErrorFeedback = true)
+            }
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, feedbackMessage = null, isError = false) }
+            _uiState.update { it.copy(isSubmitting = true, feedbackMessage = null) }
             when (
-                val res = attendanceRepository.submitAttendance(
+                val res = repository.submitAttendance(
                     jenis = "Masuk",
                     latitude = 0.0,
                     longitude = 0.0,
                     livenessVerified = false,
                     nativeFaceVerified = false,
+                    isMockLocation = false,
                     fotoBase64 = null,
-                    manualStatus = status,
+                    manualStatus = statusManual,
                     keterangan = keterangan.trim(),
                 )
             ) {
                 is AppResult.Success -> {
-                    _uiState.update { it.copy(isSubmitting = false, feedbackMessage = res.data, isError = false) }
-                    loadStatus()
+                    _uiState.update {
+                        it.copy(isSubmitting = false, feedbackMessage = res.data, isErrorFeedback = false)
+                    }
+                    refresh()
+                    loadMonthRekap(_uiState.value.selectedMonth)
                 }
-                is AppResult.Error -> {
-                    _uiState.update { it.copy(isSubmitting = false, feedbackMessage = res.message, isError = true) }
+                is AppResult.Error -> _uiState.update {
+                    it.copy(isSubmitting = false, feedbackMessage = res.message, isErrorFeedback = true)
                 }
                 AppResult.Loading -> Unit
             }
@@ -192,20 +262,23 @@ class AttendanceViewModel @Inject constructor(
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun AttendanceScreen(
-    initialTab: Int = 0,
-    onOpenFullRekap: () -> Unit = {},
+    onOpenFullRekap: (path: String) -> Unit,
     onBack: () -> Unit,
     viewModel: AttendanceViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var mainTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
-    var checkMode by remember { mutableStateOf("Masuk") }
+    val activeRole by viewModel.activeRole.collectAsStateWithLifecycle()
+    val isSiswa = activeRole.equals("siswa", ignoreCase = true)
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var jenis by remember { mutableStateOf("Masuk") }
     var manualStatus by remember { mutableStateOf("Izin") }
     var manualNote by remember { mutableStateOf("") }
-    var faceState by remember { mutableStateOf(FaceVerificationState()) }
+    var gpsTrigger by remember { mutableIntStateOf(0) }
+    var cameraSessionKey by remember { mutableIntStateOf(0) }
 
-    val permState = rememberMultiplePermissionsState(
+    val perms = rememberMultiplePermissionsState(
         listOf(
             Manifest.permission.CAMERA,
             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -213,27 +286,36 @@ fun AttendanceScreen(
         )
     )
 
-    LaunchedEffect(permState.allPermissionsGranted, state.statusInfo) {
-        if (permState.allPermissionsGranted && state.statusInfo != null) {
+    LaunchedEffect(perms.allPermissionsGranted, gpsTrigger) {
+        if (perms.allPermissionsGranted) {
             val loc = LocationFetcher.getCurrentLocation(context)
             if (loc != null) {
-                viewModel.updateLocation(loc.latitude, loc.longitude, GeoUtils.isMockLocation(loc))
+                viewModel.updateLocation(loc.latitude, loc.longitude, loc.isMock)
             }
         }
     }
 
-    val radiusLimit = state.statusInfo?.radiusMeters ?: 100.0
-    val distance = state.distanceMeters
-    val withinRadius = distance != null && distance <= radiusLimit && !state.isMockLocation
+    LaunchedEffect(state.status?.todayLogs) {
+        val logs = state.status?.todayLogs.orEmpty()
+        val hasMasuk = logs.any { it.jenis.equals("Masuk", true) }
+        val hasPulang = logs.any { it.jenis.equals("Pulang", true) }
+        if (hasMasuk && !hasPulang) jenis = "Pulang"
+    }
+
+    val statusInfo = state.status
+    val hasMasuk = statusInfo?.todayLogs?.any { it.jenis.equals("Masuk", true) } == true
+    val hasPulang = statusInfo?.todayLogs?.any { it.jenis.equals("Pulang", true) } == true
+
+    val monthFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale("id", "ID")) }
 
     Scaffold(
         topBar = {
             SmanTopBar(
-                title = "Presensi & Riwayat",
-                subtitle = state.statusInfo?.serverDate ?: "Memuat status...",
+                title = "Presensi Digital",
+                subtitle = if (statusInfo != null) "${statusInfo.serverDate} • ${statusInfo.serverTime.take(5)} WITA" else "GPS & Verifikasi Wajah",
                 onBack = onBack,
                 actions = {
-                    IconButton(onClick = { viewModel.loadStatus() }) {
+                    IconButton(onClick = { viewModel.refresh(); gpsTrigger++ }) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Segarkan", tint = Color.White)
                     }
                 },
@@ -241,288 +323,431 @@ fun AttendanceScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
+            contentPadding = PaddingValues(SmanSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.md),
         ) {
-            TabRow(selectedTabIndex = mainTab) {
-                Tab(selected = mainTab == 0, onClick = { mainTab = 0 }, text = { Text("Presensi") })
-                Tab(selected = mainTab == 1, onClick = { mainTab = 1 }, text = { Text("Izin / Sakit") })
-                Tab(selected = mainTab == 2, onClick = { mainTab = 2 }, text = { Text("Riwayat") })
+            // Segmented Tabs
+            item {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    listOf("Presensi", "Izin / Sakit", "Riwayat").forEachIndexed { idx, label ->
+                        SegmentedButton(
+                            selected = selectedTab == idx,
+                            onClick = {
+                                selectedTab = idx
+                                if (idx == 2) viewModel.loadMonthRekap(state.selectedMonth)
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3),
+                            label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+                        )
+                    }
+                }
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                state.feedbackMessage?.let { msg ->
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (state.isError) SmanBenColors.ErrorSoft else SmanBenColors.BrandEmeraldSoft,
-                            border = BorderStroke(
-                                1.dp,
-                                if (state.isError) SmanBenColors.ErrorRed.copy(alpha = 0.35f) else SmanBenColors.BrandEmerald.copy(alpha = 0.35f)
-                            ),
+            // Feedback Banner
+            state.feedbackMessage?.let { msg ->
+                item {
+                    val tone = if (state.isErrorFeedback) SmanBenColors.Error else SmanBenColors.Success
+                    val soft = if (state.isErrorFeedback) SmanBenColors.ErrorSoft else SmanBenColors.SuccessSoft
+                    Surface(
+                        color = soft,
+                        shape = RoundedCornerShape(SmanRadius.md),
+                        border = BorderStroke(1.dp, tone.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(SmanSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = msg,
-                                color = if (state.isError) SmanBenColors.ErrorRed else SmanBenColors.BrandEmeraldDark,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(14.dp),
+                            Icon(
+                                if (state.isErrorFeedback) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = tone,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(SmanSpacing.xs))
+                            Text(msg, style = MaterialTheme.typography.bodySmall, color = tone, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+
+            // TAB 0: Live GPS + Biometric Attendance
+            if (selectedTab == 0) {
+                if (statusInfo?.isWeekend == true) {
+                    item {
+                        SmanEmptyState(
+                            icon = Icons.Rounded.Weekend,
+                            title = "Hari Libur Akhir Pekan",
+                            subtitle = "Sekolah menerapkan 5 hari kerja (Senin–Jumat). Presensi dibuka kembali pada hari Senin.",
+                        )
+                    }
+                } else if (!perms.allPermissionsGranted) {
+                    item {
+                        SmanCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(SmanSpacing.lg),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+                            ) {
+                                Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = SmanBenColors.AccentBlue, modifier = Modifier.size(40.dp))
+                                Text("Izin Kamera & Lokasi GPS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Presensi digital memerlukan kamera depan untuk verifikasi wajah dan lokasi GPS untuk memvalidasi radius sekolah.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                                SmanPrimaryButton(
+                                    text = "Berikan Izin Sekarang",
+                                    icon = Icons.Rounded.Security,
+                                    onClick = { perms.launchMultiplePermissionRequest() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Step 1: GPS Radius Verification Card
+                    item {
+                        val dist = state.distanceMeters
+                        val radius = statusInfo?.radiusMeters ?: 100.0
+                        val allowOutside = statusInfo?.allowOutside == true
+                        val inRadius = allowOutside || (dist != null && dist <= radius)
+
+                        SmanCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            borderColor = when {
+                                state.isMockLocation -> SmanBenColors.Error
+                                inRadius -> SmanBenColors.Success.copy(alpha = 0.4f)
+                                else -> SmanBenColors.Warning.copy(alpha = 0.45f)
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(SmanSpacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(SmanRadius.md))
+                                        .background(
+                                            when {
+                                                state.isMockLocation -> SmanBenColors.ErrorSoft
+                                                inRadius -> SmanBenColors.SuccessSoft
+                                                else -> SmanBenColors.WarningSoft
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = if (state.isMockLocation) Icons.Rounded.GpsOff else Icons.Rounded.MyLocation,
+                                        contentDescription = null,
+                                        tint = when {
+                                            state.isMockLocation -> SmanBenColors.Error
+                                            inRadius -> SmanBenColors.Success
+                                            else -> SmanBenColors.Warning
+                                        },
+                                    )
+                                }
+                                Spacer(Modifier.width(SmanSpacing.sm))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when {
+                                            state.isMockLocation -> "GPS Palsu Terdeteksi"
+                                            allowOutside -> "Izin Presensi Luar Radius Aktif"
+                                            dist == null -> "Mengunci Sinyal GPS..."
+                                            inRadius -> "Di Dalam Area Sekolah (${GeoUtils.formatDistance(dist)})"
+                                            else -> "Di Luar Radius (${GeoUtils.formatDistance(dist)} / ${radius.toInt()} m)"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = if (state.isMockLocation) {
+                                            "Matikan aplikasi mock GPS untuk melakukan presensi."
+                                        } else {
+                                            "Validasi koordinat tetap diverifikasi ulang di server."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { gpsTrigger++ }) {
+                                    Icon(Icons.Rounded.GpsFixed, contentDescription = "Perbarui GPS", tint = SmanBenColors.AccentBlue)
+                                }
+                            }
+                        }
+                    }
+
+                    // Step 2: Live Camera + Face Verification Frame
+                    item {
+                        val faceReady = state.faceDetected && (state.livenessPassed || statusInfo?.livenessEnabled == false)
+                        SmanCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(SmanSpacing.md),
+                                verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Verifikasi Wajah & Liveness",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    StatusPill(
+                                        text = if (faceReady) "Terverifikasi" else "Menunggu",
+                                        containerColor = if (faceReady) SmanBenColors.SuccessSoft else SmanBenColors.AccentBlueSoft,
+                                        contentColor = if (faceReady) SmanBenColors.Success else SmanBenColors.AccentBlue,
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(276.dp)
+                                        .clip(RoundedCornerShape(SmanRadius.lg))
+                                        .background(SmanBenColors.Navy950),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    key(cameraSessionKey) {
+                                        FaceCameraPreview(
+                                            modifier = Modifier.fillMaxSize(),
+                                            requireLiveness = statusInfo?.livenessEnabled ?: true,
+                                            onUpdate = viewModel::onFaceUpdate,
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(180.dp)
+                                            .border(
+                                                width = 2.5.dp,
+                                                color = if (faceReady) SmanBenColors.SuccessLight else Color.White.copy(alpha = 0.8f),
+                                                shape = CircleShape,
+                                            )
+                                    )
+                                    Surface(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(SmanSpacing.sm),
+                                        color = SmanBenColors.Navy950.copy(alpha = 0.82f),
+                                        shape = RoundedCornerShape(SmanRadius.pill),
+                                    ) {
+                                        Text(
+                                            text = state.faceHint,
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+
+                                // Mode Switch: Masuk / Pulang (resets liveness cleanly!)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+                                ) {
+                                    listOf("Masuk", "Pulang").forEach { mode ->
+                                        val isSelected = jenis == mode
+                                        val alreadyDone = (mode == "Masuk" && hasMasuk) || (mode == "Pulang" && hasPulang)
+                                        FilterChip(
+                                            selected = isSelected,
+                                            onClick = {
+                                                if (jenis != mode) {
+                                                    jenis = mode
+                                                    viewModel.resetFaceCapture()
+                                                    cameraSessionKey++
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            label = {
+                                                Text(
+                                                    text = if (alreadyDone) "$mode ✓" else "Absen $mode",
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    textAlign = TextAlign.Center,
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+
+                                val currentModeDone = (jenis == "Masuk" && hasMasuk) || (jenis == "Pulang" && hasPulang)
+                                SmanPrimaryButton(
+                                    text = when {
+                                        state.isSubmitting -> "Mengirim Presensi..."
+                                        currentModeDone -> "Absen $jenis Hari Ini Sudah Tercatat"
+                                        else -> "Kirim Presensi $jenis Sekarang"
+                                    },
+                                    icon = Icons.Rounded.CameraAlt,
+                                    enabled = !currentModeDone && !state.isMockLocation,
+                                    isLoading = state.isSubmitting,
+                                    onClick = { viewModel.submitLive(jenis) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // TAB 1: Manual Absence Request (Izin / Sakit / Dinas Luar)
+            if (selectedTab == 1) {
+                val options = if (isSiswa) listOf("Izin", "Sakit") else listOf("Izin", "Sakit", "Dinas Luar")
+                item {
+                    SmanCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(SmanSpacing.lg),
+                            verticalArrangement = Arrangement.spacedBy(SmanSpacing.md),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(SmanSpacing.xxs)) {
+                                Text("Pengajuan Ketidakhadiran", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Pengajuan akan tercatat dengan status Menunggu Verifikasi oleh sekolah.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                                options.forEach { st ->
+                                    FilterChip(
+                                        selected = manualStatus == st,
+                                        onClick = { manualStatus = st },
+                                        label = { Text(st) },
+                                    )
+                                }
+                            }
+
+                            SmanTextField(
+                                value = manualNote,
+                                onValueChange = { manualNote = it },
+                                label = "Alasan / Keterangan *",
+                                placeholder = "Tuliskan alasan izin, sakit, atau nomor surat tugas...",
+                                singleLine = false,
+                                minLines = 3,
+                            )
+
+                            SmanPrimaryButton(
+                                text = if (state.isSubmitting) "Mengirim Pengajuan..." else "Kirim Laporan $manualStatus",
+                                icon = Icons.Rounded.Send,
+                                isLoading = state.isSubmitting,
+                                onClick = {
+                                    viewModel.submitManual(manualStatus, manualNote)
+                                    if (manualNote.trim().length >= 5) manualNote = ""
+                                },
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
                 }
+            }
 
-                when (mainTab) {
-                    0 -> {
-                        item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                FilterChip(
-                                    selected = checkMode == "Masuk",
-                                    onClick = { checkMode = "Masuk" },
-                                    label = { Text("Absen Masuk") },
-                                )
-                                FilterChip(
-                                    selected = checkMode == "Pulang",
-                                    onClick = { checkMode = "Pulang" },
-                                    label = { Text("Absen Pulang") },
-                                )
+            // TAB 2: Monthly Rekap & History (wired to /api/v2/absensi/rekap?bulan=YYYY-MM)
+            if (selectedTab == 2) {
+                item {
+                    SmanCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = SmanSpacing.sm, vertical = SmanSpacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            IconButton(
+                                onClick = { viewModel.loadMonthRekap(state.selectedMonth.minusMonths(1)) },
+                            ) {
+                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Bulan sebelumnya")
                             }
-                        }
-
-                        if (!permState.allPermissionsGranted) {
-                            item {
-                                SmanCard(modifier = Modifier.fillMaxWidth()) {
-                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text("Izin Kamera & Lokasi Diperlukan", style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            "Aplikasi membutuhkan akses Kamera dan GPS untuk memverifikasi wajah dan radius lokasi sekolah.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        Button(
-                                            onClick = { permState.launchMultiplePermissionRequest() },
-                                            colors = ButtonDefaults.buttonColors(containerColor = SmanBenColors.BrandEmerald),
-                                        ) {
-                                            Text("Izinkan Kamera & GPS", color = Color.White)
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            item {
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(250.dp),
-                                    shape = RoundedCornerShape(18.dp),
-                                    border = BorderStroke(
-                                        2.5.dp,
-                                        if (faceState.faceDetected && faceState.livenessPassed) SmanBenColors.BrandEmerald else SmanBenColors.BrandGoldBright
-                                    ),
-                                ) {
-                                    Box(modifier = Modifier.fillMaxSize()) {
-                                        FaceCameraPreview(
-                                            modifier = Modifier.fillMaxSize(),
-                                            onFaceStateChanged = { faceState = it },
-                                        )
-                                        Surface(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomCenter)
-                                                .padding(12.dp),
-                                            shape = CircleShape,
-                                            color = if (faceState.livenessPassed) SmanBenColors.BrandEmerald else Color.Black.copy(alpha = 0.65f),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Icon(
-                                                    if (faceState.livenessPassed) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
-                                                    contentDescription = null,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(faceState.statusText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            item {
-                                SmanCard(modifier = Modifier.fillMaxWidth()) {
-                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Rounded.LocationOn,
-                                                contentDescription = null,
-                                                tint = if (withinRadius) SmanBenColors.BrandEmerald else SmanBenColors.ErrorRed,
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                text = when {
-                                                    state.isMockLocation -> "Fake GPS Terdeteksi (Ditolak)"
-                                                    distance != null -> "Jarak: ${distance.roundToInt()} m dari sekolah (Batas ${radiusLimit.roundToInt()} m)"
-                                                    else -> "Mencari koordinat GPS..."
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                        }
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Rounded.AccessTime, contentDescription = null, tint = SmanBenColors.BrandBlue)
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                text = "Waktu Server: ${state.statusInfo?.serverTime ?: "--:--"} WITA",
-                                                style = MaterialTheme.typography.bodySmall,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            item {
-                                Button(
-                                    onClick = { viewModel.submitCheckInOut(checkMode, faceState) },
-                                    enabled = !state.isSubmitting && faceState.faceDetected && !state.isMockLocation,
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = SmanBenColors.BrandEmerald),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp),
-                                ) {
-                                    if (state.isSubmitting) {
-                                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                                    } else {
-                                        Text("Kirim Presensi $checkMode", fontWeight = FontWeight.Bold, color = Color.White)
-                                    }
-                                }
+                            Text(
+                                text = state.selectedMonth.format(monthFormatter).replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            IconButton(
+                                enabled = state.selectedMonth < YearMonth.now(),
+                                onClick = { viewModel.loadMonthRekap(state.selectedMonth.plusMonths(1)) },
+                            ) {
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = "Bulan berikutnya")
                             }
                         }
                     }
+                }
 
-                    1 -> {
-                        item {
-                            SmanCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text("Pengajuan Ketidakhadiran", style = MaterialTheme.typography.titleMedium)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf("Izin", "Sakit", "Dinas Luar").forEach { opt ->
-                                            FilterChip(
-                                                selected = manualStatus == opt,
-                                                onClick = { manualStatus = opt },
-                                                label = { Text(opt) },
-                                            )
-                                        }
-                                    }
-                                    OutlinedTextField(
-                                        value = manualNote,
-                                        onValueChange = { manualNote = it },
-                                        label = { Text("Alasan / Keterangan") },
-                                        minLines = 3,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    Button(
-                                        onClick = { viewModel.submitManualReport(manualStatus, manualNote) },
-                                        enabled = !state.isSubmitting && manualNote.isNotBlank(),
-                                        shape = RoundedCornerShape(14.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = SmanBenColors.BrandNavy),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(48.dp),
-                                    ) {
-                                        Text("Kirim Pengajuan $manualStatus", color = Color.White, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
+                state.rekapStats?.let { ms ->
+                    item {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                            MiniStatBox("Hadir", "${ms.hadir}", SmanBenColors.Success, Modifier.weight(1f))
+                            MiniStatBox("Telat", "${ms.terlambat}", SmanBenColors.Warning, Modifier.weight(1f))
+                            MiniStatBox("Izin", "${ms.izin}", SmanBenColors.Info, Modifier.weight(1f))
+                            MiniStatBox("Sakit", "${ms.sakit}", SmanBenColors.Error, Modifier.weight(1f))
                         }
                     }
+                }
 
-                    else -> {
-                        val stats = state.statusInfo?.monthStats
-                        item {
-                            SmanCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Ringkasan Bulan Ini", style = MaterialTheme.typography.titleSmall)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        StatChipCount("Hadir", stats?.hadir ?: 0, SmanBenColors.BrandEmerald)
-                                        StatChipCount("Telat", stats?.terlambat ?: 0, SmanBenColors.BrandGold)
-                                        StatChipCount("Izin", stats?.izin ?: 0, SmanBenColors.BrandBlue)
-                                        StatChipCount("Sakit", stats?.sakit ?: 0, SmanBenColors.ErrorRed)
-                                    }
-                                    HorizontalDivider()
-                                    OutlinedButton(
-                                        onClick = onOpenFullRekap,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(12.dp),
-                                    ) {
-                                        Text("Buka Rekap Lengkap / Cetak PDF & Excel")
-                                    }
-                                }
-                            }
-                        }
-
-                        val logs = state.statusInfo?.recentLogs.orEmpty()
-                        if (logs.isEmpty()) {
-                            item {
-                                SmanCard(modifier = Modifier.fillMaxWidth()) {
+                if (state.isLoadingRekap) {
+                    item { SmanLoadingState("Memuat rekap bulan ini...") }
+                } else if (state.rekapLogs.isEmpty()) {
+                    item {
+                        SmanEmptyState(
+                            icon = Icons.Rounded.EventNote,
+                            title = "Belum Ada Catatan Presensi",
+                            subtitle = "Tidak ada log kehadiran yang tercatat pada bulan ini.",
+                        )
+                    }
+                } else {
+                    items(state.rekapLogs, key = { "${it.id}_${it.tanggal}_${it.jam}" }) { log ->
+                        val isLateOrPending = log.status.contains("Terlambat", true) || log.statusKonfirmasi.equals("Pending", true)
+                        SmanCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(SmanSpacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = if (state.isLoading) "Memuat riwayat absensi..." else "Belum ada catatan absensi pada periode ini.",
+                                        text = "${log.tanggal} • ${log.jenis}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = "Pukul ${log.jam.take(5)} WITA" + (log.jarak?.takeIf { it > 0 }?.let { " • ${GeoUtils.formatDistance(it)}" } ?: ""),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(16.dp),
                                     )
-                                }
-                            }
-                        } else {
-                            items(logs) { log ->
-                                SmanCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text(
-                                                text = "${log.tanggal} • ${log.jenis}",
-                                                style = MaterialTheme.typography.titleSmall,
-                                            )
-                                            Text(
-                                                text = "Pukul ${log.jam.take(5)} WITA • Jarak ${log.jarak.roundToInt()} m",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            if (!log.keterangan.isNullOrBlank()) {
-                                                Text(
-                                                    text = log.keterangan!!,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                        val isPositive = log.status.contains("Hadir", true) || log.status.contains("Tepat", true)
-                                        StatusPill(
-                                            text = log.status,
-                                            containerColor = if (isPositive) SmanBenColors.BrandEmeraldSoft else SmanBenColors.BrandGoldSoft,
-                                            contentColor = if (isPositive) SmanBenColors.BrandEmeraldDark else SmanBenColors.BrandGold,
+                                    if (!log.keterangan.isNullOrBlank()) {
+                                        Text(
+                                            text = log.keterangan!!,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
+                                StatusPill(
+                                    text = log.status,
+                                    containerColor = if (isLateOrPending) SmanBenColors.WarningSoft else SmanBenColors.SuccessSoft,
+                                    contentColor = if (isLateOrPending) SmanBenColors.Warning else SmanBenColors.Success,
+                                )
                             }
                         }
                     }
+                }
+
+                item {
+                    SmanSecondaryButton(
+                        text = "Buka Rekap Lengkap di Portal Web",
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { onOpenFullRekap(if (isSiswa) "/siswa/absensi" else "/gtk/absensi/rekap") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -530,9 +755,16 @@ fun AttendanceScreen(
 }
 
 @Composable
-private fun StatChipCount(label: String, count: Int, tint: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = "$count", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = tint)
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun MiniStatBox(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    SmanCard(modifier = modifier, cornerRadius = SmanRadius.md) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = SmanSpacing.sm, horizontal = SmanSpacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

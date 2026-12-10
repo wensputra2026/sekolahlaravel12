@@ -42,6 +42,17 @@ class GuruWaliApiController extends Controller
             ? GuruWaliSk::where('tahun_pelajaran', $activeYear->year)->orderByDesc('id')->first()
             : null;
 
+        // Single GROUP BY query replaces 8 individual COUNT queries (eliminates N+1)
+        $countsByTugas = Schema::hasTable('catatan_pendampingan')
+            ? DB::table('catatan_pendampingan')
+                ->where('guru_wali_id', $gtkId)
+                ->when(Schema::hasColumn('catatan_pendampingan', 'archived_at'), fn ($q) => $q->whereNull('archived_at'))
+                ->select('tugas_ke', DB::raw('COUNT(*) as total'))
+                ->groupBy('tugas_ke')
+                ->pluck('total', 'tugas_ke')
+                ->all()
+            : [];
+
         $tugasRecap = [];
         foreach (GuruWaliService::TUGAS_UTAMA as $num => $meta) {
             $tugasRecap[] = [
@@ -49,11 +60,7 @@ class GuruWaliApiController extends Controller
                 'kode' => $meta['kode'],
                 'judul' => $meta['judul'],
                 'ringkas' => $meta['ringkas'],
-                'jumlah_catatan' => (int) DB::table('catatan_pendampingan')
-                    ->where('guru_wali_id', $gtkId)
-                    ->where('tugas_ke', $num)
-                    ->when(Schema::hasColumn('catatan_pendampingan', 'archived_at'), fn ($q) => $q->whereNull('archived_at'))
-                    ->count(),
+                'jumlah_catatan' => (int) ($countsByTugas[$num] ?? 0),
             ];
         }
 
@@ -146,11 +153,11 @@ class GuruWaliApiController extends Controller
             'tugas_ke' => 'nullable|integer|min:1|max:8',
             'program_prioritas_id' => 'nullable|integer',
             'metode' => 'nullable|string|max:40',
-            'permasalahan' => 'nullable|string',
-            'solusi_tindakan' => 'nullable|string',
+            'permasalahan' => 'nullable|string|max:4000',
+            'solusi_tindakan' => 'nullable|string|max:4000',
             'status_tindak_lanjut' => 'nullable|in:terbuka,dipantau,selesai',
             'visibilitas_siswa' => 'nullable|boolean',
-            'catatan' => 'nullable|string',
+            'catatan' => 'nullable|string|max:4000',
         ]);
 
         $student = DB::table('siswa')->where('id', $v['siswa_id'])->first();

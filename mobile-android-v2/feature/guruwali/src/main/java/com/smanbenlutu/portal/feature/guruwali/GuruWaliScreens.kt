@@ -1,65 +1,29 @@
 package com.smanbenlutu.portal.feature.guruwali
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.smanbenlutu.portal.designsystem.components.OfflineModeBanner
-import com.smanbenlutu.portal.designsystem.components.SmanTopBar
-import com.smanbenlutu.portal.designsystem.components.StatMetricTile
-import com.smanbenlutu.portal.designsystem.components.StatusPill
+import com.smanbenlutu.portal.designsystem.components.*
 import com.smanbenlutu.portal.designsystem.theme.SmanBenColors
+import com.smanbenlutu.portal.designsystem.theme.SmanRadius
+import com.smanbenlutu.portal.designsystem.theme.SmanSpacing
 
 @Composable
 fun GuruWaliScreen(
@@ -69,119 +33,149 @@ fun GuruWaliScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val cachedMentees by viewModel.cachedMentees.collectAsStateWithLifecycle()
-    val mentees = state.mentees.ifEmpty { cachedMentees }
+    val allMentees = state.mentees.ifEmpty { cachedMentees }
     val summary = state.summary
+
+    var searchQuery by remember { mutableStateOf("") }
+    var onlyEarlyWarning by remember { mutableStateOf(false) }
+    var showTugasExpanded by remember { mutableStateOf(false) }
+
+    val filteredMentees = remember(allMentees, searchQuery, onlyEarlyWarning) {
+        allMentees.filter { student ->
+            val matchesWarn = !onlyEarlyWarning || student.needsAttention
+            val q = searchQuery.trim()
+            val matchesQuery = q.isEmpty() ||
+                student.nama.contains(q, ignoreCase = true) ||
+                student.kelas.contains(q, ignoreCase = true) ||
+                (student.nisn?.contains(q, ignoreCase = true) == true)
+            matchesWarn && matchesQuery
+        }
+    }
 
     Scaffold(
         topBar = {
             SmanTopBar(
                 title = "Guru Wali",
-                subtitle = "Pendampingan 8 Tugas Utama",
+                subtitle = "Pendampingan Peserta Didik • ${(summary?.modePenugasan ?: "tahunan").uppercase()}",
                 onBack = onBack,
+                actions = {
+                    IconButton(onClick = { viewModel.refresh() }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Segarkan", tint = Color.White)
+                    }
+                },
             )
-        }
+        },
+        containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(SmanSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.md),
         ) {
-            item {
-                OfflineModeBanner(visible = state.isOffline)
+            if (state.isOffline) {
+                item { OfflineModeBanner(visible = true) }
             }
 
-            // Header Banner matching Mockup ("Pendampingan Peserta Didik")
+            // 4 Balanced KPI Tiles
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.horizontalGradient(listOf(SmanBenColors.BrandEmeraldDark, SmanBenColors.BrandEmerald)),
-                            shape = RoundedCornerShape(18.dp),
+                Column(verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SmanSpacing.sm)) {
+                        StatMetricTile(
+                            value = "${summary?.totalStudents ?: allMentees.size}",
+                            label = "Siswa Dampingan",
+                            icon = Icons.Rounded.Groups,
+                            tint = SmanBenColors.AccentBlue,
+                            modifier = Modifier.weight(1f),
                         )
-                        .padding(16.dp),
-                ) {
-                    Column {
-                        Text(
-                            text = "Pendampingan Peserta Didik",
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 17.sp,
+                        StatMetricTile(
+                            value = "${summary?.totalNotes ?: 0}",
+                            label = "Total Catatan",
+                            icon = Icons.Rounded.EditNote,
+                            tint = SmanBenColors.Navy800,
+                            modifier = Modifier.weight(1f),
                         )
-                        Text(
-                            text = "Akademik • Karakter • Minat & Bakat • Sosial • Kolaborasi • Komunikasi • Mode ${(summary?.modePenugasan ?: "tahunan").uppercase()}",
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 11.sp,
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SmanSpacing.sm)) {
+                        StatMetricTile(
+                            value = "${summary?.earlyWarningStudents ?: allMentees.count { it.needsAttention }}",
+                            label = "Perlu Perhatian",
+                            icon = Icons.Rounded.Warning,
+                            tint = SmanBenColors.Warning,
+                            onClick = { onlyEarlyWarning = !onlyEarlyWarning },
+                            modifier = Modifier.weight(1f),
+                        )
+                        StatMetricTile(
+                            value = "${summary?.defaultJtm ?: 2} JTM",
+                            label = summary?.nomorSk ?: "Beban Kerja SK",
+                            icon = Icons.Rounded.Description,
+                            tint = SmanBenColors.Success,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
             }
 
-            // 4 Metric Cards matching Mockup
-            item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatMetricTile(
-                        value = "${summary?.totalStudents ?: mentees.size}",
-                        label = "Siswa Dampingan",
-                        icon = Icons.Rounded.Groups,
-                        tint = SmanBenColors.BrandBlue,
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatMetricTile(
-                        value = "${summary?.totalNotes ?: 0}",
-                        label = "Catatan Pendampingan",
-                        icon = Icons.Rounded.EditNote,
-                        tint = SmanBenColors.ErrorRed,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatMetricTile(
-                        value = "${summary?.earlyWarningStudents ?: mentees.count { it.needsAttention }}",
-                        label = "Perlu Perhatian Dini",
-                        icon = Icons.Rounded.Warning,
-                        tint = SmanBenColors.BrandGold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatMetricTile(
-                        value = "${summary?.defaultJtm ?: 2} JTM",
-                        label = summary?.nomorSk ?: "Beban Kerja SK",
-                        icon = Icons.Rounded.Description,
-                        tint = SmanBenColors.BrandEmerald,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-
-            // 8 Tugas Utama Guru Wali
+            // Collapsible 8 Tugas Utama Progress Card
             if (summary != null && summary.tugasUtama.isNotEmpty()) {
                 item {
-                    Card(shape = RoundedCornerShape(16.dp)) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Tugas Guru Wali (8 Tugas Utama)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            summary.tugasUtama.forEach { t ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Rounded.CheckCircle,
-                                        contentDescription = null,
-                                        tint = SmanBenColors.BrandEmerald,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
+                    SmanCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { showTugasExpanded = !showTugasExpanded },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(SmanSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${t.tugasKe}. ${t.judul}",
-                                        fontSize = 12.sp,
-                                        modifier = Modifier.weight(1f),
+                                        text = "Rekap 8 Tugas Utama Guru Wali",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
                                     )
-                                    StatusPill(
-                                        text = "${t.jumlahCatatan}",
-                                        containerColor = SmanBenColors.BrandBlue.copy(alpha = 0.12f),
-                                        contentColor = SmanBenColors.BrandBlue,
+                                    Text(
+                                        text = if (showTugasExpanded) "Ketuk untuk ringkas" else "Ketuk untuk lihat rincian per tugas",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                }
+                                Icon(
+                                    imageVector = if (showTugasExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (showTugasExpanded) {
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                summary.tugasUtama.forEach { t ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = if (t.jumlahCatatan > 0) SmanBenColors.Success else MaterialTheme.colorScheme.outline,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(SmanSpacing.xs))
+                                        Text(
+                                            text = "${t.tugasKe}. ${t.judul}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        StatusPill(
+                                            text = "${t.jumlahCatatan}",
+                                            containerColor = SmanBenColors.AccentBlueSoft,
+                                            contentColor = SmanBenColors.AccentBlue,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -189,40 +183,94 @@ fun GuruWaliScreen(
                 }
             }
 
+            // Search + Early Warning Filter
             item {
-                Text("Daftar Siswa Dampingan (${mentees.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                    SmanSectionHeader(
+                        title = "Siswa Dampingan (${filteredMentees.size})",
+                        subtitle = "Ketuk siswa untuk melihat & menambah catatan pendampingan",
+                    )
+                    SmanTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = "Cari nama, kelas, atau NISN",
+                        leadingIcon = Icons.Rounded.Search,
+                        trailingContent = if (searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Hapus pencarian")
+                                }
+                            }
+                        } else null,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                        FilterChip(
+                            selected = !onlyEarlyWarning,
+                            onClick = { onlyEarlyWarning = false },
+                            label = { Text("Semua (${allMentees.size})") },
+                        )
+                        FilterChip(
+                            selected = onlyEarlyWarning,
+                            onClick = { onlyEarlyWarning = true },
+                            label = { Text("Perlu Perhatian (${allMentees.count { it.needsAttention }})") },
+                        )
+                    }
+                }
             }
 
-            items(mentees) { student ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenStudentDetail(student.id, student.nama) },
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            if (state.isLoading && allMentees.isEmpty()) {
+                item { SmanLoadingState("Memuat siswa dampingan...") }
+            } else if (filteredMentees.isEmpty()) {
+                item {
+                    SmanEmptyState(
+                        icon = Icons.Rounded.Groups,
+                        title = "Tidak Ada Siswa Ditemukan",
+                        subtitle = "Ubah kata kunci pencarian atau filter perhatian dini.",
+                    )
+                }
+            } else {
+                items(filteredMentees, key = { it.id }) { student ->
+                    SmanCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        borderColor = if (student.needsAttention) SmanBenColors.Warning.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline,
+                        onClick = { onOpenStudentDetail(student.id, student.nama) },
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(student.nama, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text(
-                                "${student.kelas} • NISN ${student.nisn ?: "-"} • ${student.catatanCount} catatan",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            if (student.earlyWarningFlags.isNotEmpty()) {
-                                StatusPill(
-                                    text = student.earlyWarningFlags.joinToString(" • "),
-                                    containerColor = SmanBenColors.BrandGoldSoft,
-                                    contentColor = SmanBenColors.WarningAmber,
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(SmanSpacing.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            UserAvatar(name = student.nama, avatarUrl = null, size = 42.dp)
+                            Spacer(Modifier.width(SmanSpacing.sm))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = student.nama,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
+                                Text(
+                                    text = "${student.kelas} • NISN ${student.nisn ?: "-"} • ${student.catatanCount} catatan",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (student.earlyWarningFlags.isNotEmpty()) {
+                                    StatusPill(
+                                        text = student.earlyWarningFlags.joinToString(" • "),
+                                        containerColor = SmanBenColors.WarningSoft,
+                                        contentColor = SmanBenColors.Warning,
+                                    )
+                                }
                             }
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Buka detail",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
                     }
                 }
             }
@@ -254,49 +302,117 @@ fun GuruWaliDetailScreen(
         },
         floatingActionButton = {
             if (state.canWriteSelected) {
-                FloatingActionButton(
+                ExtendedFloatingActionButton(
                     onClick = { showAddDialog = true },
-                    containerColor = SmanBenColors.BrandEmerald,
+                    containerColor = SmanBenColors.AccentBlue,
                     contentColor = Color.White,
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Tambah Catatan")
-                }
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text("Catat Bimbingan") },
+                )
             }
-        }
+        },
+        containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(SmanSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
         ) {
             state.feedbackMessage?.let { msg ->
                 item {
-                    Text(msg, color = SmanBenColors.BrandEmerald, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Surface(
+                        color = if (state.isErrorFeedback) SmanBenColors.ErrorSoft else SmanBenColors.SuccessSoft,
+                        shape = RoundedCornerShape(SmanRadius.md),
+                        border = BorderStroke(
+                            1.dp,
+                            (if (state.isErrorFeedback) SmanBenColors.Error else SmanBenColors.Success).copy(alpha = 0.25f),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = msg,
+                            color = if (state.isErrorFeedback) SmanBenColors.Error else SmanBenColors.Success,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(SmanSpacing.sm),
+                        )
+                    }
                 }
             }
-            items(state.selectedNotes) { note ->
-                Card(shape = RoundedCornerShape(14.dp)) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatusPill(
-                                text = "Tugas #${note.tugasKe}",
-                                containerColor = SmanBenColors.BrandBlue.copy(alpha = 0.14f),
-                                contentColor = SmanBenColors.BrandBlue,
+
+            if (state.isLoading && state.selectedNotes.isEmpty()) {
+                item { SmanLoadingState("Memuat riwayat pendampingan...") }
+            } else if (state.selectedNotes.isEmpty()) {
+                item {
+                    SmanEmptyState(
+                        icon = Icons.Rounded.EditNote,
+                        title = "Belum Ada Catatan Pendampingan",
+                        subtitle = if (state.canWriteSelected) {
+                            "Ketuk tombol Catat Bimbingan untuk menambahkan catatan pertama."
+                        } else {
+                            "Riwayat catatan pendampingan siswa akan tampil di sini."
+                        },
+                        actionLabel = if (state.canWriteSelected) "Tambah Catatan" else null,
+                        onAction = if (state.canWriteSelected) ({ showAddDialog = true }) else null,
+                    )
+                }
+            } else {
+                items(state.selectedNotes, key = { "${it.id}_${it.tanggal}" }) { note ->
+                    SmanCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(SmanSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                StatusPill(
+                                    text = "Tugas #${note.tugasKe}",
+                                    containerColor = SmanBenColors.AccentBlueSoft,
+                                    contentColor = SmanBenColors.AccentBlue,
+                                )
+                                Text(
+                                    text = note.tanggal,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = note.topik,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
                             )
-                            Text(note.tanggal, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Text(note.topik, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        if (!note.permasalahan.isNullOrBlank()) {
-                            Text("Kondisi: ${note.permasalahan}", fontSize = 12.sp)
-                        }
-                        if (!note.solusiTindakan.isNullOrBlank()) {
-                            Text("Tindak Lanjut: ${note.solusiTindakan}", fontSize = 12.sp, color = SmanBenColors.BrandEmeraldDark)
+                            if (!note.permasalahan.isNullOrBlank()) {
+                                Text(
+                                    text = "Kondisi: ${note.permasalahan}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (!note.solusiTindakan.isNullOrBlank()) {
+                                Surface(
+                                    color = SmanBenColors.SuccessSoft,
+                                    shape = RoundedCornerShape(SmanRadius.sm),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "Tindak Lanjut: ${note.solusiTindakan}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SmanBenColors.Success,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(SmanSpacing.xs),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+            item { Spacer(Modifier.height(72.dp)) }
         }
     }
 
@@ -305,43 +421,77 @@ fun GuruWaliDetailScreen(
         var tugasKe by remember { mutableIntStateOf(1) }
         var masalah by remember { mutableStateOf("") }
         var solusi by remember { mutableStateOf("") }
+        var topikError by remember { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Tambah Catatan Pendampingan", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            shape = RoundedCornerShape(SmanRadius.lg),
+            title = {
+                Text("Tambah Catatan Pendampingan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = topik, onValueChange = { topik = it }, label = { Text("Topik Pembahasan") })
-                    OutlinedTextField(
-                        value = "$tugasKe",
-                        onValueChange = { tugasKe = it.toIntOrNull()?.coerceIn(1, 8) ?: 1 },
-                        label = { Text("Tugas Utama Ke (1-8)") }
+                Column(verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm)) {
+                    Text(
+                        text = "Pilih Tugas Utama (1–8)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(value = masalah, onValueChange = { masalah = it }, label = { Text("Identifikasi Masalah") })
-                    OutlinedTextField(value = solusi, onValueChange = { solusi = it }, label = { Text("Solusi / Tindak Lanjut") })
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items((1..8).toList()) { num ->
+                            FilterChip(
+                                selected = tugasKe == num,
+                                onClick = { tugasKe = num },
+                                label = { Text("#$num") },
+                            )
+                        }
+                    }
+                    SmanTextField(
+                        value = topik,
+                        onValueChange = { topik = it; topikError = false },
+                        label = "Topik Pembahasan *",
+                        isError = topikError,
+                        supportingText = if (topikError) "Topik wajib diisi" else null,
+                    )
+                    SmanTextField(
+                        value = masalah,
+                        onValueChange = { masalah = it },
+                        label = "Identifikasi Kondisi / Masalah",
+                        singleLine = false,
+                        minLines = 2,
+                    )
+                    SmanTextField(
+                        value = solusi,
+                        onValueChange = { solusi = it },
+                        label = "Solusi & Tindak Lanjut",
+                        singleLine = false,
+                        minLines = 2,
+                    )
                 }
             },
             confirmButton = {
-                Button(
+                SmanPrimaryButton(
+                    text = "Simpan",
+                    isLoading = state.isSubmitting,
                     onClick = {
-                        if (topik.isNotBlank()) {
-                            viewModel.submitCatatan(
-                                siswaId = siswaId,
-                                tanggal = java.time.LocalDate.now().toString(),
-                                topik = topik,
-                                tugasKe = tugasKe,
-                                permasalahan = masalah,
-                                solusi = solusi,
-                            )
-                            showAddDialog = false
+                        if (topik.isBlank()) {
+                            topikError = true
+                            return@SmanPrimaryButton
                         }
+                        viewModel.submitCatatan(
+                            siswaId = siswaId,
+                            tanggal = java.time.LocalDate.now().toString(),
+                            topik = topik,
+                            tugasKe = tugasKe,
+                            permasalahan = masalah,
+                            solusi = solusi,
+                        )
+                        showAddDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = SmanBenColors.BrandEmerald),
-                ) { Text("Simpan") }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { showAddDialog = false }) { Text("Batal") }
-            }
+            },
         )
     }
 }

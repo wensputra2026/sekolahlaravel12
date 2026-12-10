@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SMANBenlutuV2" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:statusBarColor">#071B4D</item>
+    <style name="Theme.SMANBenlutuV2" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#0B1F3A</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowBackground">#0B1F3A</item>
+    </style>
+
+    <style name="Theme.SMANBenlutuV2.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0B1F3A</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/school_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.SMANBenlutuV2</item>
     </style>
 </resources>

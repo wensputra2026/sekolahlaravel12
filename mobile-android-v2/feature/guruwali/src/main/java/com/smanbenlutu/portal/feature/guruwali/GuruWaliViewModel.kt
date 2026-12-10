@@ -8,6 +8,7 @@ import com.smanbenlutu.portal.domain.model.GuruWaliSummary
 import com.smanbenlutu.portal.domain.model.MenteeStudent
 import com.smanbenlutu.portal.domain.repository.GuruWaliRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,12 +20,14 @@ import javax.inject.Inject
 
 data class GuruWaliUiState(
     val isLoading: Boolean = true,
+    val isSubmitting: Boolean = false,
     val isOffline: Boolean = false,
     val summary: GuruWaliSummary? = null,
     val mentees: List<MenteeStudent> = emptyList(),
     val selectedNotes: List<CatatanNote> = emptyList(),
     val canWriteSelected: Boolean = false,
     val feedbackMessage: String? = null,
+    val isErrorFeedback: Boolean = false,
 )
 
 @HiltViewModel
@@ -45,8 +48,10 @@ class GuruWaliViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, feedbackMessage = null) }
-            val sumRes = repository.fetchSummary()
-            val stuRes = repository.fetchMentees()
+            val sumDef = async { repository.fetchSummary() }
+            val stuDef = async { repository.fetchMentees() }
+            val sumRes = sumDef.await()
+            val stuRes = stuDef.await()
             _uiState.update { cur ->
                 cur.copy(
                     isLoading = false,
@@ -70,7 +75,7 @@ class GuruWaliViewModel @Inject constructor(
                     )
                 }
                 is AppResult.Error -> _uiState.update {
-                    it.copy(isLoading = false, feedbackMessage = res.message)
+                    it.copy(isLoading = false, feedbackMessage = res.message, isErrorFeedback = true)
                 }
                 AppResult.Loading -> Unit
             }
@@ -86,13 +91,22 @@ class GuruWaliViewModel @Inject constructor(
         solusi: String,
     ) {
         viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, feedbackMessage = null) }
             when (val res = repository.createCatatan(siswaId, tanggal, topik, tugasKe, permasalahan, solusi)) {
                 is AppResult.Success -> {
-                    _uiState.update { it.copy(feedbackMessage = "Catatan pendampingan berhasil disimpan.") }
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackMessage = "Catatan pendampingan berhasil disimpan.",
+                            isErrorFeedback = false,
+                        )
+                    }
                     loadStudentCatatan(siswaId)
                     refresh()
                 }
-                is AppResult.Error -> _uiState.update { it.copy(feedbackMessage = res.message) }
+                is AppResult.Error -> _uiState.update {
+                    it.copy(isSubmitting = false, feedbackMessage = res.message, isErrorFeedback = true)
+                }
                 AppResult.Loading -> Unit
             }
         }

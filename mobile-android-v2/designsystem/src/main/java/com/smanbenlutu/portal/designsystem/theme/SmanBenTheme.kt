@@ -11,115 +11,154 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.smanbenlutu.portal.core.common.AppThemeMode
 
+/**
+ * SMAN BENLUTU MOBILE 2.0 — Centralized Visual Identity Tokens
+ *
+ * Identity:
+ * - Navy Blue: Institutional primary identity
+ * - Clean White / Soft Slate: Airy, minimal background & surface hierarchy
+ * - Interactive Blue: Clear primary interactions, links, focus indicators
+ * - Disciplined Semantic Colors: Success, Warning, Error, Info (never loud or gaudy)
+ */
 object SmanBenColors {
-    // Signature SMAN Benlutu Navy + Teal/Emerald + Prestigious Gold (inspired by EASN & VOXIA)
-    val NavyDeep = Color(0xFF07172B)
-    val BrandNavy = Color(0xFF0C2340)
-    val BrandBlue = Color(0xFF155EEF)
-    val BrandBlueLight = Color(0xFF2563EB)
-    val BrandEmerald = Color(0xFF0F6E56)
-    val BrandEmeraldBright = Color(0xFF0FA89A)
-    val BrandEmeraldSoft = Color(0xFFE6F4F0)
-    val BrandEmeraldDark = Color(0xFF0A4F3E)
-    val BrandGold = Color(0xFFD97706)
-    val BrandGoldBright = Color(0xFFF59E0B)
-    val BrandGoldSoft = Color(0xFFFFF4E5)
+    // Institutional Navy
+    val Navy950 = Color(0xFF071426)
+    val Navy900 = Color(0xFF0B1F3A)
+    val Navy800 = Color(0xFF0F2D59)
+    val Navy700 = Color(0xFF163E7A)
+    val NavySoft = Color(0xFFEBF1FA)
 
-    val SurfaceLight = Color(0xFFF3F6FA)
-    val CardLight = Color(0xFFFFFFFF)
-    val OutlineLight = Color(0xFFE2E8F0)
+    // Interactive Blue Accent
+    val AccentBlue = Color(0xFF2563EB)
+    val AccentBlueDark = Color(0xFF1D4ED8)
+    val AccentBlueLight = Color(0xFF60A5FA)
+    val AccentBlueSoft = Color(0xFFEFF6FF)
 
-    val SurfaceDark = Color(0xFF07172B)
-    val CardDark = Color(0xFF102844)
-    val ElevatedDark = Color(0xFF163557)
-    val OutlineDark = Color(0xFF213E60)
-
+    // Clean Neutrals (Light)
+    val White = Color(0xFFFFFFFF)
+    val CanvasLight = Color(0xFFF7F9FC)
+    val SurfaceMutedLight = Color(0xFFF1F5F9)
+    val BorderLight = Color(0xFFE2E8F0)
     val TextPrimaryLight = Color(0xFF0F172A)
-    val TextSecondaryLight = Color(0xFF64748B)
-    val TextPrimaryDark = Color(0xFFF1F5F9)
-    val TextSecondaryDark = Color(0xFF94A3B8)
+    val TextSecondaryLight = Color(0xFF475569)
+    val TextMutedLight = Color(0xFF64748B)
 
-    val ErrorRed = Color(0xFFDC2626)
-    val ErrorSoft = Color(0xFFFEE2E2)
-    val WarningAmber = Color(0xFFD97706)
-    val WarningSoft = Color(0xFFFEF3C7)
-    val SuccessGreen = Color(0xFF16A34A)
+    // Clean Neutrals (Dark)
+    val CanvasDark = Color(0xFF09111E)
+    val SurfaceDark = Color(0xFF101C2E)
+    val SurfaceElevatedDark = Color(0xFF16253C)
+    val BorderDark = Color(0xFF233654)
+    val TextPrimaryDark = Color(0xFFF1F5F9)
+    val TextSecondaryDark = Color(0xFFCBD5E1)
+    val TextMutedDark = Color(0xFF94A3B8)
+
+    // Restrained Semantic Status
+    val Success = Color(0xFF15803D)
+    val SuccessLight = Color(0xFF22C55E)
     val SuccessSoft = Color(0xFFDCFCE7)
-    val TealAccent = Color(0xFF0D9488)
-    val IndigoAccent = Color(0xFF4F46E5)
-    val PurpleAccent = Color(0xFF7C3AED)
-    val SkyAccent = Color(0xFF0284C7)
-    val OrangeAccent = Color(0xFFEA580C)
+    val SuccessSoftDark = Color(0xFF143624)
+
+    val Warning = Color(0xFFB45309)
+    val WarningLight = Color(0xFFF59E0B)
+    val WarningSoft = Color(0xFFFEF3C7)
+    val WarningSoftDark = Color(0xFF3A2A10)
+
+    val Error = Color(0xFFB91C1C)
+    val ErrorLight = Color(0xFFEF4444)
+    val ErrorSoft = Color(0xFFFEE2E2)
+    val ErrorSoftDark = Color(0xFF3B1519)
+
+    val Info = Color(0xFF0369A1)
+    val InfoSoft = Color(0xFFE0F2FE)
+    val InfoSoftDark = Color(0xFF102A3E)
+
+    // Subtle Secondary Tones for Categorized Icons
+    val Indigo = Color(0xFF4338CA)
+    val Teal = Color(0xFF0F766E)
+    val Slate = Color(0xFF334155)
 }
 
 private val LightColorScheme = lightColorScheme(
-    primary = SmanBenColors.BrandNavy,
+    primary = SmanBenColors.Navy900,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE2EBF4),
-    onPrimaryContainer = SmanBenColors.NavyDeep,
-    secondary = SmanBenColors.BrandEmerald,
+    primaryContainer = SmanBenColors.NavySoft,
+    onPrimaryContainer = SmanBenColors.Navy900,
+    secondary = SmanBenColors.AccentBlue,
     onSecondary = Color.White,
-    secondaryContainer = SmanBenColors.BrandEmeraldSoft,
-    onSecondaryContainer = SmanBenColors.BrandEmeraldDark,
-    tertiary = SmanBenColors.BrandGold,
+    secondaryContainer = SmanBenColors.AccentBlueSoft,
+    onSecondaryContainer = SmanBenColors.Navy800,
+    tertiary = SmanBenColors.Info,
     onTertiary = Color.White,
-    background = SmanBenColors.SurfaceLight,
+    tertiaryContainer = SmanBenColors.InfoSoft,
+    onTertiaryContainer = SmanBenColors.Info,
+    background = SmanBenColors.CanvasLight,
     onBackground = SmanBenColors.TextPrimaryLight,
-    surface = SmanBenColors.CardLight,
+    surface = SmanBenColors.White,
     onSurface = SmanBenColors.TextPrimaryLight,
-    surfaceVariant = Color(0xFFEEF3F8),
+    surfaceVariant = SmanBenColors.SurfaceMutedLight,
     onSurfaceVariant = SmanBenColors.TextSecondaryLight,
-    outline = SmanBenColors.OutlineLight,
-    error = SmanBenColors.ErrorRed,
+    outline = SmanBenColors.BorderLight,
+    outlineVariant = Color(0xFFEDF2F7),
+    error = SmanBenColors.Error,
     onError = Color.White,
+    errorContainer = SmanBenColors.ErrorSoft,
+    onErrorContainer = SmanBenColors.Error,
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = SmanBenColors.BrandEmeraldBright,
-    onPrimary = SmanBenColors.NavyDeep,
-    primaryContainer = SmanBenColors.ElevatedDark,
-    onPrimaryContainer = SmanBenColors.TextPrimaryDark,
-    secondary = Color(0xFF34B391),
-    onSecondary = Color(0xFF00382B),
-    secondaryContainer = Color(0xFF0B4F3E),
-    onSecondaryContainer = Color(0xFFC5F0E3),
-    tertiary = SmanBenColors.BrandGoldBright,
-    onTertiary = SmanBenColors.NavyDeep,
-    background = SmanBenColors.SurfaceDark,
+    primary = SmanBenColors.AccentBlueLight,
+    onPrimary = SmanBenColors.Navy950,
+    primaryContainer = SmanBenColors.Navy800,
+    onPrimaryContainer = Color.White,
+    secondary = SmanBenColors.AccentBlueLight,
+    onSecondary = SmanBenColors.Navy950,
+    secondaryContainer = SmanBenColors.SurfaceElevatedDark,
+    onSecondaryContainer = Color(0xFFDBEAFE),
+    tertiary = Color(0xFF38BDF8),
+    onTertiary = SmanBenColors.Navy950,
+    tertiaryContainer = SmanBenColors.InfoSoftDark,
+    onTertiaryContainer = Color(0xFFBAE6FD),
+    background = SmanBenColors.CanvasDark,
     onBackground = SmanBenColors.TextPrimaryDark,
-    surface = SmanBenColors.CardDark,
+    surface = SmanBenColors.SurfaceDark,
     onSurface = SmanBenColors.TextPrimaryDark,
-    surfaceVariant = SmanBenColors.ElevatedDark,
+    surfaceVariant = SmanBenColors.SurfaceElevatedDark,
     onSurfaceVariant = SmanBenColors.TextSecondaryDark,
-    outline = SmanBenColors.OutlineDark,
+    outline = SmanBenColors.BorderDark,
+    outlineVariant = Color(0xFF1A2942),
     error = Color(0xFFF87171),
-    onError = SmanBenColors.NavyDeep,
+    onError = SmanBenColors.Navy950,
+    errorContainer = SmanBenColors.ErrorSoftDark,
+    onErrorContainer = Color(0xFFFECACA),
 )
 
-private val SmanTypography = Typography(
+val SmanTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.5).sp,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.4).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 23.sp,
-        lineHeight = 29.sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp,
     ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 19.sp,
         lineHeight = 25.sp,
+        letterSpacing = (-0.2).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 17.sp,
         lineHeight = 23.sp,
     ),
@@ -132,8 +171,8 @@ private val SmanTypography = Typography(
     titleSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.5.sp,
-        lineHeight = 19.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -144,14 +183,14 @@ private val SmanTypography = Typography(
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.5.sp,
-        lineHeight = 19.sp,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 16.sp,
+        lineHeight = 17.sp,
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -162,25 +201,31 @@ private val SmanTypography = Typography(
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.5.sp,
-        lineHeight = 15.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.5.sp,
+        fontSize = 11.sp,
         lineHeight = 14.sp,
     ),
 )
 
 @Composable
 fun SmanBenTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     content: @Composable () -> Unit,
 ) {
+    val isDark = when (themeMode) {
+        AppThemeMode.DARK -> true
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+        colorScheme = if (isDark) DarkColorScheme else LightColorScheme,
         typography = SmanTypography,
+        shapes = SmanShapes,
         content = content,
     )
 }

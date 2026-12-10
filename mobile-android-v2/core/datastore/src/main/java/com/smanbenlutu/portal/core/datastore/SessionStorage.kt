@@ -4,17 +4,17 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.smanbenlutu.portal.core.common.AppThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -23,167 +23,221 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "smanben_v2_session")
+private val Context.sessionDataStore by preferencesDataStore(name = "smanben_secure_session_v2")
 
+/**
+ * Hardware-backed AES-GCM encrypted session storage backed by AndroidKeyStore + DataStore,
+ * with a non-blocking @Volatile in-memory cache so HTTP interceptors NEVER block on disk/crypto I/O.
+ */
 @Singleton
 class SessionStorage @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    private val keyToken = stringPreferencesKey("enc_bearer_token_v2")
-    private val keyActiveRole = stringPreferencesKey("active_role")
-    private val keyUserName = stringPreferencesKey("user_name")
-    private val keyUserEmail = stringPreferencesKey("user_email")
-    private val keyUserRole = stringPreferencesKey("user_role")
-    private val keyRoleLabel = stringPreferencesKey("user_role_label")
-    private val keyAvatarUrl = stringPreferencesKey("user_avatar_url")
-    private val keyIdentityLabel = stringPreferencesKey("user_identity_label")
-    private val keyIdentityNumber = stringPreferencesKey("user_identity_number")
-    private val keySubDetail = stringPreferencesKey("user_sub_detail")
-    private val keySeenNotifIds = stringPreferencesKey("seen_notif_ids")
-    private val keyLastSyncMs = longPreferencesKey("last_sync_ms")
+    private val keyAlias = "smanben_portal_v2_aes_key"
 
-    val accessTokenFlow: Flow<String?> = context.sessionDataStore.data.map { prefs ->
-        prefs[keyToken]?.let(::decryptString)
+    private object Keys {
+        val ACCESS_TOKEN_ENC = stringPreferencesKey("access_token_enc")
+        val ACTIVE_ROLE = stringPreferencesKey("active_role")
+        val USER_NAME = stringPreferencesKey("user_name")
+        val USER_EMAIL = stringPreferencesKey("user_email")
+        val USER_AVATAR = stringPreferencesKey("user_avatar")
+        val BASE_ROLE = stringPreferencesKey("base_role")
+        val SEEN_NOTIF_IDS = stringSetPreferencesKey("seen_notif_ids")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val REMEMBER_SESSION = booleanPreferencesKey("remember_session")
+        val LAST_VERSION_CHECK_MS = longPreferencesKey("last_version_check_ms")
     }
 
-    val activeRoleFlow: Flow<String?> = context.sessionDataStore.data.map { prefs ->
-        prefs[keyActiveRole]
+    @Volatile
+    private var cachedToken: String? = null
+
+    @Volatile
+    private var cachedActiveRole: String? = null
+
+    @Volatile
+    private var cacheHydrated: Boolean = false
+
+    val activeRoleFlow: Flow<String> = context.sessionDataStore.data.map { prefs ->
+        val role = prefs[Keys.ACTIVE_ROLE] ?: ""
+        cachedActiveRole = role.ifBlank { null }
+        role
     }
 
-    val userSummaryFlow: Flow<Pair<String?, String?>> = context.sessionDataStore.data.map { prefs ->
-        prefs[keyUserName] to prefs[keyUserRole]
+    val isLoggedInFlow: Flow<Boolean> = context.sessionDataStore.data.map { prefs ->
+        !prefs[Keys.ACCESS_TOKEN_ENC].isNullOrBlank()
     }
 
-    suspend fun getAccessToken(): String? = accessTokenFlow.first()
+    val themeModeFlow: Flow<AppThemeMode> = context.sessionDataStore.data.map { prefs ->
+        AppThemeMode.fromStorage(prefs[Keys.THEME_MODE])
+    }
 
-    suspend fun getActiveRole(): String? = activeRoleFlow.first()
+    val notificationsEnabledFlow: Flow<Boolean> = context.sessionDataStore.data.map { prefs ->
+        prefs[Keys.NOTIFICATIONS_ENABLED] ?: true
+    }
+
+    /**
+     * Hydrates the in-memory credential cache once on app launch so OkHttp interceptors are O(1).
+     */
+    suspend fun hydrateCache(): Boolean {
+        val prefs = context.sessionDataStore.data.first()
+        val enc = prefs[Keys.ACCESS_TOKEN_ENC]
+        val token = if (enc.isNullOrBlank()) null else decrypt(enc)
+        val role = prefs[Keys.ACTIVE_ROLE]?.takeIf { it.isNotBlank() }
+        cachedToken = token
+        cachedActiveRole = role
+        cacheHydrated = true
+        return !token.isNullOrBlank()
+    }
+
+    /**
+     * Non-blocking O(1) read for OkHttp AuthInterceptor.
+     */
+    fun peekAccessToken(): String? = cachedToken
+
+    /**
+     * Non-blocking O(1) read for OkHttp AuthInterceptor.
+     */
+    fun peekActiveRole(): String? = cachedActiveRole
+
+    fun isCacheHydrated(): Boolean = cacheHydrated
 
     suspend fun saveSession(
-        token: String,
+        accessToken: String,
         activeRole: String,
+        baseRole: String,
         userName: String,
         userEmail: String,
-        rawRole: String,
-        roleLabel: String = "",
-        avatarUrl: String? = null,
-        identityLabel: String = "ID",
-        identityNumber: String = "-",
-        subDetail: String = "",
-    ) {
-        context.sessionDataStore.edit { prefs ->
-            prefs[keyToken] = encryptString(token)
-            prefs[keyActiveRole] = activeRole
-            prefs[keyUserName] = userName
-            prefs[keyUserEmail] = userEmail
-            prefs[keyUserRole] = rawRole
-            prefs[keyRoleLabel] = roleLabel
-            if (!avatarUrl.isNullOrBlank()) prefs[keyAvatarUrl] = avatarUrl else prefs.remove(keyAvatarUrl)
-            prefs[keyIdentityLabel] = identityLabel
-            prefs[keyIdentityNumber] = identityNumber
-            prefs[keySubDetail] = subDetail
-            prefs[keyLastSyncMs] = System.currentTimeMillis()
-        }
-    }
-
-    suspend fun updateProfileCache(
-        activeRole: String,
-        userName: String,
-        roleLabel: String,
         avatarUrl: String?,
-        identityLabel: String,
-        identityNumber: String,
-        subDetail: String,
+        rememberSession: Boolean = true,
     ) {
+        cachedToken = accessToken
+        cachedActiveRole = activeRole
+        cacheHydrated = true
+
+        val encrypted = encrypt(accessToken)
         context.sessionDataStore.edit { prefs ->
-            prefs[keyActiveRole] = activeRole
-            prefs[keyUserName] = userName
-            prefs[keyRoleLabel] = roleLabel
-            if (!avatarUrl.isNullOrBlank()) prefs[keyAvatarUrl] = avatarUrl else prefs.remove(keyAvatarUrl)
-            prefs[keyIdentityLabel] = identityLabel
-            prefs[keyIdentityNumber] = identityNumber
-            prefs[keySubDetail] = subDetail
+            prefs[Keys.ACCESS_TOKEN_ENC] = encrypted
+            prefs[Keys.ACTIVE_ROLE] = activeRole
+            prefs[Keys.BASE_ROLE] = baseRole
+            prefs[Keys.USER_NAME] = userName
+            prefs[Keys.USER_EMAIL] = userEmail
+            prefs[Keys.REMEMBER_SESSION] = rememberSession
+            if (!avatarUrl.isNullOrBlank()) {
+                prefs[Keys.USER_AVATAR] = avatarUrl
+            } else {
+                prefs.remove(Keys.USER_AVATAR)
+            }
         }
     }
 
-    suspend fun setActiveRole(roleSlug: String) {
+    suspend fun getAccessToken(): String? {
+        if (cacheHydrated) return cachedToken
+        val enc = context.sessionDataStore.data.first()[Keys.ACCESS_TOKEN_ENC]
+        val token = if (enc.isNullOrBlank()) null else decrypt(enc)
+        cachedToken = token
+        cacheHydrated = true
+        return token
+    }
+
+    suspend fun getActiveRole(): String? {
+        if (cacheHydrated && cachedActiveRole != null) return cachedActiveRole
+        val role = context.sessionDataStore.data.first()[Keys.ACTIVE_ROLE]?.takeIf { it.isNotBlank() }
+        cachedActiveRole = role
+        return role
+    }
+
+    suspend fun shouldRememberSession(): Boolean =
+        context.sessionDataStore.data.first()[Keys.REMEMBER_SESSION] ?: true
+
+    suspend fun setActiveRole(role: String) {
+        cachedActiveRole = role
+        context.sessionDataStore.edit { it[Keys.ACTIVE_ROLE] = role }
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.sessionDataStore.edit { it[Keys.THEME_MODE] = mode.storageKey }
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        context.sessionDataStore.edit { it[Keys.NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun isNotificationsEnabled(): Boolean =
+        context.sessionDataStore.data.first()[Keys.NOTIFICATIONS_ENABLED] ?: true
+
+    suspend fun getLastVersionCheckMs(): Long =
+        context.sessionDataStore.data.first()[Keys.LAST_VERSION_CHECK_MS] ?: 0L
+
+    suspend fun setLastVersionCheckMs(timestampMs: Long) {
+        context.sessionDataStore.edit { it[Keys.LAST_VERSION_CHECK_MS] = timestampMs }
+    }
+
+    suspend fun getSeenNotificationIds(): Set<String> =
+        context.sessionDataStore.data.first()[Keys.SEEN_NOTIF_IDS] ?: emptySet()
+
+    suspend fun markNotificationIdsSeen(ids: Set<String>) {
         context.sessionDataStore.edit { prefs ->
-            prefs[keyActiveRole] = roleSlug
+            val merged = ((prefs[Keys.SEEN_NOTIF_IDS] ?: emptySet()) + ids).toList().takeLast(200).toSet()
+            prefs[Keys.SEEN_NOTIF_IDS] = merged
         }
     }
 
+    /**
+     * Atomically clears session credentials & notification state while preserving user's Theme preference.
+     */
     suspend fun clearSession() {
+        cachedToken = null
+        cachedActiveRole = null
+        cacheHydrated = true
         context.sessionDataStore.edit { prefs ->
-            prefs.remove(keyToken)
-            prefs.remove(keyActiveRole)
-            prefs.remove(keyUserName)
-            prefs.remove(keyUserEmail)
-            prefs.remove(keyUserRole)
-            prefs.remove(keyRoleLabel)
-            prefs.remove(keyAvatarUrl)
-            prefs.remove(keyIdentityLabel)
-            prefs.remove(keyIdentityNumber)
-            prefs.remove(keySubDetail)
+            prefs.remove(Keys.ACCESS_TOKEN_ENC)
+            prefs.remove(Keys.ACTIVE_ROLE)
+            prefs.remove(Keys.BASE_ROLE)
+            prefs.remove(Keys.USER_NAME)
+            prefs.remove(Keys.USER_EMAIL)
+            prefs.remove(Keys.USER_AVATAR)
+            prefs.remove(Keys.SEEN_NOTIF_IDS)
+            prefs.remove(Keys.REMEMBER_SESSION)
         }
     }
 
-    suspend fun getSeenNotificationIds(): Set<String> {
-        val raw = context.sessionDataStore.data.first()[keySeenNotifIds].orEmpty()
-        if (raw.isBlank()) return emptySet()
-        return raw.split('|').filter { it.isNotBlank() }.toSet()
-    }
+    private fun getOrCreateSecretKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = ks.getEntry(keyAlias, null) as? KeyStore.SecretKeyEntry
+        if (existing != null) return existing.secretKey
 
-    suspend fun markNotificationsSeen(ids: Collection<String>) {
-        if (ids.isEmpty()) return
-        context.sessionDataStore.edit { prefs ->
-            val current = prefs[keySeenNotifIds].orEmpty().split('|').filter { it.isNotBlank() }.toMutableList()
-            ids.forEach { if (!current.contains(it)) current.add(it) }
-            val trimmed = if (current.size > 250) current.takeLast(250) else current
-            prefs[keySeenNotifIds] = trimmed.joinToString("|")
-        }
-    }
-
-    private fun getOrCreateKey(): SecretKey {
-        val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-        val existing = ks.getKey(KEY_ALIAS, null) as? SecretKey
-        if (existing != null) return existing
-        val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
+            keyAlias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
             .build()
-        kg.init(spec)
-        return kg.generateKey()
+        keyGen.init(spec)
+        return keyGen.generateKey()
     }
 
-    private fun encryptString(plain: String): String {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+    private fun encrypt(plainText: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
         val iv = cipher.iv
-        val enc = cipher.doFinal(plain.toByteArray(StandardCharsets.UTF_8))
-        return Base64.encodeToString(iv + enc, Base64.NO_WRAP)
+        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(iv.size + encrypted.size)
+        System.arraycopy(iv, 0, combined, 0, iv.size)
+        System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
     }
 
-    private fun decryptString(encoded: String): String? {
-        return runCatching {
-            val bytes = Base64.decode(encoded, Base64.NO_WRAP)
-            if (bytes.size <= GCM_IV_LENGTH) return null
-            val iv = bytes.copyOfRange(0, GCM_IV_LENGTH)
-            val cipherText = bytes.copyOfRange(GCM_IV_LENGTH, bytes.size)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-            String(cipher.doFinal(cipherText), StandardCharsets.UTF_8)
-        }.getOrNull()
-    }
-
-    companion object {
-        private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-        private const val KEY_ALIAS = "smanben_v2_token_aes"
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val GCM_IV_LENGTH = 12
-        private const val GCM_TAG_BITS = 128
-    }
+    private fun decrypt(cipherText: String): String? = runCatching {
+        val combined = Base64.decode(cipherText, Base64.NO_WRAP)
+        if (combined.size <= 12) return null
+        val iv = combined.copyOfRange(0, 12)
+        val payload = combined.copyOfRange(12, combined.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
+        String(cipher.doFinal(payload), Charsets.UTF_8)
+    }.getOrNull()
 }

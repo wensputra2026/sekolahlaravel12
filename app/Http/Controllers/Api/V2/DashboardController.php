@@ -10,6 +10,7 @@ use App\Services\MobileMenuRegistry;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -30,7 +31,9 @@ class DashboardController extends Controller
         $user = $request->user();
         $activeRole = $this->authController->resolveActiveRole($request, $user);
         $year = TahunAjaran::current();
-        $school = Schema::hasTable('school_identity') ? DB::table('school_identity')->first() : null;
+        $school = Cache::remember('api_v2_school_identity', 300, function () {
+            return Schema::hasTable('school_identity') ? DB::table('school_identity')->first() : null;
+        });
 
         try {
             app(\App\Services\PortalNotificationService::class)->forUser($user, $activeRole);
@@ -146,6 +149,18 @@ class DashboardController extends Controller
             }
         }
 
+        $unreadNotifications = Schema::hasTable('user_notifications')
+            ? DB::table('user_notifications')->where('user_id', $user->id)->where('is_read', false)->count()
+            : 0;
+        $chatEnabled = function_exists('is_chat_enabled') ? is_chat_enabled() : true;
+        $unreadChatCount = 0;
+        if ($chatEnabled) {
+            try {
+                $unreadChatCount = (int) (app(\App\Services\ChatService::class)->unreadNotificationsFor($user, 1)['total_unread'] ?? 0);
+            } catch (\Throwable) {
+            }
+        }
+
         return $this->ok([
             'active_role' => $activeRole,
             'role_label' => $this->menuRegistry->roleLabel($activeRole),
@@ -157,6 +172,9 @@ class DashboardController extends Controller
                 'semester' => $year->semester,
                 'status' => $year->status,
             ] : null,
+            'unread_notifications' => $unreadNotifications,
+            'chat_enabled' => $chatEnabled,
+            'unread_chat_count' => $unreadChatCount,
             'today_attendance' => $user->isAdmin() ? null : $this->buildTodayAttendanceSummary($user),
             'metrics' => $metrics,
             'role_kpis' => $this->buildRoleKpis($user, $activeRole, $year),
@@ -227,73 +245,91 @@ class DashboardController extends Controller
 
     public function informasi(): JsonResponse
     {
-        $berita = [];
-        $pengumuman = [];
-        $agendas = [];
+        $payload = Cache::remember('api_v2_informasi_feed_v2', 120, function () {
+            $berita = [];
+            $pengumuman = [];
+            $agendas = [];
 
-        if (Schema::hasTable('posts')) {
-            $berita = DB::table('posts')
-                ->where('status', 'Publish')
-                ->whereIn('type', ['berita', 'artikel'])
-                ->orderByDesc('published_at')
-                ->orderByDesc('id')
-                ->limit(15)
-                ->get()
-                ->map(function ($p) {
-                    $isArtikel = strtolower((string) ($p->type ?? '')) === 'artikel';
-                    $url = $isArtikel ? route('public.articles.detail', $p->slug) : route('public.news.detail', $p->slug);
-                    $excerpt = Str::limit(trim(strip_tags((string) ($p->excerpt ?? $p->content ?? ''))), 140);
-                    return [
+            if (Schema::hasTable('posts')) {
+                $resolveImage = static function ($post): ?string {
+                    $raw = trim((string) ($post->image ?? $post->thumbnail ?? $post->featured_image ?? ''));
+                    if ($raw === '') {
+                        return null;
+                    }
+                    if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
+                        return $raw;
+                    }
+                    return url(ltrim($raw, '/'));
+                };
+
+                $berita = DB::table('posts')
+                    ->where('status', 'Publish')
+                    ->whereIn('type', ['berita', 'artikel'])
+                    ->orderByDesc('published_at')
+                    ->orderByDesc('id')
+                    ->limit(15)
+                    ->get()
+                    ->map(function ($p) use ($resolveImage) {
+                        $isArtikel = strtolower((string) ($p->type ?? '')) === 'artikel';
+                        $url = $isArtikel ? route('public.articles.detail', $p->slug) : route('public.news.detail', $p->slug);
+                        $excerpt = Str::limit(trim(strip_tags((string) ($p->excerpt ?? $p->content ?? ''))), 140);
+                        return [
+                            'id' => (int) $p->id,
+                            'title' => (string) $p->title,
+                            'type' => (string) ($p->type ?? 'berita'),
+                            'excerpt' => $excerpt,
+                            'date_label' => function_exists('format_tanggal_indo') ? format_tanggal_indo($p->published_at ?: $p->created_at) : substr((string) ($p->published_at ?: $p->created_at), 0, 10),
+                            'location' => '',
+                            'image_url' => $resolveImage($p),
+                            'url' => $url,
+                        ];
+                    })->values()->all();
+
+                $pengumuman = DB::table('posts')
+                    ->where('status', 'Publish')
+                    ->where('type', 'pengumuman')
+                    ->orderByDesc('published_at')
+                    ->orderByDesc('id')
+                    ->limit(15)
+                    ->get()
+                    ->map(fn ($p) => [
                         'id' => (int) $p->id,
                         'title' => (string) $p->title,
-                        'type' => (string) ($p->type ?? 'berita'),
-                        'excerpt' => $excerpt,
+                        'type' => 'pengumuman',
+                        'excerpt' => Str::limit(trim(strip_tags((string) ($p->excerpt ?? $p->content ?? ''))), 140),
                         'date_label' => function_exists('format_tanggal_indo') ? format_tanggal_indo($p->published_at ?: $p->created_at) : substr((string) ($p->published_at ?: $p->created_at), 0, 10),
                         'location' => '',
-                        'url' => $url,
-                    ];
-                })->values()->all();
+                        'image_url' => $resolveImage($p),
+                        'url' => route('public.announcements.detail', $p->slug),
+                    ])->values()->all();
+            }
 
-            $pengumuman = DB::table('posts')
-                ->where('status', 'Publish')
-                ->where('type', 'pengumuman')
-                ->orderByDesc('published_at')
-                ->orderByDesc('id')
-                ->limit(15)
-                ->get()
-                ->map(fn ($p) => [
-                    'id' => (int) $p->id,
-                    'title' => (string) $p->title,
-                    'type' => 'pengumuman',
-                    'excerpt' => Str::limit(trim(strip_tags((string) ($p->excerpt ?? $p->content ?? ''))), 140),
-                    'date_label' => function_exists('format_tanggal_indo') ? format_tanggal_indo($p->published_at ?: $p->created_at) : substr((string) ($p->published_at ?: $p->created_at), 0, 10),
-                    'location' => '',
-                    'url' => route('public.announcements.detail', $p->slug),
-                ])->values()->all();
-        }
+            if (Schema::hasTable('events')) {
+                $agendas = DB::table('events')
+                    ->whereIn('status', ['Aktif', 'Active'])
+                    ->orderByDesc('start_date')
+                    ->limit(12)
+                    ->get()
+                    ->map(fn ($e) => [
+                        'id' => (int) $e->id,
+                        'title' => (string) ($e->title ?? $e->name ?? $e->nama ?? 'Agenda Sekolah'),
+                        'type' => 'agenda',
+                        'excerpt' => '',
+                        'location' => (string) ($e->location ?? $e->lokasi ?? 'SMA Negeri Benlutu'),
+                        'date_label' => function_exists('format_tanggal_indo') && !empty($e->start_date) ? format_tanggal_indo($e->start_date) : (string) ($e->start_date ?? '-'),
+                        'image_url' => null,
+                        'url' => url('/agenda'),
+                    ])->values()->all();
+            }
 
-        if (Schema::hasTable('events')) {
-            $agendas = DB::table('events')
-                ->whereIn('status', ['Aktif', 'Active'])
-                ->orderByDesc('start_date')
-                ->limit(12)
-                ->get()
-                ->map(fn ($e) => [
-                    'id' => (int) $e->id,
-                    'title' => (string) ($e->title ?? $e->name ?? $e->nama ?? 'Agenda Sekolah'),
-                    'type' => 'agenda',
-                    'excerpt' => '',
-                    'location' => (string) ($e->location ?? $e->lokasi ?? 'SMA Negeri Benlutu'),
-                    'date_label' => function_exists('format_tanggal_indo') && !empty($e->start_date) ? format_tanggal_indo($e->start_date) : (string) ($e->start_date ?? '-'),
-                    'url' => url('/agenda'),
-                ])->values()->all();
-        }
+            return [
+                'berita' => $berita,
+                'pengumuman' => $pengumuman,
+                'agendas' => $agendas,
+            ];
+        });
 
-        return $this->ok([
-            'berita' => $berita,
-            'pengumuman' => $pengumuman,
-            'agendas' => $agendas,
-        ]);
+        return $this->ok($payload);
     }
 
     public function notifications(Request $request): JsonResponse
@@ -354,10 +390,18 @@ class DashboardController extends Controller
         $user = $request->user();
         if (Schema::hasTable('user_notifications')) {
             $id = $request->input('id');
-            DB::table('user_notifications')
-                ->where('user_id', $user->id)
-                ->when($id, fn ($q) => $q->where('id', $id)->orWhere('notif_key', $id))
-                ->update(['is_read' => true, 'updated_at' => now()]);
+            $markAll = $request->boolean('mark_all', false);
+            $query = DB::table('user_notifications')->where('user_id', $user->id);
+            if (!$markAll && $id !== null && $id !== '') {
+                $query->where(function ($inner) use ($id) {
+                    if (is_numeric($id)) {
+                        $inner->where('id', (int) $id)->orWhere('notif_key', (string) $id);
+                    } else {
+                        $inner->where('notif_key', (string) $id);
+                    }
+                });
+            }
+            $query->update(['is_read' => true, 'updated_at' => now()]);
         }
 
         return $this->ok(null, 'Notifikasi ditandai sudah dibaca.');
@@ -495,8 +539,10 @@ class DashboardController extends Controller
     private function buildSiswaKpis(User $user): array
     {
         $siswaId = $user->getSiswaId();
+        $monthStart = now()->startOfMonth()->toDateString();
+        $monthEnd = now()->endOfMonth()->toDateString();
         $hadirBulan = ($siswaId && Schema::hasTable('absensi'))
-            ? DB::table('absensi')->where('id_siswa', $siswaId)->whereMonth('tanggal', now()->month)->whereYear('tanggal', now()->year)->count()
+            ? DB::table('absensi')->where('id_siswa', $siswaId)->whereBetween('tanggal', [$monthStart, $monthEnd])->count()
             : 0;
         $nilaiCount = ($siswaId && Schema::hasTable('penilaian_siswa'))
             ? DB::table('penilaian_siswa')->where('siswa_id', $siswaId)->count()
@@ -511,11 +557,13 @@ class DashboardController extends Controller
     private function buildGtkDefaultKpis(User $user, ?object $year): array
     {
         $gtkId = $user->getGtkId();
+        $monthStart = now()->startOfMonth()->toDateString();
+        $monthEnd = now()->endOfMonth()->toDateString();
         $bimbingan = ($gtkId && Schema::hasTable('siswa') && Schema::hasColumn('siswa', 'guru_wali_id'))
             ? DB::table('siswa')->where('guru_wali_id', $gtkId)->where('status', 'Aktif')->when($year && Schema::hasColumn('siswa', 'school_year_id'), fn ($q) => $q->where('school_year_id', $year->id))->count()
             : 0;
         $absenBulan = ($gtkId && Schema::hasTable('absensi'))
-            ? DB::table('absensi')->where('id_gtk', $gtkId)->whereMonth('tanggal', now()->month)->whereYear('tanggal', now()->year)->count()
+            ? DB::table('absensi')->where('id_gtk', $gtkId)->whereBetween('tanggal', [$monthStart, $monthEnd])->count()
             : 0;
 
         return [

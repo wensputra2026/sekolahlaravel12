@@ -6,20 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -28,757 +15,541 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.LockReset
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.smanbenlutu.portal.core.common.SchoolConfig
+import com.smanbenlutu.portal.core.common.UrlSecurityValidator
 import com.smanbenlutu.portal.designsystem.R as DesignR
-import com.smanbenlutu.portal.designsystem.components.KpiMetricCard
-import com.smanbenlutu.portal.designsystem.components.MenuGridTile
-import com.smanbenlutu.portal.designsystem.components.OfflineModeBanner
-import com.smanbenlutu.portal.designsystem.components.SmanCard
-import com.smanbenlutu.portal.designsystem.components.SmanTopBar
-import com.smanbenlutu.portal.designsystem.components.StatusPill
-import com.smanbenlutu.portal.designsystem.components.UserAvatar
-import com.smanbenlutu.portal.designsystem.components.mapMenuIcon
-import com.smanbenlutu.portal.designsystem.components.mapToneColor
+import com.smanbenlutu.portal.designsystem.components.*
 import com.smanbenlutu.portal.designsystem.theme.SmanBenColors
-import com.smanbenlutu.portal.domain.model.MenuShortcut
-import com.smanbenlutu.portal.domain.model.ScheduleItem
+import com.smanbenlutu.portal.designsystem.theme.SmanRadius
+import com.smanbenlutu.portal.designsystem.theme.SmanSpacing
+import com.smanbenlutu.portal.domain.model.*
+import java.util.Calendar
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
-    onOpenAttendance: (initialTab: Int) -> Unit,
+    onOpenAttendance: () -> Unit,
     onOpenGuruWali: () -> Unit,
-    onOpenLibraryScan: () -> Unit,
-    onOpenSchoolServices: () -> Unit,
     onOpenAcademic: () -> Unit,
+    onOpenLibraryScan: () -> Unit,
+    onOpenServices: () -> Unit,
     onOpenRoleSwitcher: () -> Unit,
-    onOpenPortalWeb: (title: String, urlOrPath: String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenChatThread: (conversationId: Long, title: String) -> Unit,
+    onOpenInPortal: (title: String, urlOrPath: String) -> Unit,
     onLoggedOut: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var infoSubTab by rememberSaveable { mutableIntStateOf(0) }
+    val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val cachedSchedules by viewModel.cachedSchedules.collectAsStateWithLifecycle()
+    var activeTab by rememberSaveable { mutableStateOf("home") }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
 
-    val user = state.dashboard?.user ?: state.session?.user
-    val activeRole = (state.dashboard?.activeRole ?: user?.activeRole ?: "gtk").lowercase()
-    val roleLabel = state.dashboard?.roleLabel?.ifBlank { user?.roleLabel.orEmpty() }
-        ?: activeRole.replace("-", " ").uppercase()
-    val availableRoles = state.dashboard?.availableRoles?.takeIf { it.isNotEmpty() }
-        ?: state.session?.availableRoles.orEmpty()
-    val unreadNotifCount = state.notifications.count { !it.isRead }
+    val dashboard = state.dashboard
+    val user = dashboard?.user
+    val activeRole = dashboard?.activeRole.orEmpty().ifBlank { user?.activeRole.orEmpty() }
+    val isAdmin = activeRole.equals("admin", ignoreCase = true)
+    val isSiswa = activeRole.equals("siswa", ignoreCase = true)
 
-    val handleMenuClick: (MenuShortcut) -> Unit = { menu ->
-        val p = menu.path.lowercase()
-        when {
-            p == "/app/menu" -> selectedTab = 1
-            p == "/app/informasi" || p.startsWith("/app/informasi?") -> {
-                infoSubTab = if (p.contains("pengumuman")) 1 else 0
-                selectedTab = 2
-            }
-            p == "/app/profil" -> selectedTab = 3
-            p == "/gtk/absensi" || p == "/siswa/absensi" -> onOpenAttendance(0)
-            p == "/gtk/absensi/rekap" -> onOpenAttendance(2)
-            p == "/gtk/jadwal" || p == "/siswa/jadwal" -> onOpenAcademic()
-            p == "/gtk/guru-wali" || p == "/gtk/guru_wali" -> onOpenGuruWali()
-            p == "/gtk/perpustakaan/scan" -> onOpenLibraryScan()
-            else -> onOpenPortalWeb(menu.label, menu.href.ifBlank { menu.path })
+    // Lazy-load Informasi only when user switches to Informasi tab
+    LaunchedEffect(activeTab) {
+        if (activeTab == "info") {
+            viewModel.ensureInformasiLoaded()
         }
+    }
+
+    val dispatchRoute: (String, String) -> Unit = { label, rawPath ->
+        val p = rawPath.lowercase()
+        when {
+            p.endsWith("/gtk/absensi") || p.endsWith("/siswa/absensi") -> onOpenAttendance()
+            p.endsWith("/gtk/jadwal") || p.endsWith("/siswa/jadwal") -> onOpenAcademic()
+            p.endsWith("/gtk/guru-wali") -> onOpenGuruWali()
+            p.contains("/perpustakaan/scan") || p.endsWith("/gtk/perpustakaan/pinjam") -> onOpenLibraryScan()
+            p.endsWith("/app/menu") -> activeTab = "menu"
+            p.endsWith("/app/informasi") || p.contains("/app/informasi?") -> activeTab = "info"
+            p.endsWith("/app/pesan") || p.endsWith("/chat") -> activeTab = "chat"
+            p.endsWith("/app/profil") -> activeTab = "profile"
+            else -> onOpenInPortal(label, rawPath)
+        }
+    }
+
+    val navItems = remember(dashboard?.unreadChatCount) {
+        listOf(
+            SmanNavDestination("home", "Beranda", Icons.Rounded.Home),
+            SmanNavDestination("menu", "Menu", Icons.Rounded.GridView),
+            SmanNavDestination("chat", "Pesan", Icons.AutoMirrored.Rounded.Chat, badgeCount = dashboard?.unreadChatCount ?: 0),
+            SmanNavDestination("info", "Informasi", Icons.Rounded.Campaign),
+            SmanNavDestination("profile", "Profil", Icons.Rounded.Person),
+        )
     }
 
     Scaffold(
-        topBar = {
-            SmanTopBar(
-                title = when (selectedTab) {
-                    0 -> "SMA Negeri Benlutu"
-                    1 -> "Menu $roleLabel"
-                    2 -> "Informasi & Pesan"
-                    else -> "Profil Pengguna"
-                },
-                subtitle = when (selectedTab) {
-                    0 -> "${roleLabel} • T.A. ${state.dashboard?.activeYear?.year ?: state.session?.activeYear?.year ?: "2026/2027"}"
-                    1 -> "Fitur sesuai hak akses peran aktif"
-                    2 -> "Berita, pengumuman, agenda & notifikasi"
-                    else -> "${user?.identityLabel ?: "ID"}: ${user?.identityNumber ?: "-"}"
-                },
-                leadingContent = if (selectedTab == 0) {
-                    {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White)
-                                .padding(3.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                painter = painterResource(id = DesignR.drawable.school_logo),
-                                contentDescription = "Logo SMAN Benlutu",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                    }
-                } else null,
-                actions = {
-                    if (availableRoles.size > 1 && selectedTab == 0) {
-                        IconButton(onClick = onOpenRoleSwitcher) {
-                            Icon(Icons.Rounded.SwapHoriz, contentDescription = "Ganti Peran", tint = Color.White)
-                        }
-                    }
-                    IconButton(onClick = { viewModel.refresh() }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Segarkan", tint = Color.White)
-                    }
-                    BadgedBox(
-                        badge = {
-                            if (unreadNotifCount > 0) Badge { Text("$unreadNotifCount") }
-                        }
-                    ) {
-                        IconButton(onClick = {
-                            infoSubTab = 3
-                            selectedTab = 2
-                        }) {
-                            Icon(Icons.Rounded.Notifications, contentDescription = "Notifikasi", tint = Color.White)
-                        }
-                    }
-                },
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            SmanBottomBar(
+                items = navItems,
+                selectedId = activeTab,
+                onSelect = { activeTab = it },
             )
         },
-        bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
-            ) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Rounded.Home, contentDescription = "Beranda") },
-                    label = { Text("Beranda", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Rounded.GridView, contentDescription = "Menu") },
-                    label = { Text("Menu", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = {
-                        BadgedBox(badge = { if (unreadNotifCount > 0) Badge { Text("$unreadNotifCount") } }) {
-                            Icon(Icons.Rounded.Campaign, contentDescription = "Informasi")
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            when (activeTab) {
+                "home" -> HomeTab(
+                    state = state,
+                    isAdmin = isAdmin,
+                    isSiswa = isSiswa,
+                    onRefresh = viewModel::refreshDashboard,
+                    onOpenNotifications = {
+                        showNotificationsSheet = true
+                        viewModel.loadNotifications()
+                    },
+                    onOpenSettings = onOpenSettings,
+                    onOpenRoleSwitcher = onOpenRoleSwitcher,
+                    onOpenAttendance = onOpenAttendance,
+                    onOpenAcademic = onOpenAcademic,
+                    onOpenServices = onOpenServices,
+                    onDispatchRoute = dispatchRoute,
+                    onOpenUpdateUrl = { url ->
+                        if (UrlSecurityValidator.isTrustedApkDownloadUrl(url)) {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                         }
                     },
-                    label = { Text("Informasi", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Rounded.Person, contentDescription = "Profil") },
-                    label = { Text("Profil", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+
+                "menu" -> MenuTab(
+                    dashboard = dashboard,
+                    isAdmin = isAdmin,
+                    isSiswa = isSiswa,
+                    onOpenAttendance = onOpenAttendance,
+                    onOpenAcademic = onOpenAcademic,
+                    onOpenGuruWali = onOpenGuruWali,
+                    onOpenLibraryScan = onOpenLibraryScan,
+                    onOpenServices = onOpenServices,
+                    onDispatchRoute = dispatchRoute,
+                )
+
+                "chat" -> ChatInboxTab(
+                    chatEnabled = dashboard?.chatEnabled ?: true,
+                    onOpenConversation = onOpenChatThread,
+                )
+
+                "info" -> InformasiTab(
+                    isLoading = state.isLoadingInformasi,
+                    feed = state.informasi,
+                    onRefresh = { viewModel.ensureInformasiLoaded(force = true) },
+                    onOpenPost = { title, url -> onOpenInPortal(title, url) },
+                )
+
+                "profile" -> ProfileTab(
+                    dashboard = dashboard,
+                    onOpenRoleSwitcher = onOpenRoleSwitcher,
+                    onOpenSettings = onOpenSettings,
+                    onOpenActivityLog = {
+                        val path = when {
+                            isAdmin -> "/admin/activity"
+                            isSiswa -> "/siswa/aktivitas"
+                            else -> "/gtk/aktivitas"
+                        }
+                        onOpenInPortal("Riwayat Aktivitas", path)
+                    },
+                    onOpenWebProfile = { onOpenInPortal("Profil Lengkap", "/app/profil") },
+                    onOpenServices = onOpenServices,
+                    onRequestLogout = { showLogoutDialog = true },
                 )
             }
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { padding ->
-        when (selectedTab) {
-            0 -> HomeTabContent(
-                modifier = Modifier.padding(padding),
-                state = state,
-                cachedSchedules = cachedSchedules,
-                roleLabel = roleLabel,
-                onOpenAttendance = onOpenAttendance,
-                onOpenAcademic = onOpenAcademic,
-                onOpenRoleSwitcher = onOpenRoleSwitcher,
-                onOpenProfileTab = { selectedTab = 3 },
-                onOpenPortalWeb = onOpenPortalWeb,
-                onMenuClick = handleMenuClick,
-            )
-            1 -> MenuDirectoryTabContent(
-                modifier = Modifier.padding(padding),
-                state = state,
-                roleLabel = roleLabel,
-                availableRoles = availableRoles,
-                activeRole = activeRole,
-                onSwitchRole = viewModel::switchRole,
-                onMenuClick = handleMenuClick,
-                onOpenSchoolServices = onOpenSchoolServices,
-            )
-            2 -> InformasiTabContent(
-                modifier = Modifier.padding(padding),
-                state = state,
-                subTab = infoSubTab,
-                onSubTabChange = { infoSubTab = it },
-                onOpenPortalWeb = onOpenPortalWeb,
-                onClickNotification = { item ->
-                    viewModel.markNotificationRead(item)
-                    if (!item.url.isNullOrBlank()) {
-                        onOpenPortalWeb(item.title, item.url!!)
+        }
+    }
+
+    if (showNotificationsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showNotificationsSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            NotificationsSheetContent(
+                isLoading = state.isLoadingNotifications,
+                items = state.notifications,
+                unreadCount = state.unreadNotifications,
+                onMarkAllRead = viewModel::markAllNotificationsRead,
+                onItemClick = { notif ->
+                    viewModel.markNotificationRead(notif)
+                    showNotificationsSheet = false
+                    val url = notif.url
+                    if (!url.isNullOrBlank()) {
+                        dispatchRoute(notif.title, url)
                     }
                 },
             )
-            else -> ProfileTabContent(
-                modifier = Modifier.padding(padding),
-                state = state,
-                roleLabel = roleLabel,
-                activeRole = activeRole,
-                availableRoles = availableRoles,
-                onSwitchRole = viewModel::switchRole,
-                onOpenAttendance = onOpenAttendance,
-                onOpenAcademic = onOpenAcademic,
-                onOpenSchoolServices = onOpenSchoolServices,
-                onOpenPortalWeb = onOpenPortalWeb,
-                onLogout = { viewModel.logout(onLoggedOut) },
-            )
         }
+    }
+
+    if (showLogoutDialog) {
+        SmanConfirmDialog(
+            title = "Keluar dari Akun?",
+            message = "Sesi terenkripsi dan seluruh data cache lokal di perangkat ini akan dibersihkan secara aman.",
+            confirmLabel = "Keluar",
+            isDestructive = true,
+            onConfirm = {
+                showLogoutDialog = false
+                viewModel.logout(onLoggedOut)
+            },
+            onDismiss = { showLogoutDialog = false },
+        )
+    }
+}
+
+private fun greetingByHour(): String {
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    return when {
+        hour < 11 -> "Selamat Pagi"
+        hour < 15 -> "Selamat Siang"
+        hour < 18 -> "Selamat Sore"
+        else -> "Selamat Malam"
     }
 }
 
 @Composable
-private fun HomeTabContent(
-    modifier: Modifier,
+private fun HomeTab(
     state: DashboardUiState,
-    cachedSchedules: List<ScheduleItem>,
-    roleLabel: String,
-    onOpenAttendance: (Int) -> Unit,
-    onOpenAcademic: () -> Unit,
+    isAdmin: Boolean,
+    isSiswa: Boolean,
+    onRefresh: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    onOpenSettings: () -> Unit,
     onOpenRoleSwitcher: () -> Unit,
-    onOpenProfileTab: () -> Unit,
-    onOpenPortalWeb: (String, String) -> Unit,
-    onMenuClick: (MenuShortcut) -> Unit,
+    onOpenAttendance: () -> Unit,
+    onOpenAcademic: () -> Unit,
+    onOpenServices: () -> Unit,
+    onDispatchRoute: (String, String) -> Unit,
+    onOpenUpdateUrl: (String) -> Unit,
 ) {
-    val dash = state.dashboard
-    val user = dash?.user ?: state.session?.user
-    val activeRole = (dash?.activeRole ?: user?.activeRole ?: "gtk").lowercase()
-    val schedules = dash?.todaySchedules?.takeIf { it.isNotEmpty() } ?: cachedSchedules
-    val availableRoles = dash?.availableRoles ?: state.session?.availableRoles.orEmpty()
+    val dashboard = state.dashboard
+    val user = dashboard?.user
+    val canSwitchRole = (dashboard?.availableRoles?.size ?: 0) > 1
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = SmanSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(SmanSpacing.md),
     ) {
-        if (state.isOffline && state.errorBanner != null) {
-            item {
-                OfflineModeBanner(
-                    visible = true,
-                    message = state.errorBanner ?: "Gagal terhubung ke server sekolah.",
-                )
-            }
-        }
-
-        // 1. User Identity Hero Card with Real DB Avatar (EASN + v1.4.2 style)
+        // Minimalist Institutional Navy Top Header
         item {
-            SmanCard(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = onOpenProfileTab,
-                cornerRadius = 18.dp,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SmanBenColors.Navy900)
+                    .statusBarsPadding()
+                    .padding(horizontal = SmanSpacing.md, vertical = SmanSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(SmanSpacing.md),
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        UserAvatar(
-                            avatarUrl = user?.avatarUrl,
-                            name = user?.name ?: "SMAN Benlutu",
-                            size = 56.dp,
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            StatusPill(
-                                text = roleLabel,
-                                containerColor = SmanBenColors.BrandGoldSoft,
-                                contentColor = SmanBenColors.BrandGold,
-                            )
-                            Text(
-                                text = user?.name ?: "Memuat profil...",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = user?.subDetail?.ifBlank { user.email } ?: user?.email.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (availableRoles.size > 1) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.clickable(onClick = onOpenRoleSwitcher),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.SwapHoriz,
-                                        contentDescription = "Ganti Peran",
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${user?.identityLabel ?: "ID"}: ${user?.identityNumber ?: "-"}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "T.A. ${dash?.activeYear?.year ?: state.session?.activeYear?.year ?: "2026/2027"}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = SmanBenColors.BrandEmerald,
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2. Today's Attendance Status Card (GTK & Siswa)
-        val att = dash?.todayAttendance
-        if (att != null && activeRole != "admin") {
-            item {
-                val bgTint = when {
-                    att.isWeekend && !att.checkedIn -> MaterialTheme.colorScheme.primaryContainer
-                    att.checkedIn -> SmanBenColors.BrandEmeraldSoft
-                    else -> SmanBenColors.BrandGoldSoft
-                }
-                val fgTint = when {
-                    att.isWeekend && !att.checkedIn -> MaterialTheme.colorScheme.onPrimaryContainer
-                    att.checkedIn -> SmanBenColors.BrandEmeraldDark
-                    else -> SmanBenColors.BrandGold
-                }
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenAttendance(0) },
-                    shape = RoundedCornerShape(16.dp),
-                    color = bgTint,
-                    border = BorderStroke(1.dp, fgTint.copy(alpha = 0.28f)),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(fgTint.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                if (att.checkedIn) Icons.Rounded.CheckCircle else Icons.Rounded.CameraAlt,
-                                contentDescription = null,
-                                tint = fgTint,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (att.checkedIn) "Absensi Hari Ini: ${att.status}" else att.status,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = fgTint,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            val detailText = when {
-                                att.checkedIn && !att.checkoutTime.isNullOrBlank() ->
-                                    "Masuk ${att.time ?: "-"} • Pulang ${att.checkoutTime} WITA"
-                                att.checkedIn ->
-                                    "Masuk ${att.time ?: "-"} WITA • Ketuk untuk Pulang / Riwayat"
-                                att.isWeekend ->
-                                    "5 hari kerja (Senin–Jumat) • Ketuk untuk Riwayat"
-                                else ->
-                                    "Ketuk untuk absensi GPS & Wajah atau lihat Riwayat"
-                            }
-                            Text(
-                                text = detailText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = fgTint.copy(alpha = 0.85f),
-                            )
-                        }
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = fgTint)
-                    }
-                }
-            }
-        }
-
-        // 3. Kelas XII Special Highlight (when enabled by Admin)
-        val flags = dash?.siswaSeniorFlags
-        if (activeRole == "siswa" && flags != null && (flags.kelulusan || flags.skl || flags.eIjazah)) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Brush.horizontalGradient(listOf(SmanBenColors.NavyDeep, SmanBenColors.BrandNavy)))
-                        .padding(16.dp),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatusPill(
-                            text = "KHUSUS KELAS XII",
-                            containerColor = SmanBenColors.BrandGoldBright.copy(alpha = 0.22f),
-                            contentColor = Color(0xFFFDE68A),
-                        )
-                        Text(
-                            text = "Pengumuman Kelulusan & Dokumen Akhir",
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (flags.kelulusan) {
-                                Button(
-                                    onClick = { onOpenPortalWeb("Info Kelulusan", "/siswa/kelulusan") },
-                                    colors = ButtonDefaults.buttonColors(containerColor = SmanBenColors.BrandGoldBright),
-                                ) {
-                                    Text("Amplop Kelulusan", color = SmanBenColors.NavyDeep, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                }
-                            }
-                            if (flags.skl) {
-                                OutlinedButton(onClick = { onOpenPortalWeb("SKL Digital", "/siswa/skl") }) {
-                                    Text("SKL", color = Color.White, fontSize = 12.sp)
-                                }
-                            }
-                            if (flags.eIjazah) {
-                                OutlinedButton(onClick = { onOpenPortalWeb("e-Ijazah", "/siswa/e_ijazah") }) {
-                                    Text("e-Ijazah", color = Color.White, fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Role-Specific Live KPI Grid from Database (All 13 Roles)
-        val kpis = dash?.roleKpis.orEmpty()
-        if (kpis.isNotEmpty()) {
-            item {
-                Text(
-                    text = "Ringkasan $roleLabel",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            items(kpis.chunked(2)) { pair ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    pair.forEach { kpi ->
-                        val tint = mapToneColor(kpi.tone)
-                        KpiMetricCard(
-                            value = kpi.value,
-                            label = kpi.label,
-                            subtitle = kpi.sub,
-                            icon = mapMenuIcon(
-                                when {
-                                    kpi.label.contains("Absen", true) || kpi.label.contains("Hadir", true) -> "calendar-check"
-                                    kpi.label.contains("Siswa", true) || kpi.label.contains("GTK", true) -> "users"
-                                    kpi.label.contains("Jurnal", true) || kpi.label.contains("Buku", true) -> "book"
-                                    kpi.label.contains("Surat", true) -> "mail"
-                                    kpi.label.contains("Pemasukan", true) || kpi.label.contains("Pengeluaran", true) -> "wallet"
-                                    else -> "chart"
-                                }
-                            ),
-                            tint = tint,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                if (kpi.href.contains("/absensi/rekap") || kpi.href.contains("/siswa/absensi")) {
-                                    onOpenAttendance(2)
-                                } else if (kpi.href.isNotBlank()) {
-                                    onOpenPortalWeb(kpi.label, kpi.href)
-                                }
-                            },
-                        )
-                    }
-                    if (pair.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
-        // 5. Role-Specific Quick Menu Grid (4 columns — strict from DB MobileMenuRegistry)
-        val quickMenus = dash?.quickMenus.orEmpty()
-        if (quickMenus.isNotEmpty()) {
-            item {
-                SmanCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = "Layanan Cepat ($roleLabel)",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        quickMenus.chunked(4).forEach { rowItems ->
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                rowItems.forEach { item ->
-                                    MenuGridTile(
-                                        title = item.label,
-                                        iconKey = item.icon,
-                                        toneKey = item.tone,
-                                        onClick = { onMenuClick(item) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                repeat(4 - rowItems.size) {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 6. Today's Class / Teaching Schedule (not relevant for pure Admin)
-        if (activeRole != "admin") {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Jadwal Hari Ini", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "Jadwal Mingguan",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable(onClick = onOpenAcademic),
+                    UserAvatar(
+                        name = user?.name ?: SchoolConfig.SCHOOL_SHORT_NAME,
+                        avatarUrl = user?.avatarUrl,
+                        size = 46.dp,
                     )
-                }
-            }
-
-            if (schedules.isEmpty()) {
-                item {
-                    SmanCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, onClick = onOpenAcademic) {
+                    Spacer(Modifier.width(SmanSpacing.sm))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = greetingByHour(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.72f),
+                        )
+                        Text(
+                            text = user?.name ?: "Memuat profil...",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Row(
-                            modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = "Tidak ada jam pelajaran hari ini. Ketuk untuk lihat jadwal seminggu.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            } else {
-                items(schedules) { item ->
-                    SmanCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 14.dp,
-                        onClick = {
-                            if (activeRole == "siswa") onOpenAcademic() else onOpenPortalWeb(item.mapel, "/gtk/jurnal")
-                        },
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            StatusPill(
-                                text = "${item.jamMulai.take(5)} – ${item.jamSelesai.take(5)}",
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(item.mapel, style = MaterialTheme.typography.titleSmall)
-                                val sub = item.kelas?.let { "Kelas $it" } ?: item.guru ?: "-"
-                                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Surface(
+                                color = Color.White.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(SmanRadius.pill),
+                                modifier = Modifier.clickable(enabled = canSwitchRole) { onOpenRoleSwitcher() },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = dashboard?.roleLabel?.ifBlank { user?.roleLabel } ?: "Portal Sekolah",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    if (canSwitchRole) {
+                                        Spacer(Modifier.width(2.dp))
+                                        Icon(Icons.Rounded.ExpandMore, contentDescription = "Ganti Peran", tint = Color.White, modifier = Modifier.size(14.dp))
+                                    }
+                                }
                             }
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MenuDirectoryTabContent(
-    modifier: Modifier,
-    state: DashboardUiState,
-    roleLabel: String,
-    availableRoles: List<com.smanbenlutu.portal.domain.model.RoleOption>,
-    activeRole: String,
-    onSwitchRole: (String) -> Unit,
-    onMenuClick: (MenuShortcut) -> Unit,
-    onOpenSchoolServices: () -> Unit,
-) {
-    var query by remember { mutableStateOf("") }
-    val sections = state.dashboard?.menuSections.orEmpty()
-
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Cari menu atau fitur ($roleLabel)...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        if (availableRoles.size > 1) {
-            item {
-                SmanCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Ganti Peran / Tugas Tambahan", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            availableRoles.forEach { role ->
-                                FilterChip(
-                                    selected = role.slug.equals(activeRole, ignoreCase = true),
-                                    onClick = { onSwitchRole(role.slug) },
-                                    label = { Text(role.name, fontSize = 12.sp) },
+                            dashboard?.activeYear?.let { yr ->
+                                Text(
+                                    text = "${yr.year} ${yr.semester}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.68f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
                     }
+
+                    IconButton(onClick = onOpenNotifications) {
+                        if (state.unreadNotifications > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(containerColor = SmanBenColors.Error, contentColor = Color.White) {
+                                        Text("${state.unreadNotifications.coerceAtMost(99)}")
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Rounded.Notifications, contentDescription = "Notifikasi", tint = Color.White)
+                            }
+                        } else {
+                            Icon(Icons.Rounded.Notifications, contentDescription = "Notifikasi", tint = Color.White)
+                        }
+                    }
+
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "Pengaturan", tint = Color.White)
+                    }
                 }
             }
         }
 
-        if (sections.isEmpty()) {
+        // Offline / Error Banner
+        if (state.isOffline) {
             item {
-                SmanCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = if (state.isLoading) "Memuat daftar menu dari server..." else "Menu tidak tersedia. Tarik / klik segarkan di kanan atas.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
-                    )
+                Box(Modifier.padding(horizontal = SmanSpacing.md)) {
+                    OfflineModeBanner(visible = true)
                 }
             }
-        } else {
-            sections.forEach { sec ->
-                val filtered = if (query.isBlank()) {
-                    sec.items
-                } else {
-                    sec.items.filter { it.label.contains(query, ignoreCase = true) }
+        }
+
+        if (state.errorMessage != null && dashboard == null) {
+            item {
+                Box(Modifier.padding(horizontal = SmanSpacing.md)) {
+                    SmanErrorState(message = state.errorMessage, onRetry = onRefresh)
                 }
-                if (filtered.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = sec.heading,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+            }
+        }
+
+        // Verified Update Banner (only when server has newer trusted HTTPS APK)
+        state.releaseStatus?.takeIf { it.hasUpdate && it.isTrustedDownload && !it.apkUrl.isNullOrBlank() }?.let { rel ->
+            item {
+                Box(Modifier.padding(horizontal = SmanSpacing.md)) {
+                    SmanCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        borderColor = SmanBenColors.AccentBlue.copy(alpha = 0.45f),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(SmanSpacing.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(SmanRadius.md))
+                                    .background(SmanBenColors.AccentBlueSoft),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = SmanBenColors.AccentBlue)
+                            }
+                            Spacer(Modifier.width(SmanSpacing.sm))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Pembaruan v${rel.latestVersionName} Tersedia",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = rel.changelog?.take(80) ?: "Peningkatan performa, keamanan, dan stabilitas.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(SmanSpacing.xs))
+                            TextButton(onClick = { onOpenUpdateUrl(rel.apkUrl!!) }) {
+                                Text("Perbarui", fontWeight = FontWeight.Bold, color = SmanBenColors.AccentBlue)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Loading Placeholder on First Load
+        if (state.isLoading && dashboard == null) {
+            item { SmanLoadingState("Menyiapkan dasbor ${SchoolConfig.SCHOOL_SHORT_NAME}...") }
+        } else if (dashboard != null) {
+            // 1. Live Attendance Card — ONLY for GTK & Siswa (Hidden for Admin!)
+            dashboard.todayAttendance?.takeIf { !isAdmin }?.let { att ->
+                item {
+                    Box(Modifier.padding(horizontal = SmanSpacing.md)) {
+                        AttendanceHighlightCard(
+                            attendance = att,
+                            onOpenAttendance = onOpenAttendance,
                         )
                     }
-                    item {
-                        SmanCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                filtered.chunked(3).forEach { rowItems ->
+                }
+            }
+
+            // 2. Kelas XII Graduation Banner (ONLY for Senior Students when active)
+            dashboard.siswaSeniorFlags?.takeIf { isSiswa && it.isKelasXii && (it.kelulusan || it.skl || it.eIjazah) }?.let { flags ->
+                item {
+                    Box(Modifier.padding(horizontal = SmanSpacing.md)) {
+                        SmanCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            borderColor = SmanBenColors.AccentBlue.copy(alpha = 0.4f),
+                            onClick = {
+                                val target = when {
+                                    flags.kelulusan -> "/siswa/kelulusan"
+                                    flags.skl -> "/siswa/skl"
+                                    else -> "/siswa/e-ijazah"
+                                }
+                                onDispatchRoute("Info Kelulusan Kelas XII", target)
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(SmanSpacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(SmanRadius.md))
+                                        .background(SmanBenColors.NavySoft),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = SmanBenColors.Navy900)
+                                }
+                                Spacer(Modifier.width(SmanSpacing.sm))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Layanan Kelulusan Kelas XII", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "Cek pengumuman kelulusan, SKL, dan dokumen e-Ijazah Anda.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Role-Tailored KPI Summary Grid (2 columns, clean spacing)
+            if (dashboard.roleKpis.isNotEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier.padding(horizontal = SmanSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+                    ) {
+                        SmanSectionHeader(
+                            title = "Ringkasan ${dashboard.roleLabel.ifBlank { "Hari Ini" }}",
+                            actionText = "Segarkan",
+                            onAction = onRefresh,
+                        )
+                        dashboard.roleKpis.chunked(2).forEach { rowKpis ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+                            ) {
+                                rowKpis.forEach { kpi ->
+                                    StatMetricTile(
+                                        value = kpi.value,
+                                        label = kpi.label,
+                                        subLabel = kpi.sub,
+                                        icon = if (kpi.label.contains("Absen", true) || kpi.label.contains("Hadir", true)) {
+                                            Icons.Rounded.FactCheck
+                                        } else if (kpi.label.contains("Buku", true) || kpi.label.contains("Pinjam", true)) {
+                                            Icons.Rounded.MenuBook
+                                        } else if (kpi.label.contains("Pemasukan", true) || kpi.label.contains("Pengeluaran", true)) {
+                                            Icons.Rounded.AccountBalanceWallet
+                                        } else {
+                                            Icons.Rounded.Analytics
+                                        },
+                                        tint = mapToneColor(kpi.tone),
+                                        onClick = kpi.href.takeIf { it.isNotBlank() }?.let { href ->
+                                            { onDispatchRoute(kpi.label, href) }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (rowKpis.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Role Quick Menus (Clean 4-column minimalist grid)
+            if (dashboard.quickMenus.isNotEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier.padding(horizontal = SmanSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
+                    ) {
+                        SmanSectionHeader(
+                            title = "Akses Cepat",
+                            actionText = "Layanan",
+                            onAction = onOpenServices,
+                        )
+                        SmanCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(SmanSpacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
+                            ) {
+                                dashboard.quickMenus.take(8).chunked(4).forEach { rowItems ->
                                     Row(modifier = Modifier.fillMaxWidth()) {
                                         rowItems.forEach { item ->
                                             MenuGridTile(
                                                 title = item.label,
                                                 iconKey = item.icon,
                                                 toneKey = item.tone,
-                                                onClick = { onMenuClick(item) },
+                                                onClick = { onDispatchRoute(item.label, item.path) },
                                                 modifier = Modifier.weight(1f),
                                             )
                                         }
-                                        repeat(3 - rowItems.size) {
-                                            Spacer(Modifier.weight(1f))
-                                        }
+                                        repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                             }
@@ -786,167 +557,71 @@ private fun MenuDirectoryTabContent(
                     }
                 }
             }
-        }
 
-        item {
-            OutlinedButton(
-                onClick = onOpenSchoolServices,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Buka Portal Publik & CBT Sekolah")
-            }
-        }
-    }
-}
-
-@Composable
-private fun InformasiTabContent(
-    modifier: Modifier,
-    state: DashboardUiState,
-    subTab: Int,
-    onSubTabChange: (Int) -> Unit,
-    onOpenPortalWeb: (String, String) -> Unit,
-    onClickNotification: (com.smanbenlutu.portal.domain.model.NotificationAlert) -> Unit,
-) {
-    val feed = state.informasi
-    Column(modifier = modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = subTab.coerceIn(0, 3)) {
-            Tab(selected = subTab == 0, onClick = { onSubTabChange(0) }, text = { Text("Berita") })
-            Tab(selected = subTab == 1, onClick = { onSubTabChange(1) }, text = { Text("Info") })
-            Tab(selected = subTab == 2, onClick = { onSubTabChange(2) }, text = { Text("Agenda") })
-            Tab(selected = subTab == 3, onClick = { onSubTabChange(3) }, text = { Text("Notif") })
-        }
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                SmanCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 16.dp,
-                    onClick = { onOpenPortalWeb("Ruang Chat Sekolah", "/chat") },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            // 5. Today's Schedule (Shown for GTK & Siswa; hidden for Admin)
+            if (!isAdmin) {
+                item {
+                    Column(
+                        modifier = Modifier.padding(horizontal = SmanSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(SmanBenColors.BrandEmeraldSoft),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.Chat, contentDescription = null, tint = SmanBenColors.BrandEmerald)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Pesan & Ruang Chat Sekolah", style = MaterialTheme.typography.titleSmall)
-                            Text("Diskusi Guru, Wali Kelas, Guru Wali & Siswa", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
-                    }
-                }
-            }
-
-            when (subTab) {
-                0 -> {
-                    val rows = feed?.berita.orEmpty()
-                    if (rows.isEmpty()) {
-                        item { EmptyInfoBox("Belum ada berita sekolah terbaru.") }
-                    } else {
-                        items(rows) { post ->
-                            SmanCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 16.dp,
-                                onClick = { onOpenPortalWeb(post.title, post.url) },
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(post.dateLabel, style = MaterialTheme.typography.labelSmall, color = SmanBenColors.BrandEmerald)
-                                    Text(post.title, style = MaterialTheme.typography.titleSmall)
-                                    if (post.excerpt.isNotBlank()) {
-                                        Text(post.excerpt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                1 -> {
-                    val rows = feed?.pengumuman.orEmpty()
-                    if (rows.isEmpty()) {
-                        item { EmptyInfoBox("Belum ada pengumuman sekolah terbaru.") }
-                    } else {
-                        items(rows) { post ->
-                            SmanCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 16.dp,
-                                onClick = { onOpenPortalWeb(post.title, post.url) },
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(post.dateLabel, style = MaterialTheme.typography.labelSmall, color = SmanBenColors.BrandGold)
-                                    Text(post.title, style = MaterialTheme.typography.titleSmall)
-                                    if (post.excerpt.isNotBlank()) {
-                                        Text(post.excerpt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                2 -> {
-                    val rows = feed?.agendas.orEmpty()
-                    if (rows.isEmpty()) {
-                        item { EmptyInfoBox("Belum ada agenda kegiatan terdaftar.") }
-                    } else {
-                        items(rows) { ev ->
-                            SmanCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 16.dp,
-                                onClick = { onOpenPortalWeb(ev.title, ev.url) },
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("${ev.dateLabel} • ${ev.location}", style = MaterialTheme.typography.labelSmall, color = SmanBenColors.BrandBlue)
-                                    Text(ev.title, style = MaterialTheme.typography.titleSmall)
-                                }
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    if (state.notifications.isEmpty()) {
-                        item { EmptyInfoBox("Belum ada notifikasi baru.") }
-                    } else {
-                        items(state.notifications) { item ->
-                            SmanCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 16.dp,
-                                onClick = { onClickNotification(item) },
-                            ) {
+                        SmanSectionHeader(
+                            title = if (isSiswa) "Jadwal Pelajaran Hari Ini" else "Jadwal Mengajar Hari Ini",
+                            actionText = "Semua Jadwal",
+                            onAction = onOpenAcademic,
+                        )
+                        if (dashboard.todaySchedules.isEmpty()) {
+                            SmanCard(modifier = Modifier.fillMaxWidth(), onClick = onOpenAcademic) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(14.dp),
+                                        .padding(SmanSpacing.md),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(10.dp)
-                                            .clip(CircleShape)
-                                            .background(if (item.isRead) Color.LightGray else SmanBenColors.BrandGoldBright),
+                                    Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.width(SmanSpacing.sm))
+                                    Text(
+                                        text = "Tidak ada sesi jadwal hari ini. Ketuk untuk lihat jadwal mingguan.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(item.title, style = MaterialTheme.typography.titleSmall)
-                                        if (item.body.isNotBlank()) {
-                                            Text(item.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        } else {
+                            SmanCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(SmanSpacing.md)) {
+                                    dashboard.todaySchedules.take(5).forEachIndexed { idx, slot ->
+                                        if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = SmanSpacing.xs))
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onOpenAcademic() },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = "${slot.jamMulai.take(5)}–${slot.jamSelesai.take(5)}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = SmanBenColors.AccentBlue,
+                                                modifier = Modifier.width(88.dp),
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = slot.mapel,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                val sub = slot.kelas?.let { "Kelas $it" } ?: slot.guru.orEmpty()
+                                                if (sub.isNotBlank()) {
+                                                    Text(
+                                                        text = sub,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -960,196 +635,505 @@ private fun InformasiTabContent(
 }
 
 @Composable
-private fun EmptyInfoBox(text: String) {
-    SmanCard(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(18.dp),
-        )
+private fun AttendanceHighlightCard(
+    attendance: TodayAttendanceSummary,
+    onOpenAttendance: () -> Unit,
+) {
+    val isComplete = attendance.checkedIn && attendance.checkedOut
+    val statusColor = when {
+        attendance.isWeekend -> SmanBenColors.Info
+        isComplete -> SmanBenColors.Success
+        attendance.checkedIn -> SmanBenColors.AccentBlue
+        else -> SmanBenColors.Warning
+    }
+    val statusSoft = when {
+        attendance.isWeekend -> SmanBenColors.InfoSoft
+        isComplete -> SmanBenColors.SuccessSoft
+        attendance.checkedIn -> SmanBenColors.AccentBlueSoft
+        else -> SmanBenColors.WarningSoft
+    }
+
+    SmanCard(
+        modifier = Modifier.fillMaxWidth(),
+        borderColor = statusColor.copy(alpha = 0.35f),
+        onClick = onOpenAttendance,
+    ) {
+        Column(
+            modifier = Modifier.padding(SmanSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                    Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = statusColor, modifier = Modifier.size(20.dp))
+                    Text("Presensi Hari Ini", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                StatusPill(
+                    text = when {
+                        attendance.isWeekend -> "Akhir Pekan"
+                        isComplete -> "Selesai"
+                        attendance.checkedIn -> "Masuk ${attendance.time ?: ""}".trim()
+                        else -> "Belum Absen"
+                    },
+                    containerColor = statusSoft,
+                    contentColor = statusColor,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = attendance.status.ifBlank { "Belum tercatat hari ini" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    if (attendance.checkoutTime != null) {
+                        Text(
+                            text = "Masuk ${attendance.time ?: "-"} • Pulang ${attendance.checkoutTime}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (attendance.checkedIn) {
+                        Text(
+                            text = "Jangan lupa mencatat presensi pulang sesuai jam sekolah.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (!attendance.isWeekend && !isComplete) {
+                    Spacer(Modifier.width(SmanSpacing.xs))
+                    SmanPrimaryButton(
+                        text = if (attendance.checkedIn) "Pulang" else "Absen",
+                        onClick = onOpenAttendance,
+                    )
+                }
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileTabContent(
-    modifier: Modifier,
-    state: DashboardUiState,
-    roleLabel: String,
-    activeRole: String,
-    availableRoles: List<com.smanbenlutu.portal.domain.model.RoleOption>,
-    onSwitchRole: (String) -> Unit,
-    onOpenAttendance: (Int) -> Unit,
+private fun MenuTab(
+    dashboard: DashboardSnapshot?,
+    isAdmin: Boolean,
+    isSiswa: Boolean,
+    onOpenAttendance: () -> Unit,
     onOpenAcademic: () -> Unit,
-    onOpenSchoolServices: () -> Unit,
-    onOpenPortalWeb: (String, String) -> Unit,
-    onLogout: () -> Unit,
+    onOpenGuruWali: () -> Unit,
+    onOpenLibraryScan: () -> Unit,
+    onOpenServices: () -> Unit,
+    onDispatchRoute: (String, String) -> Unit,
 ) {
-    val context = LocalContext.current
-    val user = state.dashboard?.user ?: state.session?.user
-    val release = state.appRelease
-    val needsUpdate = release != null && release.versionCode > SchoolConfig.APP_VERSION_CODE && release.hasApk
+    var search by remember { mutableStateOf("") }
+    val sections = dashboard?.menuSections.orEmpty()
+    val q = search.trim()
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        // Profile Header Card with Real Avatar
-        item {
-            SmanCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        UserAvatar(
-                            avatarUrl = user?.avatarUrl,
-                            name = user?.name ?: "SMAN Benlutu",
-                            size = 66.dp,
+    val filteredSections = remember(sections, q) {
+        if (q.isEmpty()) sections
+        else sections.mapNotNull { sec ->
+            val items = sec.items.filter { it.label.contains(q, ignoreCase = true) }
+            if (items.isEmpty()) null else sec.copy(items = items)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        SmanTopBar(
+            title = "Menu & Layanan",
+            subtitle = dashboard?.roleLabel ?: "Semua Fitur Sekolah",
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(SmanSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.md),
+        ) {
+            item {
+                SmanTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    label = "Cari menu atau layanan...",
+                    leadingIcon = Icons.Rounded.Search,
+                    trailingContent = if (search.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { search = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Hapus")
+                            }
+                        }
+                    } else null,
+                )
+            }
+
+            // Native Core Modules Strip
+            if (q.isEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                        SmanSectionHeader(title = "Modul Native Cepat")
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                            if (!isAdmin) {
+                                NativeShortcutChip("Presensi", Icons.Rounded.FactCheck, onOpenAttendance, Modifier.weight(1f))
+                                NativeShortcutChip("Jadwal", Icons.Rounded.CalendarMonth, onOpenAcademic, Modifier.weight(1f))
+                            }
+                            if (!isSiswa && !isAdmin) {
+                                NativeShortcutChip("Guru Wali", Icons.Rounded.Groups, onOpenGuruWali, Modifier.weight(1f))
+                            }
+                            if (!isSiswa) {
+                                NativeShortcutChip("Perpus", Icons.Rounded.QrCodeScanner, onOpenLibraryScan, Modifier.weight(1f))
+                            }
+                            NativeShortcutChip("Layanan", Icons.Rounded.Public, onOpenServices, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            if (filteredSections.isEmpty()) {
+                item {
+                    SmanEmptyState(
+                        icon = Icons.Rounded.SearchOff,
+                        title = "Menu Tidak Ditemukan",
+                        subtitle = "Coba kata kunci lain untuk mencari fitur yang Anda butuhkan.",
+                    )
+                }
+            } else {
+                items(filteredSections, key = { it.heading }) { section ->
+                    Column(verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                        Text(
+                            text = section.heading,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            StatusPill(
-                                text = roleLabel,
-                                containerColor = SmanBenColors.BrandGoldSoft,
-                                contentColor = SmanBenColors.BrandGold,
-                            )
-                            Text(user?.name ?: "-", style = MaterialTheme.typography.titleLarge)
+                        SmanCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(SmanSpacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
+                            ) {
+                                section.items.chunked(4).forEach { row ->
+                                    Row(modifier = Modifier.fillMaxWidth()) {
+                                        row.forEach { item ->
+                                            MenuGridTile(
+                                                title = item.label,
+                                                iconKey = item.icon,
+                                                toneKey = item.tone,
+                                                onClick = { onDispatchRoute(item.label, item.path) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NativeShortcutChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SmanCard(modifier = modifier, cornerRadius = SmanRadius.md, onClick = onClick) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, contentDescription = label, tint = SmanBenColors.AccentBlue, modifier = Modifier.size(22.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun InformasiTab(
+    isLoading: Boolean,
+    feed: InformasiFeed?,
+    onRefresh: () -> Unit,
+    onOpenPost: (title: String, url: String) -> Unit,
+) {
+    var selectedSegment by rememberSaveable { mutableIntStateOf(0) }
+    val items = when (selectedSegment) {
+        1 -> feed?.pengumuman.orEmpty()
+        2 -> feed?.agendas.orEmpty()
+        else -> feed?.berita.orEmpty()
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        SmanTopBar(
+            title = "Informasi Sekolah",
+            subtitle = "Berita, Pengumuman & Agenda Resmi",
+            actions = {
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Segarkan", tint = Color.White)
+                }
+            },
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(SmanSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+        ) {
+            item {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    listOf("Berita", "Pengumuman", "Agenda").forEachIndexed { idx, label ->
+                        SegmentedButton(
+                            selected = selectedSegment == idx,
+                            onClick = { selectedSegment = idx },
+                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3),
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
+
+            if (isLoading && items.isEmpty()) {
+                item { SmanLoadingState("Memuat informasi sekolah...") }
+            } else if (items.isEmpty()) {
+                item {
+                    SmanEmptyState(
+                        icon = Icons.Rounded.Campaign,
+                        title = "Belum Ada Informasi",
+                        subtitle = "Belum ada publikasi pada kategori ini.",
+                        actionLabel = "Muat Ulang",
+                        onAction = onRefresh,
+                    )
+                }
+            } else {
+                items(items, key = { "${it.type}_${it.id}" }) { post ->
+                    SmanCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onOpenPost(post.title, post.url) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(SmanSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+                        ) {
+                            if (!post.imageUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = post.imageUrl,
+                                    contentDescription = post.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(RoundedCornerShape(SmanRadius.md)),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clip(RoundedCornerShape(SmanRadius.md))
+                                        .background(SmanBenColors.AccentBlueSoft),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = when (selectedSegment) {
+                                            1 -> Icons.Rounded.Campaign
+                                            2 -> Icons.Rounded.Event
+                                            else -> Icons.Rounded.Newspaper
+                                        },
+                                        contentDescription = null,
+                                        tint = SmanBenColors.AccentBlue,
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = post.dateLabel.ifBlank { "SMAN Benlutu" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SmanBenColors.AccentBlue,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = post.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (post.excerpt.isNotBlank()) {
+                                    Text(
+                                        text = post.excerpt,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                } else if (post.location.isNotBlank()) {
+                                    Text(
+                                        text = post.location,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileTab(
+    dashboard: DashboardSnapshot?,
+    onOpenRoleSwitcher: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenActivityLog: () -> Unit,
+    onOpenWebProfile: () -> Unit,
+    onOpenServices: () -> Unit,
+    onRequestLogout: () -> Unit,
+) {
+    val user = dashboard?.user
+    val canSwitchRole = (dashboard?.availableRoles?.size ?: 0) > 1
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        SmanTopBar(
+            title = "Profil & Akun",
+            subtitle = SchoolConfig.SCHOOL_NAME,
+            actions = {
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "Pengaturan", tint = Color.White)
+                }
+            },
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(SmanSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.md),
+        ) {
+            item {
+                SmanCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(SmanSpacing.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        UserAvatar(
+                            name = user?.name ?: "Pengguna",
+                            avatarUrl = user?.avatarUrl,
+                            size = 60.dp,
+                            borderColor = SmanBenColors.AccentBlue.copy(alpha = 0.35f),
+                        )
+                        Spacer(Modifier.width(SmanSpacing.md))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
-                                text = user?.subDetail?.ifBlank { user.email } ?: user?.email.orEmpty(),
+                                text = user?.name ?: "Memuat...",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = user?.subDetail?.ifBlank { dashboard?.roleLabel } ?: "-",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = "${user?.identityLabel ?: "ID"}: ${user?.identityNumber ?: "-"}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SmanBenColors.BrandEmerald,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SmanBenColors.AccentBlue,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
                 }
             }
-        }
 
-        if (availableRoles.size > 1) {
             item {
-                SmanCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Peran / Tugas Tambahan", style = MaterialTheme.typography.titleSmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            availableRoles.forEach { role ->
-                                FilterChip(
-                                    selected = role.slug.equals(activeRole, ignoreCase = true),
-                                    onClick = { onSwitchRole(role.slug) },
-                                    label = { Text(role.name, fontSize = 12.sp) },
-                                )
-                            }
+                SmanCard(modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        if (canSwitchRole) {
+                            ProfileRowItem(
+                                icon = Icons.Rounded.SwitchAccount,
+                                title = "Ganti Peran Aktif",
+                                subtitle = "Saat ini: ${dashboard?.roleLabel ?: "-"}",
+                                onClick = onOpenRoleSwitcher,
+                            )
+                            HorizontalDivider()
                         }
-                    }
-                }
-            }
-        }
-
-        item {
-            SmanCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                Column {
-                    if (activeRole != "admin") {
-                        ProfileActionRow(
+                        ProfileRowItem(
                             icon = Icons.Rounded.History,
-                            title = "Riwayat & Rekap Absensi",
-                            subtitle = "Lihat catatan absen masuk, pulang, izin & rekap bulan ini",
-                            onClick = { onOpenAttendance(2) },
+                            title = "Riwayat Aktivitas Saya",
+                            subtitle = "Pantau log aktivitas akun Anda di aplikasi & web",
+                            onClick = onOpenActivityLog,
                         )
                         HorizontalDivider()
-                        ProfileActionRow(
-                            icon = Icons.Rounded.CalendarMonth,
-                            title = "Jadwal Pelajaran / Mengajar",
-                            subtitle = "Lihat daftar jadwal mingguan dari database",
-                            onClick = onOpenAcademic,
+                        ProfileRowItem(
+                            icon = Icons.Rounded.ManageAccounts,
+                            title = "Detail & Keamanan Profil",
+                            subtitle = "Ubah kata sandi, foto profil & data identitas",
+                            onClick = onOpenWebProfile,
                         )
                         HorizontalDivider()
-                    }
-                    ProfileActionRow(
-                        icon = Icons.Rounded.LockReset,
-                        title = "Ubah Profil & Kata Sandi",
-                        subtitle = "Perbarui biodata akun, foto & password",
-                        onClick = {
-                            val target = when {
-                                activeRole == "admin" -> "/profile"
-                                activeRole == "siswa" -> "/siswa/profil"
-                                else -> "/gtk/profile"
-                            }
-                            onOpenPortalWeb("Ubah Profil", target)
-                        },
-                    )
-                    if (activeRole != "admin" && activeRole != "siswa") {
+                        ProfileRowItem(
+                            icon = Icons.Rounded.Settings,
+                            title = "Pengaturan Aplikasi",
+                            subtitle = "Tema Gelap/Terang, Notifikasi, Pembaruan & Cache",
+                            onClick = onOpenSettings,
+                        )
                         HorizontalDivider()
-                        ProfileActionRow(
-                            icon = Icons.Rounded.CameraAlt,
-                            title = "Daftar Wajah Biometrik",
-                            subtitle = if (user?.needsFaceEnroll == true) "Status: Belum Terdaftar" else "Status: Sudah Terdaftar",
-                            onClick = { onOpenPortalWeb("Daftar Wajah Mandiri", "/gtk/wajah-mandiri") },
+                        ProfileRowItem(
+                            icon = Icons.Rounded.Public,
+                            title = "Layanan Publik Sekolah",
+                            subtitle = "Website, PPDB, CBT, Unduhan & Galeri",
+                            onClick = onOpenServices,
                         )
                     }
-                    HorizontalDivider()
-                    ProfileActionRow(
-                        icon = Icons.Rounded.Language,
-                        title = "Buka Tampilan Web Lengkap",
-                        subtitle = "Akses seluruh portal web resmi dalam aplikasi",
-                        onClick = {
-                            val target = when (activeRole) {
-                                "admin" -> "/admin/dashboard"
-                                "siswa" -> "/siswa/dashboard"
-                                "gtk" -> "/gtk/dashboard"
-                                else -> "/gtk/$activeRole"
-                            }
-                            onOpenPortalWeb("Portal Web $roleLabel", target)
-                        },
-                    )
-                    HorizontalDivider()
-                    ProfileActionRow(
-                        icon = Icons.Rounded.SystemUpdate,
-                        title = "Versi Aplikasi Android",
-                        subtitle = buildString {
-                            append("Terpasang: v${SchoolConfig.APP_VERSION_NAME} (Build #${SchoolConfig.APP_VERSION_CODE})")
-                            if (release != null) {
-                                append(" • Server: v${release.versionName} (Build #${release.versionCode})")
-                            }
-                        },
-                        onClick = {
-                            if (needsUpdate && !release?.apkUrl.isNullOrBlank()) {
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release!!.apkUrl))) }
-                            } else {
-                                onOpenSchoolServices()
-                            }
-                        },
-                    )
                 }
             }
-        }
 
-        item {
-            OutlinedButton(
-                onClick = onLogout,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, SmanBenColors.ErrorRed.copy(alpha = 0.45f)),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = SmanBenColors.ErrorRed, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Keluar dari Akun", color = SmanBenColors.ErrorRed, fontWeight = FontWeight.Bold)
+            item {
+                SmanDangerButton(
+                    text = "Keluar dari Akun",
+                    icon = Icons.AutoMirrored.Rounded.Logout,
+                    onClick = onRequestLogout,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = SmanSpacing.xs),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painter = painterResource(DesignR.drawable.school_logo),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "${SchoolConfig.SCHOOL_NAME} • Mobile v${SchoolConfig.APP_VERSION_NAME} (b${SchoolConfig.APP_VERSION_CODE})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ProfileActionRow(
-    icon: ImageVector,
+private fun ProfileRowItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -1158,15 +1142,110 @@ private fun ProfileActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(SmanSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(14.dp))
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(SmanRadius.sm))
+                .background(SmanBenColors.AccentBlueSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = SmanBenColors.Navy800, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(SmanSpacing.sm))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun NotificationsSheetContent(
+    isLoading: Boolean,
+    items: List<NotificationEntry>,
+    unreadCount: Int,
+    onMarkAllRead: () -> Unit,
+    onItemClick: (NotificationEntry) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 520.dp)
+            .padding(horizontal = SmanSpacing.md)
+            .padding(bottom = SmanSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text("Notifikasi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (unreadCount > 0) "$unreadCount belum dibaca" else "Semua notifikasi sudah dibaca",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (unreadCount > 0) {
+                TextButton(onClick = onMarkAllRead) {
+                    Text("Tandai Semua", color = SmanBenColors.AccentBlue, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        if (isLoading && items.isEmpty()) {
+            SmanLoadingState("Memuat notifikasi...")
+        } else if (items.isEmpty()) {
+            SmanEmptyState(
+                icon = Icons.Rounded.NotificationsNone,
+                title = "Tidak Ada Notifikasi",
+                subtitle = "Pengingat presensi, jadwal mengajar, dan pengumuman akan tampil di sini.",
+            )
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                items(items, key = { "${it.id}_${it.notifKey}" }) { item ->
+                    SmanCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = SmanRadius.md,
+                        borderColor = if (!item.isRead) SmanBenColors.AccentBlue.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline,
+                        onClick = { onItemClick(item) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(SmanSpacing.sm),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 5.dp)
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (!item.isRead) SmanBenColors.AccentBlue else Color.Transparent)
+                            )
+                            Spacer(Modifier.width(SmanSpacing.xs))
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (!item.isRead) FontWeight.Bold else FontWeight.Medium,
+                                )
+                                Text(
+                                    text = item.body,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

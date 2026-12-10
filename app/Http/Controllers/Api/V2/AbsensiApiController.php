@@ -10,6 +10,7 @@ use App\Services\FaceRecognitionService;
 use App\Services\ImageOptimizationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -80,15 +81,23 @@ class AbsensiApiController extends Controller
                 ->get(['id', 'tanggal', 'jenis', 'status', 'jam', 'jarak', 'status_konfirmasi', 'keterangan'])
             : collect();
 
+        $monthStart = now()->startOfMonth()->toDateString();
+        $monthEnd = now()->endOfMonth()->toDateString();
         $monthLogs = Schema::hasTable('absensi')
             ? DB::table('absensi')
-                ->whereMonth('tanggal', now()->month)
-                ->whereYear('tanggal', now()->year)
+                ->whereBetween('tanggal', [$monthStart, $monthEnd])
                 ->when($isGtk, fn ($q) => $q->where('id_gtk', $gtkId), fn ($q) => $q->where('id_siswa', $siswaId))
                 ->get(['id', 'tanggal', 'jenis', 'status'])
             : collect();
 
         $monthStats = $this->summarizeStats($monthLogs);
+        $waCfg = $this->absensiService->getWaReminderSettings();
+        $strictSchoolOnly = ($waCfg['strict_school_location'] ?? '1') === '1';
+        $allowOutside = !$strictSchoolOnly && (
+            $isGtk
+                ? ((int) ($record->allow_outside_attendance ?? 0) === 1)
+                : ((int) ($settings->allow_outside_siswa ?? 0) === 1)
+        );
 
         return $this->ok([
             'server_date' => $today,
@@ -98,6 +107,7 @@ class AbsensiApiController extends Controller
                 'latitude' => (float) ($settings->latitude ?? -9.8565),
                 'longitude' => (float) ($settings->longitude ?? 124.2830),
                 'radius_meters' => (float) ($settings->radius ?? 100),
+                'allow_outside' => $allowOutside,
             ],
             'face_config' => [
                 'enabled' => $faceCfg['enabled'],
@@ -119,13 +129,15 @@ class AbsensiApiController extends Controller
         $isGtk = $gtkId && !$user->isSiswa();
 
         $bulan = trim((string) $request->query('bulan', now()->format('Y-m')));
-        if (!preg_match('/^\d{4}-\d{2}$/', $bulan)) {
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $bulan)) {
             $bulan = now()->format('Y-m');
         }
+        $monthStart = $bulan . '-01';
+        $monthEnd = \Carbon\Carbon::createFromFormat('Y-m-d', $monthStart)->endOfMonth()->toDateString();
 
         $logs = Schema::hasTable('absensi') && ($isGtk || $siswaId)
             ? DB::table('absensi')
-                ->where('tanggal', 'like', $bulan . '%')
+                ->whereBetween('tanggal', [$monthStart, $monthEnd])
                 ->when($isGtk, fn ($q) => $q->where('id_gtk', $gtkId), fn ($q) => $q->where('id_siswa', $siswaId))
                 ->orderByDesc('tanggal')
                 ->orderByDesc('jam')
@@ -162,8 +174,47 @@ class AbsensiApiController extends Controller
         $currentDate = now()->toDateString();
         $currentTime = now()->format('H:i:s');
         $manualStatus = trim((string) ($request->input('manual_status') ?: ''));
-        $keterangan = trim((string) ($request->input('keterangan') ?: ''));
+        $keterangan = Str::limit(trim((string) ($request->input('keterangan') ?: '')), 500, '');
+        $type = trim((string) ($request->input('jenis') ?: $request->input('type') ?: 'Masuk'));
 
+        // Anti-replay / idempotency protection (prevents double submission on flaky school networks)
+        $clientRequestId = trim((string) $request->input('client_request_id', ''));
+        if ($clientRequestId !== '') {
+            if (!preg_match('/^[A-Za-z0-9\-_]{8,64}$/', $clientRequestId)) {
+                return $this->fail('Parameter client_request_id tidak valid.', 422);
+            }
+            $replayKey = "absensi_replay:{$user->id}:{$clientRequestId}";
+            if (!Cache::add($replayKey, 1, now()->addMinutes(5))) {
+                return $this->fail('Permintaan presensi duplikat terdeteksi. Silakan muat ulang status presensi Anda.', 409);
+            }
+        }
+
+        $lockScope = $manualStatus !== '' ? 'manual' : strtolower($type);
+        $lock = Cache::lock("absensi_submit:{$user->id}:{$currentDate}:{$lockScope}", 10);
+        if (!$lock->get()) {
+            return $this->fail('Presensi Anda sedang diproses. Mohon tunggu sebentar.', 429);
+        }
+
+        try {
+            return $this->handleSubmitLocked($request, $user, $isGtk, $gtkId, $siswaId, $settings, $currentDate, $currentTime, $manualStatus, $keterangan, $type);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function handleSubmitLocked(
+        Request $request,
+        $user,
+        bool $isGtk,
+        $gtkId,
+        $siswaId,
+        $settings,
+        string $currentDate,
+        string $currentTime,
+        string $manualStatus,
+        string $keterangan,
+        string $type
+    ): JsonResponse {
         $gtk = $isGtk ? DB::table('gtk')->where('id', $gtkId)->first() : null;
         $siswa = !$isGtk ? DB::table('siswa')->where('id', $siswaId)->first() : null;
 
@@ -174,6 +225,12 @@ class AbsensiApiController extends Controller
             }
             if ($keterangan === '') {
                 return $this->fail('Keterangan / alasan wajib diisi.', 422);
+            }
+
+            if ($request->hasFile('lampiran')) {
+                $request->validate([
+                    'lampiran' => 'file|max:5120|mimes:jpg,jpeg,png,webp,pdf',
+                ]);
             }
 
             $exists = DB::table('absensi')
@@ -227,9 +284,13 @@ class AbsensiApiController extends Controller
         }
 
         // Mode 2: Presensi Masuk / Pulang (GPS + ML Kit Face + Liveness)
-        $type = trim((string) ($request->input('jenis') ?: $request->input('type') ?: 'Masuk'));
         if (!in_array($type, ['Masuk', 'Pulang'], true)) {
             return $this->fail('Jenis absensi harus Masuk atau Pulang.', 422);
+        }
+
+        if ((int) $request->input('is_mock_location', 0) === 1) {
+            ActivityLogService::log('absensi_mock_gps_blocked', 'Percobaan presensi dengan lokasi GPS palsu (mock location) ditolak', $user, $request);
+            return $this->fail('Lokasi GPS palsu (mock location) terdeteksi. Nonaktifkan aplikasi pengubah lokasi untuk melanjutkan presensi.', 422);
         }
 
         if ($isGtk && Schema::hasTable('dinas_luar')) {
@@ -258,6 +319,10 @@ class AbsensiApiController extends Controller
 
         $lat = (float) ($request->input('latitude') ?: 0);
         $lng = (float) ($request->input('longitude') ?: 0);
+        if ($lat < -90.0 || $lat > 90.0 || $lng < -180.0 || $lng > 180.0) {
+            return $this->fail('Koordinat GPS tidak valid.', 422);
+        }
+
         $jarak = 0.0;
         if (abs($lat) >= 0.0001 && abs($lng) >= 0.0001 && !empty($settings->latitude) && !empty($settings->longitude)) {
             $jarak = $this->absensiService->calculateDistanceMeters(
@@ -286,6 +351,12 @@ class AbsensiApiController extends Controller
             }
         }
 
+        $fotoBase64 = (string) ($request->input('foto_base64') ?: $request->input('foto') ?: '');
+        $imageName = '';
+        if ($fotoBase64 !== '') {
+            $imageName = $this->storeBase64Photo($fotoBase64, ($isGtk ? "absensi_gtk_{$gtkId}_" : "absensi_siswa_{$siswaId}_") . time() . '_' . Str::random(6) . '.jpg') ?? '';
+        }
+
         $faceCfg = $this->faceService->getSettings($settings);
         $faceVerified = false;
         $faceScore = null;
@@ -304,10 +375,13 @@ class AbsensiApiController extends Controller
                 $faceVerified = true;
                 $faceScore = $check['similarity'];
             } else {
-                // Native Android v2 ML Kit face detection + liveness
+                // Native Android v2 ML Kit face detection + liveness + mandatory live photo audit evidence
                 $nativeFaceOk = (int) $request->input('native_face_verified', 0) === 1;
                 if (!$nativeFaceOk) {
                     return $this->fail('Wajah belum terdeteksi dengan jelas di kamera.', 422);
+                }
+                if ($imageName === '') {
+                    return $this->fail('Foto bukti verifikasi wajah tidak valid atau tidak terkirim. Ulangi pemindaian kamera.', 422);
                 }
                 $faceVerified = true;
                 $faceScore = 95.0;
@@ -334,12 +408,6 @@ class AbsensiApiController extends Controller
                 $status = 'Tepat Waktu';
                 $statusLabel = 'Tepat Waktu';
             }
-        }
-
-        $imageName = '';
-        $fotoBase64 = (string) ($request->input('foto_base64') ?: $request->input('foto') ?: '');
-        if ($fotoBase64 !== '') {
-            $imageName = $this->storeBase64Photo($fotoBase64, ($isGtk ? "absensi_gtk_{$gtkId}_" : "absensi_siswa_{$siswaId}_") . time() . '.jpg') ?? '';
         }
 
         $insertRow = [
@@ -427,16 +495,26 @@ class AbsensiApiController extends Controller
     {
         try {
             $payload = str_contains($raw, 'base64,') ? explode('base64,', $raw, 2)[1] : $raw;
-            $decoded = base64_decode($payload, true);
-            if ($decoded === false || strlen($decoded) < 100) {
+            // Enforce max ~3MB decoded payload (4MB base64 string limit) to prevent memory DoS
+            if (strlen($payload) > 4_200_000) {
                 return null;
             }
+            $decoded = base64_decode($payload, true);
+            if ($decoded === false || strlen($decoded) < 100 || strlen($decoded) > 3_145_728) {
+                return null;
+            }
+            // Verify real image magic bytes (JPEG, PNG, WebP only)
+            $imgInfo = @getimagesizefromstring($decoded);
+            if ($imgInfo === false || !in_array($imgInfo[2] ?? 0, [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+                return null;
+            }
+            $safeFilename = basename($filename);
             $dir = public_path('uploads/absensi');
             if (!is_dir($dir)) {
                 mkdir($dir, 0755, true);
             }
-            file_put_contents($dir . DIRECTORY_SEPARATOR . $filename, $decoded);
-            return $filename;
+            file_put_contents($dir . DIRECTORY_SEPARATOR . $safeFilename, $decoded);
+            return $safeFilename;
         } catch (\Throwable) {
             return null;
         }

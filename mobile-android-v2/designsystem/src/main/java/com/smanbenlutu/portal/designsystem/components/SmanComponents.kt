@@ -4,327 +4,473 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Apartment
-import androidx.compose.material.icons.rounded.Assessment
-import androidx.compose.material.icons.rounded.Assignment
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.EventAvailable
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Mail
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Wallet
-import androidx.compose.material.icons.rounded.WifiOff
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.SubcomposeAsyncImage
-import coil.request.ImageRequest
+import coil.compose.AsyncImage
 import com.smanbenlutu.portal.designsystem.theme.SmanBenColors
+import com.smanbenlutu.portal.designsystem.theme.SmanRadius
+import com.smanbenlutu.portal.designsystem.theme.SmanSpacing
 
+/**
+ * Unified restrained tone mapper — avoids loud rainbow clashes while keeping clear visual grouping.
+ */
+fun mapToneColor(tone: String?): Color = when (tone?.lowercase()) {
+    "emerald", "green", "success" -> SmanBenColors.Success
+    "blue", "brand" -> SmanBenColors.AccentBlue
+    "sky", "info" -> SmanBenColors.Info
+    "teal" -> SmanBenColors.Teal
+    "indigo", "purple" -> SmanBenColors.Indigo
+    "gold", "amber", "orange", "warning" -> SmanBenColors.Warning
+    "rose", "red", "error" -> SmanBenColors.Error
+    else -> SmanBenColors.Navy800
+}
+
+fun mapMenuIcon(iconKey: String?): ImageVector = when (iconKey?.lowercase()) {
+    "calendar-check", "check-circle" -> Icons.Rounded.FactCheck
+    "calendar" -> Icons.Rounded.CalendarMonth
+    "book" -> Icons.AutoMirrored.Rounded.MenuBook
+    "grade" -> Icons.Rounded.Grade
+    "document" -> Icons.Rounded.Description
+    "layers" -> Icons.Rounded.AutoStories
+    "clipboard" -> Icons.AutoMirrored.Rounded.Assignment
+    "users" -> Icons.Rounded.Groups
+    "user" -> Icons.Rounded.Person
+    "user-plus" -> Icons.Rounded.PersonAdd
+    "camera" -> Icons.Rounded.PhotoCamera
+    "megaphone" -> Icons.Rounded.Campaign
+    "settings" -> Icons.Rounded.Settings
+    "shield" -> Icons.Rounded.Shield
+    "trophy" -> Icons.Rounded.EmojiEvents
+    "chart" -> Icons.Rounded.BarChart
+    "mail" -> Icons.AutoMirrored.Rounded.Chat
+    "building" -> Icons.Rounded.School
+    "money" -> Icons.Rounded.AccountBalanceWallet
+    "history" -> Icons.Rounded.History
+    else -> Icons.Rounded.GridView
+}
+
+/**
+ * Clean institutional Top App Bar (Navy solid header or clean white surface header).
+ */
 @Composable
 fun SmanTopBar(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
-    leadingContent: (@Composable () -> Unit)? = null,
+    darkHeader: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val bgColor = if (darkHeader) SmanBenColors.Navy900 else MaterialTheme.colorScheme.surface
+    val titleColor = if (darkHeader) Color.White else MaterialTheme.colorScheme.onSurface
+    val subColor = if (darkHeader) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
+
     Surface(
-        color = SmanBenColors.BrandNavy,
-        contentColor = Color.White,
-        shadowElevation = 2.dp,
+        color = bgColor,
+        tonalElevation = 0.dp,
+        shadowElevation = if (darkHeader) 0.dp else 1.dp,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .height(60.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            when {
-                onBack != null -> {
-                    IconButton(onClick = onBack) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .heightIn(min = 60.dp)
+                    .padding(horizontal = SmanSpacing.sm, vertical = SmanSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onBack != null) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.size(SmanSpacing.touchMin),
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Kembali",
-                            tint = Color.White,
+                            tint = titleColor,
                         )
                     }
+                    Spacer(Modifier.width(SmanSpacing.xxs))
+                } else {
+                    Spacer(Modifier.width(SmanSpacing.xxs))
                 }
-                leadingContent != null -> {
-                    Spacer(Modifier.width(8.dp))
-                    leadingContent()
-                    Spacer(Modifier.width(10.dp))
-                }
-                else -> Spacer(Modifier.width(10.dp))
-            }
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!subtitle.isNullOrBlank()) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFDE68A),
+                        text = title,
+                        color = titleColor,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            color = subColor,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                actions()
             }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                content = actions,
-            )
+            if (!darkHeader) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+            }
         }
     }
 }
 
+/**
+ * Centralized Navigation Item spec for SmanBottomBar.
+ */
+data class SmanNavDestination(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val badgeCount: Int = 0,
+)
+
+@Composable
+fun SmanBottomBar(
+    items: List<SmanNavDestination>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        shadowElevation = 6.dp,
+    ) {
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                windowInsets = NavigationBarDefaults.windowInsets,
+            ) {
+                items.forEach { dest ->
+                    val selected = dest.id == selectedId
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { onSelect(dest.id) },
+                        icon = {
+                            if (dest.badgeCount > 0) {
+                                BadgedBox(
+                                    badge = {
+                                        Badge(
+                                            containerColor = SmanBenColors.Error,
+                                            contentColor = Color.White,
+                                        ) {
+                                            Text(
+                                                text = if (dest.badgeCount > 99) "99+" else "${dest.badgeCount}",
+                                                fontSize = 10.sp,
+                                            )
+                                        }
+                                    }
+                                ) {
+                                    Icon(dest.icon, contentDescription = dest.label)
+                                }
+                            } else {
+                                Icon(dest.icon, contentDescription = dest.label)
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = dest.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Clean minimal Card with consistent radius, hairline border, and restrained elevation.
+ */
 @Composable
 fun SmanCard(
     modifier: Modifier = Modifier,
+    cornerRadius: Dp = SmanRadius.lg,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    borderColor: Color = MaterialTheme.colorScheme.outline,
     onClick: (() -> Unit)? = null,
-    cornerRadius: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val clickableModifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
-    Card(
-        modifier = clickableModifier,
-        shape = RoundedCornerShape(cornerRadius),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    val shape = RoundedCornerShape(cornerRadius)
+    val border = BorderStroke(1.dp, borderColor.copy(alpha = 0.85f))
+    if (onClick != null) {
+        Card(
+            onClick = onClick,
+            modifier = modifier,
+            shape = shape,
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+            border = border,
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            content = content,
+        )
+    } else {
+        Card(
+            modifier = modifier,
+            shape = shape,
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+            border = border,
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+fun SmanPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isLoading: Boolean = false,
+    icon: ImageVector? = null,
+    containerColor: Color = SmanBenColors.AccentBlue,
+    contentColor: Color = Color.White,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled && !isLoading,
+        modifier = modifier.heightIn(min = SmanSpacing.touchMin),
+        shape = RoundedCornerShape(SmanRadius.md),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+        ),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = contentColor,
+            )
+            Spacer(Modifier.width(SmanSpacing.xs))
+        } else if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(SmanSpacing.xs))
+        }
+        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun SmanSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    contentColor: Color = MaterialTheme.colorScheme.primary,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = SmanSpacing.touchMin),
+        shape = RoundedCornerShape(SmanRadius.md),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        content = content,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(SmanSpacing.xs))
+        }
+        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun SmanDangerButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = SmanSpacing.touchMin),
+        shape = RoundedCornerShape(SmanRadius.md),
+        border = BorderStroke(1.dp, SmanBenColors.Error.copy(alpha = 0.4f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = SmanBenColors.Error.copy(alpha = 0.06f),
+            contentColor = SmanBenColors.Error,
+        ),
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(SmanSpacing.xs))
+        }
+        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun SmanTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    leadingIcon: ImageVector? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+    isError: Boolean = false,
+    supportingText: String? = null,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it) } },
+        leadingIcon = leadingIcon?.let {
+            { Icon(it, contentDescription = null, modifier = Modifier.size(20.dp)) }
+        },
+        trailingIcon = trailingContent,
+        isError = isError,
+        supportingText = supportingText?.let { { Text(it) } },
+        singleLine = singleLine,
+        minLines = minLines,
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        shape = RoundedCornerShape(SmanRadius.md),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = SmanBenColors.AccentBlue,
+            focusedLabelColor = SmanBenColors.AccentBlue,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+        ),
     )
+}
+
+@Composable
+fun SmanSectionHeader(
+    title: String,
+    subtitle: String? = null,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (!actionText.isNullOrBlank() && onAction != null) {
+            TextButton(onClick = onAction) {
+                Text(
+                    text = actionText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = SmanBenColors.AccentBlue,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
 }
 
 @Composable
 fun UserAvatar(
-    avatarUrl: String?,
     name: String,
-    size: Dp = 52.dp,
-    modifier: Modifier = Modifier,
+    avatarUrl: String?,
+    size: Dp = 44.dp,
+    borderColor: Color = Color.White.copy(alpha = 0.25f),
 ) {
-    val context = LocalContext.current
-    val initials = remember(name) {
-        name.trim()
-            .split(Regex("\\s+"))
-            .filter { it.isNotBlank() }
-            .take(2)
-            .joinToString("") { it.take(1).uppercase() }
-            .ifBlank { "SB" }
-    }
-
-    val normalizedUrl = remember(avatarUrl) {
-        val raw = avatarUrl?.trim().orEmpty()
-        if (raw.isBlank()) null
-        else if (raw.startsWith("http://") || raw.startsWith("https://")) raw
-        else "https://smanben.sch.id/" + raw.trimStart('/')
-    }
-
-    var failed by remember(normalizedUrl) { mutableStateOf(false) }
+    val initials = name.trim()
+        .split(Regex("\\s+"))
+        .filter { it.isNotBlank() }
+        .take(2)
+        .map { it.first().uppercaseChar() }
+        .joinToString("")
+        .ifBlank { "SB" }
 
     Box(
-        modifier = modifier
+        modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(SmanBenColors.BrandEmeraldSoft)
-            .border(2.dp, SmanBenColors.BrandGoldBright, CircleShape),
+            .background(SmanBenColors.Navy700)
+            .border(1.5.dp, borderColor, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (!normalizedUrl.isNullOrBlank() && !failed) {
-            SubcomposeAsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(normalizedUrl)
-                    .crossfade(true)
-                    .build(),
+        if (!avatarUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = avatarUrl,
                 contentDescription = name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                error = {
-                    failed = true
-                    InitialsAvatarContent(initials = initials, size = size)
-                },
-                loading = {
-                    InitialsAvatarContent(initials = initials, size = size)
-                },
             )
         } else {
-            InitialsAvatarContent(initials = initials, size = size)
-        }
-    }
-}
-
-@Composable
-private fun InitialsAvatarContent(initials: String, size: Dp) {
-    Text(
-        text = initials,
-        color = SmanBenColors.BrandNavy,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = (size.value * 0.34f).sp,
-    )
-}
-
-fun mapToneColor(tone: String): Color = when (tone.lowercase()) {
-    "emerald", "success" -> SmanBenColors.BrandEmerald
-    "blue" -> SmanBenColors.BrandBlue
-    "gold", "amber", "warning" -> SmanBenColors.BrandGold
-    "rose", "error", "red" -> SmanBenColors.ErrorRed
-    "teal" -> SmanBenColors.TealAccent
-    "indigo" -> SmanBenColors.IndigoAccent
-    "purple" -> SmanBenColors.PurpleAccent
-    "sky" -> SmanBenColors.SkyAccent
-    "orange" -> SmanBenColors.OrangeAccent
-    "brand", "navy" -> SmanBenColors.BrandNavy
-    else -> SmanBenColors.BrandBlue
-}
-
-fun mapMenuIcon(iconKey: String): ImageVector = when (iconKey.lowercase()) {
-    "calendar-check" -> Icons.Rounded.EventAvailable
-    "camera" -> Icons.Rounded.CameraAlt
-    "users" -> Icons.Rounded.Groups
-    "user" -> Icons.Rounded.Person
-    "clipboard" -> Icons.Rounded.Assignment
-    "megaphone" -> Icons.Rounded.Campaign
-    "user-plus" -> Icons.Rounded.PersonAdd
-    "settings" -> Icons.Rounded.Settings
-    "grid" -> Icons.Rounded.GridView
-    "check-circle" -> Icons.Rounded.CheckCircle
-    "calendar" -> Icons.Rounded.CalendarMonth
-    "grade" -> Icons.Rounded.Assessment
-    "layers" -> Icons.Rounded.Layers
-    "shield" -> Icons.Rounded.Security
-    "trophy" -> Icons.Rounded.EmojiEvents
-    "document" -> Icons.Rounded.Description
-    "book" -> Icons.AutoMirrored.Rounded.MenuBook
-    "mail" -> Icons.Rounded.Mail
-    "building" -> Icons.Rounded.Apartment
-    "scan" -> Icons.Rounded.QrCodeScanner
-    "chart" -> Icons.Rounded.BarChart
-    "wallet" -> Icons.Rounded.Wallet
-    "phone" -> Icons.Rounded.PhoneAndroid
-    else -> Icons.Rounded.GridView
-}
-
-@Composable
-fun KpiMetricCard(
-    value: String,
-    label: String,
-    subtitle: String,
-    icon: ImageVector,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-) {
-    SmanCard(
-        modifier = modifier,
-        onClick = onClick,
-        cornerRadius = 16.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(tint.copy(alpha = 0.13f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            Text(
+                text = initials,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = (size.value * 0.34f).sp,
+            )
         }
     }
 }
@@ -335,18 +481,68 @@ fun StatMetricTile(
     label: String,
     icon: ImageVector,
     tint: Color,
-    modifier: Modifier = Modifier,
+    subLabel: String? = null,
     onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
-    KpiMetricCard(
-        value = value,
-        label = label,
-        subtitle = "",
-        icon = icon,
-        tint = tint,
+    SmanCard(
         modifier = modifier,
+        cornerRadius = SmanRadius.lg,
         onClick = onClick,
-    )
+    ) {
+        Column(
+            modifier = Modifier.padding(SmanSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(SmanRadius.sm))
+                        .background(tint.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+                }
+                if (onClick != null) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subLabel.isNullOrBlank()) {
+                Text(
+                    text = subLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -361,28 +557,27 @@ fun MenuGridTile(
     val icon = mapMenuIcon(iconKey)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(SmanRadius.md))
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
+            .padding(vertical = SmanSpacing.xs, horizontal = SmanSpacing.xxs),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
                 .size(46.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(accentColor.copy(alpha = 0.12f)),
+                .clip(RoundedCornerShape(SmanRadius.md))
+                .background(accentColor.copy(alpha = 0.11f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = title, tint = accentColor, modifier = Modifier.size(23.dp))
+            Icon(icon, contentDescription = title, tint = accentColor, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.height(6.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
             maxLines = 2,
-            lineHeight = 14.sp,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -398,14 +593,14 @@ fun StatusPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
+        shape = RoundedCornerShape(SmanRadius.pill),
         color = containerColor,
     ) {
         Text(
             text = text,
             color = contentColor,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -416,33 +611,195 @@ fun StatusPill(
 @Composable
 fun OfflineModeBanner(
     visible: Boolean,
-    message: String = "Gagal menyinkronkan data live. Menampilkan data tersimpan lokal.",
+    message: String = "Koneksi terbatas. Menampilkan data tersimpan lokal.",
     modifier: Modifier = Modifier,
 ) {
     if (!visible) return
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = SmanBenColors.BrandGoldSoft,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, SmanBenColors.BrandGold.copy(alpha = 0.35f)),
+        color = SmanBenColors.WarningSoft,
+        shape = RoundedCornerShape(SmanRadius.md),
+        border = BorderStroke(1.dp, SmanBenColors.Warning.copy(alpha = 0.25f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = SmanSpacing.sm, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 Icons.Rounded.WifiOff,
                 contentDescription = null,
-                tint = SmanBenColors.BrandGold,
+                tint = SmanBenColors.Warning,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(SmanSpacing.xs))
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
-                color = SmanBenColors.NavyDeep,
+                color = SmanBenColors.Navy950,
             )
         }
     }
+}
+
+@Composable
+fun SmanLoadingState(
+    message: String = "Memuat data...",
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(SmanSpacing.xxl),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(32.dp),
+                strokeWidth = 3.dp,
+                color = SmanBenColors.AccentBlue,
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+fun SmanEmptyState(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    SmanCard(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(SmanSpacing.xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(SmanRadius.md))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Spacer(Modifier.height(SmanSpacing.xxs))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (!actionLabel.isNullOrBlank() && onAction != null) {
+                Spacer(Modifier.height(SmanSpacing.xs))
+                SmanSecondaryButton(text = actionLabel, onClick = onAction)
+            }
+        }
+    }
+}
+
+@Composable
+fun SmanErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SmanCard(
+        modifier = modifier.fillMaxWidth(),
+        borderColor = SmanBenColors.Error.copy(alpha = 0.35f),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(SmanSpacing.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+        ) {
+            Icon(
+                Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = SmanBenColors.Error,
+                modifier = Modifier.size(34.dp),
+            )
+            Text(
+                text = "Gagal Memuat Data",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            SmanPrimaryButton(
+                text = "Coba Lagi",
+                icon = Icons.Rounded.Refresh,
+                onClick = onRetry,
+            )
+        }
+    }
+}
+
+@Composable
+fun SmanConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    dismissLabel: String = "Batal",
+    isDestructive: Boolean = false,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(SmanRadius.lg),
+        title = {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = RoundedCornerShape(SmanRadius.sm),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isDestructive) SmanBenColors.Error else SmanBenColors.AccentBlue,
+                ),
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(dismissLabel)
+            }
+        },
+    )
 }

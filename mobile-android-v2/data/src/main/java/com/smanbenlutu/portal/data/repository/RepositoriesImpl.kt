@@ -1,179 +1,241 @@
 package com.smanbenlutu.portal.data.repository
 
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import com.smanbenlutu.portal.core.common.AppResult
+import com.smanbenlutu.portal.core.common.AppThemeMode
+import com.smanbenlutu.portal.core.common.SchoolConfig
+import com.smanbenlutu.portal.core.common.UrlSecurityValidator
 import com.smanbenlutu.portal.core.database.CatatanEntity
 import com.smanbenlutu.portal.core.database.MenteeEntity
 import com.smanbenlutu.portal.core.database.ScheduleEntity
 import com.smanbenlutu.portal.core.database.SmanBenDao
 import com.smanbenlutu.portal.core.datastore.SessionStorage
 import com.smanbenlutu.portal.core.network.SmanBenApiService
-import com.smanbenlutu.portal.core.network.dto.AbsensiSubmitRequest
-import com.smanbenlutu.portal.core.network.dto.LoginRequest
-import com.smanbenlutu.portal.core.network.dto.PerpusTransaksiRequest
-import com.smanbenlutu.portal.core.network.dto.StoreCatatanRequest
-import com.smanbenlutu.portal.core.network.dto.SwitchRoleRequest
-import com.smanbenlutu.portal.core.network.dto.UserDto
-import com.smanbenlutu.portal.core.network.dto.WebTokenRequest
-import com.smanbenlutu.portal.domain.model.AppReleaseStatus
-import com.smanbenlutu.portal.domain.model.AttendanceLogRecord
-import com.smanbenlutu.portal.domain.model.AttendanceMonthStats
-import com.smanbenlutu.portal.domain.model.AttendanceStatusInfo
-import com.smanbenlutu.portal.domain.model.AuthSession
-import com.smanbenlutu.portal.domain.model.CatatanNote
-import com.smanbenlutu.portal.domain.model.DashboardSummary
-import com.smanbenlutu.portal.domain.model.GuruWaliSummary
-import com.smanbenlutu.portal.domain.model.InfoPostItem
-import com.smanbenlutu.portal.domain.model.InformasiFeed
-import com.smanbenlutu.portal.domain.model.MenteeStudent
-import com.smanbenlutu.portal.domain.model.MenuSection
-import com.smanbenlutu.portal.domain.model.MenuShortcut
-import com.smanbenlutu.portal.domain.model.NotificationAlert
-import com.smanbenlutu.portal.domain.model.PerpusLookupResult
-import com.smanbenlutu.portal.domain.model.RoleKpiItem
-import com.smanbenlutu.portal.domain.model.RoleOption
-import com.smanbenlutu.portal.domain.model.ScheduleDayGroup
-import com.smanbenlutu.portal.domain.model.ScheduleItem
-import com.smanbenlutu.portal.domain.model.SchoolServiceLink
-import com.smanbenlutu.portal.domain.model.SchoolYearInfo
-import com.smanbenlutu.portal.domain.model.SiswaSeniorFlags
-import com.smanbenlutu.portal.domain.model.TodayAttendanceInfo
-import com.smanbenlutu.portal.domain.model.TugasUtamaItem
-import com.smanbenlutu.portal.domain.model.UserProfile
-import com.smanbenlutu.portal.domain.repository.AttendanceRepository
-import com.smanbenlutu.portal.domain.repository.AuthRepository
-import com.smanbenlutu.portal.domain.repository.DashboardRepository
-import com.smanbenlutu.portal.domain.repository.GuruWaliRepository
-import com.smanbenlutu.portal.domain.repository.PerpustakaanRepository
+import com.smanbenlutu.portal.core.network.dto.*
+import com.smanbenlutu.portal.domain.model.*
+import com.smanbenlutu.portal.domain.repository.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import org.json.JSONObject
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Cache
 import retrofit2.HttpException
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private fun extractFriendlyError(err: Throwable, fallback: String): String {
-    if (err is HttpException) {
-        val code = err.code()
-        val rawBody = runCatching { err.response()?.errorBody()?.string() }.getOrNull().orEmpty()
-        val parsedMsg = runCatching {
-            JSONObject(rawBody).optString("message").takeIf { it.isNotBlank() }
-        }.getOrNull()
-        if (!parsedMsg.isNullOrBlank()) {
-            return parsedMsg
-        }
-        return when (code) {
-            404 -> "Endpoint API v2 belum tersedia di server (HTTP 404)."
-            401 -> "Sesi berakhir atau kredensial tidak sesuai. Silakan login ulang."
-            403 -> "Akun tidak memiliki akses atau sedang nonaktif."
-            422 -> "Data yang dikirim belum lengkap atau tidak memenuhi syarat."
-            429 -> "Terlalu banyak percobaan. Silakan tunggu sebentar."
-            else -> "Terjadi gangguan server (HTTP $code)."
-        }
-    }
-    return err.message ?: fallback
-}
-
-private fun UserDto.toDomain(overrideRole: String? = null): UserProfile = UserProfile(
+private fun UserDto.toDomain(): UserProfile = UserProfile(
     id = id,
     name = name,
     email = email,
-    role = role,
-    activeRole = overrideRole ?: activeRole,
-    roleLabel = roleLabel.ifBlank { activeRole.uppercase() },
+    baseRole = role,
+    activeRole = activeRole,
+    roleLabel = roleLabel,
     identityLabel = identityLabel,
     identityNumber = identityNumber,
     subDetail = subDetail,
     avatarUrl = avatarUrl,
+    idGtk = idGtk,
+    idSiswa = idSiswa,
     isGuruWali = isGuruWali,
     needsFaceEnroll = needsFaceEnroll,
+    mustChangePassword = mustChangePassword,
 )
+
+private fun ActiveYearDto.toDomain(): ActiveYear = ActiveYear(id, year, semester)
+
+private fun MenuItemDto.toDomain(): QuickMenuItem = QuickMenuItem(
+    label = label,
+    href = href,
+    path = path.ifBlank { href },
+    icon = icon,
+    tone = tone,
+)
+
+private fun ChatMessageDto.toDomain(): ChatMessage = ChatMessage(
+    id = id,
+    senderId = senderId,
+    senderName = senderName,
+    senderAvatar = senderAvatar,
+    isMine = isMine,
+    body = body,
+    attachmentUrl = attachmentUrl,
+    attachmentName = attachmentName,
+    isImage = isImage,
+    time = time,
+    dateLabel = dateLabel,
+)
+
+internal fun extractFriendlyError(t: Throwable, fallback: String): String {
+    if (t is HttpException) {
+        val raw = runCatching { t.response()?.errorBody()?.string() }.getOrNull().orEmpty()
+        if (raw.isNotBlank()) {
+            val parsedMsg = runCatching {
+                Json.parseToJsonElement(raw).jsonObject["message"]?.jsonPrimitive?.contentOrNull
+            }.getOrNull()
+            if (!parsedMsg.isNullOrBlank()) return parsedMsg
+            val regex = Regex("\"message\"\\s*:\\s*\"([^\"]+)\"")
+            regex.find(raw)?.groupValues?.getOrNull(1)?.let { if (it.isNotBlank()) return it }
+        }
+        return when (t.code()) {
+            401 -> "Sesi Anda telah berakhir. Silakan masuk kembali."
+            403 -> "Anda tidak memiliki izin untuk mengakses fitur ini."
+            404 -> "Data tidak ditemukan di server."
+            409 -> "Permintaan ganda terdeteksi. Muat ulang data Anda."
+            429 -> "Terlalu banyak permintaan. Coba beberapa saat lagi."
+            in 500..599 -> "Server sekolah sedang sibuk. Silakan coba lagi sebentar."
+            else -> fallback
+        }
+    }
+    return when (t) {
+        is UnknownHostException -> "Tidak ada koneksi internet. Periksa jaringan Wi-Fi atau data seluler Anda."
+        is SocketTimeoutException -> "Koneksi ke server sekolah habis waktu. Coba lagi."
+        is IOException -> "Gangguan jaringan saat menghubungi server sekolah."
+        else -> t.message?.takeIf { it.isNotBlank() && !it.startsWith("HTTP ") } ?: fallback
+    }
+}
 
 @Singleton
 class AuthRepositoryImpl @Inject constructor(
     private val api: SmanBenApiService,
     private val storage: SessionStorage,
+    private val dao: SmanBenDao,
+    private val httpCache: Cache,
 ) : AuthRepository {
 
-    override val isLoggedInFlow: Flow<Boolean> = storage.accessTokenFlow.map { !it.isNullOrBlank() }
-    override val activeRoleFlow: Flow<String?> = storage.activeRoleFlow
+    override val isLoggedIn: Flow<Boolean> = storage.isLoggedInFlow
+    override val activeRole: Flow<String> = storage.activeRoleFlow
+    override val themeMode: Flow<AppThemeMode> = storage.themeModeFlow
+    override val notificationsEnabled: Flow<Boolean> = storage.notificationsEnabledFlow
 
-    override suspend fun login(loginInput: String, password: String): AppResult<AuthSession> {
+    override suspend fun hydrateSession(): Boolean {
+        val hasToken = storage.hydrateCache()
+        if (!hasToken) return false
+        if (!storage.shouldRememberSession()) {
+            clearLocalSessionOnly()
+            return false
+        }
+        return true
+    }
+
+    override suspend fun login(login: String, password: String, rememberSession: Boolean): AppResult<SessionInfo> {
         return runCatching {
-            val res = api.login(LoginRequest(login = loginInput.trim(), password = password))
-            val data = res.data ?: error(res.message.ifBlank { "Login gagal." })
-            val activeSlug = data.user.activeRole.ifBlank { data.user.role }
-            storage.saveSession(
-                token = data.accessToken,
-                activeRole = activeSlug,
-                userName = data.user.name,
-                userEmail = data.user.email,
-                rawRole = data.user.role,
-                roleLabel = data.user.roleLabel,
-                avatarUrl = data.user.avatarUrl,
-                identityLabel = data.user.identityLabel,
-                identityNumber = data.user.identityNumber,
-                subDetail = data.user.subDetail,
+            val res = api.login(
+                LoginRequest(
+                    login = login.trim(),
+                    password = password,
+                    deviceName = "Android ${android.os.Build.MODEL}",
+                    appVersion = SchoolConfig.APP_VERSION_NAME,
+                )
             )
-            AuthSession(
-                user = data.user.toDomain(activeSlug),
-                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.name, it.desc) },
-                activeYear = data.activeYear?.let { SchoolYearInfo(it.id, it.year, it.semester) },
+            val data = res.data ?: error(res.message.ifBlank { "Login gagal" })
+            val profile = data.user.toDomain()
+            storage.saveSession(
+                accessToken = data.accessToken,
+                activeRole = profile.activeRole,
+                baseRole = profile.baseRole,
+                userName = profile.name,
+                userEmail = profile.email,
+                avatarUrl = profile.avatarUrl,
+                rememberSession = rememberSession,
+            )
+            SessionInfo(
+                user = profile,
+                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.label) },
+                activeYear = data.activeYear?.toDomain(),
             )
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal menghubungi server"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal masuk ke portal."), it) },
         )
     }
 
-    override suspend fun fetchMe(): AppResult<AuthSession> {
+    override suspend fun fetchMe(): AppResult<SessionInfo> {
         return runCatching {
             val res = api.me()
-            val data = res.data ?: error(res.message.ifBlank { "Sesi tidak valid" })
-            storage.updateProfileCache(
-                activeRole = data.activeRole,
-                userName = data.user.name,
-                roleLabel = data.user.roleLabel,
-                avatarUrl = data.user.avatarUrl,
-                identityLabel = data.user.identityLabel,
-                identityNumber = data.user.identityNumber,
-                subDetail = data.user.subDetail,
-            )
-            AuthSession(
-                user = data.user.toDomain(data.activeRole),
-                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.name, it.desc) },
-                activeYear = data.activeYear?.let { SchoolYearInfo(it.id, it.year, it.semester) },
+            val data = res.data ?: error(res.message)
+            SessionInfo(
+                user = data.user.toDomain(),
+                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.label) },
+                activeYear = data.activeYear?.toDomain(),
             )
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Sesi berakhir"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat profil sesi."), it) },
         )
     }
 
-    override suspend fun switchRole(roleSlug: String): AppResult<String> {
+    override suspend fun switchRole(roleSlug: String): AppResult<SessionInfo> {
         return runCatching {
             val res = api.switchRole(SwitchRoleRequest(roleSlug))
-            val active = res.data?.activeRole ?: roleSlug
-            storage.setActiveRole(active)
-            active
+            val data = res.data ?: error(res.message)
+            val finalRole = data.activeRole.ifBlank { roleSlug }
+            storage.setActiveRole(finalRole)
+            val user = data.user?.toDomain() ?: (fetchMe() as? AppResult.Success)?.data?.user
+                ?: error("Gagal menyegarkan profil peran.")
+            SessionInfo(
+                user = user,
+                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.label) },
+                activeYear = null,
+            )
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mengganti peran"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mengganti peran aktif."), it) },
         )
     }
 
     override suspend fun createWebHandoffUrl(redirectPath: String): AppResult<String> {
         return runCatching {
-            val res = api.webToken(WebTokenRequest(redirect = redirectPath))
-            res.data?.ssoUrl?.takeIf { it.isNotBlank() } ?: error(res.message.ifBlank { "Gagal membuat akses portal" })
+            val res = api.createWebToken(WebTokenRequest(redirect = redirectPath))
+            val sso = res.data?.ssoUrl?.takeIf { it.isNotBlank() } ?: error("Gagal membuat sesi portal.")
+            if (!UrlSecurityValidator.isTrustedPortalUrl(sso)) {
+                error("Domain tujuan tidak diizinkan.")
+            }
+            sso
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal membuka modul portal"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal membuka halaman portal."), it) },
         )
     }
 
     override suspend fun logout() {
         runCatching { api.logout() }
+        clearLocalSessionOnly()
+    }
+
+    private suspend fun clearLocalSessionOnly() {
         storage.clearSession()
+        clearLocalCaches()
+        withContext(Dispatchers.Main.immediate) {
+            runCatching {
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                WebStorage.getInstance().deleteAllData()
+            }
+        }
+    }
+
+    override suspend fun setThemeMode(mode: AppThemeMode) {
+        storage.setThemeMode(mode)
+    }
+
+    override suspend fun setNotificationsEnabled(enabled: Boolean) {
+        storage.setNotificationsEnabled(enabled)
+    }
+
+    override suspend fun clearLocalCaches() {
+        runCatching { dao.clearSchedules() }
+        runCatching { dao.clearMentees() }
+        runCatching { dao.clearAllCatatan() }
+        runCatching { httpCache.evictAll() }
     }
 }
 
@@ -184,85 +246,87 @@ class DashboardRepositoryImpl @Inject constructor(
     private val storage: SessionStorage,
 ) : DashboardRepository {
 
-    override suspend fun fetchDashboard(): AppResult<DashboardSummary> {
+    override suspend fun fetchDashboard(): AppResult<DashboardSnapshot> {
         return runCatching {
             val res = api.dashboard()
-            val data = res.data ?: error(res.message.ifBlank { "Gagal memuat dashboard" })
-            val schedules = data.todaySchedules.map {
-                ScheduleItem(it.id, it.jamMulai, it.jamSelesai, it.mapel, it.kelas, it.guru)
+            val d = res.data ?: error(res.message)
+            DashboardSnapshot(
+                activeRole = d.activeRole,
+                roleLabel = d.roleLabel,
+                user = d.user?.toDomain(),
+                availableRoles = d.availableRoles.map { RoleOption(it.slug, it.label) },
+                activeYear = d.activeYear?.toDomain(),
+                unreadNotifications = d.unreadNotifications,
+                chatEnabled = d.chatEnabled,
+                unreadChatCount = d.unreadChatCount,
+                todayAttendance = d.todayAttendance?.let {
+                    TodayAttendanceSummary(
+                        checkedIn = it.checkedIn,
+                        checkedOut = it.checkedOut,
+                        status = it.status,
+                        time = it.time,
+                        checkoutTime = it.checkoutTime,
+                        isWeekend = it.isWeekend,
+                    )
+                },
+                metrics = d.metrics,
+                roleKpis = d.roleKpis.map { RoleKpi(it.label, it.value, it.sub, it.tone, it.href) },
+                todaySchedules = d.todaySchedules.map {
+                    ScheduleSlot(it.id, "Hari Ini", it.jamMulai, it.jamSelesai, it.mapel, it.kelas, it.guru)
+                },
+                quickMenus = d.quickMenus.map { it.toDomain() },
+                menuSections = d.menuSections.map { sec ->
+                    MenuSection(sec.heading, sec.items.map { it.toDomain() })
+                },
+                siswaSeniorFlags = d.siswaSeniorFlags?.let {
+                    SiswaSeniorFlags(it.isKelasXii, it.kelulusan, it.skl, it.eIjazah)
+                },
+            )
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat ringkasan dasbor."), it) },
+        )
+    }
+
+    override suspend fun fetchJadwal(): AppResult<List<ScheduleSlot>> {
+        return runCatching {
+            val res = api.jadwal()
+            val days = res.data?.days.orEmpty()
+            val slots = days.flatMap { day ->
+                day.items.map { item ->
+                    ScheduleSlot(item.id, day.hari, item.jamMulai, item.jamSelesai, item.mapel, item.kelas, item.guru)
+                }
             }
             dao.clearSchedules()
             dao.insertSchedules(
-                schedules.map { ScheduleEntity(it.id, it.jamMulai, it.jamSelesai, it.mapel, it.kelas, it.guru) }
+                slots.map {
+                    ScheduleEntity(it.id, it.hari, it.jamMulai, it.jamSelesai, it.mapel, it.kelas, it.guru)
+                }
             )
-            storage.updateProfileCache(
-                activeRole = data.activeRole,
-                userName = data.user.name,
-                roleLabel = data.roleLabel.ifBlank { data.user.roleLabel },
-                avatarUrl = data.user.avatarUrl,
-                identityLabel = data.user.identityLabel,
-                identityNumber = data.user.identityNumber,
-                subDetail = data.user.subDetail,
-            )
-            DashboardSummary(
-                activeRole = data.activeRole,
-                roleLabel = data.roleLabel.ifBlank { data.user.roleLabel },
-                user = data.user.toDomain(data.activeRole),
-                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.name, it.desc) },
-                activeYear = data.activeYear?.let { SchoolYearInfo(it.id, it.year, it.semester) },
-                todayAttendance = data.todayAttendance?.let {
-                    TodayAttendanceInfo(it.checkedIn, it.checkedOut, it.status, it.time, it.checkoutTime, it.isWeekend)
-                },
-                metrics = data.metrics,
-                roleKpis = data.roleKpis.map { RoleKpiItem(it.label, it.value, it.sub, it.tone, it.href) },
-                quickMenus = data.quickMenus.map { MenuShortcut(it.label, it.href, it.path, it.icon, it.tone) },
-                menuSections = data.menuSections.map { sec ->
-                    MenuSection(sec.heading, sec.items.map { MenuShortcut(it.label, it.href, it.path, it.icon, it.tone) })
-                },
-                todaySchedules = schedules,
-                siswaSeniorFlags = data.siswaSeniorFlags?.let {
-                    SiswaSeniorFlags(it.isXii, it.kelulusan, it.skl, it.eIjazah)
-                },
-            )
+            slots
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat data dari server"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat jadwal pelajaran."), it) },
         )
     }
 
-    override fun observeCachedSchedules(): Flow<List<ScheduleItem>> =
+    override fun observeCachedSchedules(): Flow<List<ScheduleSlot>> =
         dao.observeSchedules().map { list ->
-            list.map { ScheduleItem(it.id, it.jamMulai, it.jamSelesai, it.mapel, it.kelas, it.guru) }
+            list.map { ScheduleSlot(it.id, it.hari, it.jamMulai, it.jamSelesai, it.mapel, it.kelas, it.guru) }
         }
-
-    override suspend fun fetchWeeklySchedule(): AppResult<List<ScheduleDayGroup>> {
-        return runCatching {
-            val res = api.jadwal()
-            val data = res.data ?: error(res.message)
-            data.days.map { day ->
-                ScheduleDayGroup(
-                    hari = day.hari,
-                    items = day.items.map { ScheduleItem(it.id, it.jamMulai, it.jamSelesai, it.mapel, it.kelas, it.guru) },
-                )
-            }
-        }.fold(
-            onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat jadwal mingguan"), it) },
-        )
-    }
 
     override suspend fun fetchInformasi(): AppResult<InformasiFeed> {
         return runCatching {
             val res = api.informasi()
-            val data = res.data ?: error(res.message)
+            val d = res.data ?: error(res.message)
             InformasiFeed(
-                berita = data.berita.map { InfoPostItem(it.id, it.title, it.type, it.excerpt, it.dateLabel, it.location, it.url) },
-                pengumuman = data.pengumuman.map { InfoPostItem(it.id, it.title, it.type, it.excerpt, it.dateLabel, it.location, it.url) },
-                agendas = data.agendas.map { InfoPostItem(it.id, it.title, it.type, it.excerpt, it.dateLabel, it.location, it.url) },
+                berita = d.berita.map { InfoPostItem(it.id, it.title, it.type, it.excerpt, it.dateLabel, it.location, it.imageUrl, it.url) },
+                pengumuman = d.pengumuman.map { InfoPostItem(it.id, it.title, it.type, it.excerpt, it.dateLabel, it.location, it.imageUrl, it.url) },
+                agendas = d.agendas.map { InfoPostItem(it.id, it.title, it.type, it.excerpt, it.dateLabel, it.location, it.imageUrl, it.url) },
             )
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat informasi sekolah"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat informasi sekolah."), it) },
         )
     }
 
@@ -272,47 +336,70 @@ class DashboardRepositoryImpl @Inject constructor(
             res.data.orEmpty().map { SchoolServiceLink(it.key, it.label, it.url) }
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat layanan sekolah"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat layanan sekolah."), it) },
         )
     }
 
-    override suspend fun fetchNotifications(): AppResult<List<NotificationAlert>> {
+    override suspend fun fetchNotifications(): AppResult<Pair<Int, List<NotificationEntry>>> {
         return runCatching {
             val res = api.notifications()
-            res.data?.items.orEmpty().map {
-                NotificationAlert(it.id, it.notifKey ?: it.id.toString(), it.title, it.body, it.url, it.isRead)
+            val d = res.data ?: error(res.message)
+            d.unreadCount to d.items.map {
+                NotificationEntry(it.id, it.notifKey, it.title, it.body, it.url, it.isRead)
             }
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat notifikasi"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat notifikasi."), it) },
         )
     }
 
-    override suspend fun markNotificationRead(idOrKey: String): AppResult<Unit> {
+    override suspend fun markNotificationRead(id: String?): AppResult<Unit> {
         return runCatching {
-            api.markNotificationRead(mapOf("id" to idOrKey))
+            api.markNotificationRead(MarkNotificationReadRequest(id = id, markAll = id.isNullOrBlank()))
             Unit
         }.fold(
             onSuccess = { AppResult.Success(Unit) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal menandai notifikasi"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memperbarui notifikasi."), it) },
         )
     }
 
-    override suspend fun checkAppVersion(): AppResult<AppReleaseStatus> {
+    override suspend fun markAllNotificationsRead(): AppResult<Unit> {
         return runCatching {
-            val res = api.checkAppVersion()
+            api.markNotificationRead(MarkNotificationReadRequest(id = null, markAll = true))
+            Unit
+        }.fold(
+            onSuccess = { AppResult.Success(Unit) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal menandai semua notifikasi."), it) },
+        )
+    }
+
+    override suspend fun checkAppVersion(force: Boolean): AppResult<AppReleaseStatus?> {
+        val nowMs = System.currentTimeMillis()
+        if (!force) {
+            val lastCheck = storage.getLastVersionCheckMs()
+            if (nowMs - lastCheck < SchoolConfig.UPDATE_CHECK_INTERVAL_MS) {
+                return AppResult.Success(null)
+            }
+        }
+        return runCatching {
+            val dto = api.appVersion()
+            storage.setLastVersionCheckMs(nowMs)
+            val trustedUrl = UrlSecurityValidator.isTrustedApkDownloadUrl(dto.apkUrl)
+            val hasUpdate = dto.hasApk && trustedUrl && dto.versionCode > SchoolConfig.APP_VERSION_CODE
             AppReleaseStatus(
-                versionCode = res.versionCode,
-                versionName = res.versionName,
-                hasApk = res.hasApk,
-                apkUrl = res.apkUrl,
-                fileSizeHuman = res.fileSizeHuman,
-                forceUpdate = res.forceUpdate,
-                changelog = res.changelog,
+                latestVersionCode = dto.versionCode,
+                latestVersionName = dto.versionName,
+                hasUpdate = hasUpdate,
+                forceUpdate = dto.forceUpdate && hasUpdate,
+                apkUrl = if (trustedUrl) dto.apkUrl else null,
+                fileSizeHuman = dto.fileSizeHuman,
+                sha256 = dto.sha256?.takeIf { UrlSecurityValidator.isValidSha256(it) },
+                isTrustedDownload = trustedUrl,
+                changelog = dto.changelog,
             )
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memeriksa versi aplikasi"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memeriksa pembaruan aplikasi."), it) },
         )
     }
 }
@@ -328,19 +415,20 @@ class GuruWaliRepositoryImpl @Inject constructor(
             val res = api.guruWaliSummary()
             val d = res.data ?: error(res.message)
             GuruWaliSummary(
-                modePenugasan = d.policy.assignmentMode,
-                defaultJtm = d.policy.defaultJtm,
+                modePenugasan = d.policy?.modePenugasan ?: "tahunan",
+                defaultJtm = d.policy?.defaultJtm ?: 2,
+                minPertemuan = d.policy?.minPertemuan ?: 2,
                 nomorSk = d.sk?.nomorSk,
                 totalStudents = d.totalStudents,
                 earlyWarningStudents = d.earlyWarningStudents,
                 totalNotes = d.totalNotes,
                 tugasUtama = d.tugasUtama.map {
-                    TugasUtamaItem(it.tugasKe, it.kode, it.judul, it.ringkas, it.jumlahCatatan)
+                    GuruWaliTugasItem(it.tugasKe, it.kode, it.judul, it.ringkas, it.jumlahCatatan)
                 },
             )
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat ringkasan Guru Wali"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat ringkasan Guru Wali."), it) },
         )
     }
 
@@ -379,7 +467,7 @@ class GuruWaliRepositoryImpl @Inject constructor(
             items
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat daftar siswa bimbingan"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat daftar siswa bimbingan."), it) },
         )
     }
 
@@ -417,6 +505,7 @@ class GuruWaliRepositoryImpl @Inject constructor(
                     namaProgramPrioritas = it.namaProgramPrioritas,
                 )
             }
+            dao.clearSyncedCatatanForStudent(siswaId)
             dao.insertCatatan(
                 notes.map {
                     CatatanEntity(
@@ -433,7 +522,7 @@ class GuruWaliRepositoryImpl @Inject constructor(
             d.canWrite to notes
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat catatan pendampingan"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat catatan pendampingan."), it) },
         )
     }
 
@@ -450,16 +539,16 @@ class GuruWaliRepositoryImpl @Inject constructor(
                 StoreCatatanRequest(
                     siswaId = siswaId,
                     tanggal = tanggal,
-                    topik = topik,
-                    tugasKe = tugasKe,
-                    permasalahan = permasalahan,
-                    solusiTindakan = solusiTindakan,
+                    topik = topik.trim(),
+                    tugasKe = tugasKe.coerceIn(1, 8),
+                    permasalahan = permasalahan?.trim()?.ifBlank { null },
+                    solusiTindakan = solusiTindakan?.trim()?.ifBlank { null },
                 )
             )
             res.data?.get("id") ?: 0L
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal menyimpan catatan"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal menyimpan catatan pendampingan."), it) },
         )
     }
 }
@@ -479,6 +568,7 @@ class AttendanceRepositoryImpl @Inject constructor(
                 schoolLat = d.schoolLocation.latitude,
                 schoolLng = d.schoolLocation.longitude,
                 radiusMeters = d.schoolLocation.radiusMeters,
+                allowOutside = d.schoolLocation.allowOutside,
                 faceEnabled = d.faceConfig.enabled,
                 livenessEnabled = d.faceConfig.liveness,
                 faceEnrolled = d.faceConfig.enrolled,
@@ -499,7 +589,7 @@ class AttendanceRepositoryImpl @Inject constructor(
             )
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat status presensi"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat status presensi."), it) },
         )
     }
 
@@ -521,7 +611,7 @@ class AttendanceRepositoryImpl @Inject constructor(
             stats to logs
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat rekap absensi"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat rekap absensi."), it) },
         )
     }
 
@@ -531,11 +621,13 @@ class AttendanceRepositoryImpl @Inject constructor(
         longitude: Double,
         livenessVerified: Boolean,
         nativeFaceVerified: Boolean,
+        isMockLocation: Boolean,
         fotoBase64: String?,
         manualStatus: String?,
         keterangan: String?,
     ): AppResult<String> {
         return runCatching {
+            val requestId = UUID.randomUUID().toString()
             val res = api.absensiSubmit(
                 AbsensiSubmitRequest(
                     jenis = jenis,
@@ -543,18 +635,20 @@ class AttendanceRepositoryImpl @Inject constructor(
                     longitude = longitude,
                     livenessVerified = if (livenessVerified) 1 else 0,
                     nativeFaceVerified = if (nativeFaceVerified) 1 else 0,
+                    isMockLocation = if (isMockLocation) 1 else 0,
+                    clientRequestId = requestId,
                     fotoBase64 = fotoBase64,
                     manualStatus = manualStatus,
-                    keterangan = keterangan,
+                    keterangan = keterangan?.trim()?.ifBlank { null },
                 )
             )
             if (!res.success) {
-                error(res.message.ifBlank { "Gagal menyimpan presensi" })
+                error(res.message.ifBlank { "Gagal menyimpan presensi." })
             }
             res.message.ifBlank { "Presensi berhasil dicatat." }
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mengirim presensi"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mengirim presensi."), it) },
         )
     }
 }
@@ -565,8 +659,8 @@ class PerpustakaanRepositoryImpl @Inject constructor(
 ) : PerpustakaanRepository {
     override suspend fun lookupBarcode(code: String): AppResult<PerpusLookupResult> {
         return runCatching {
-            val res = api.perpusLookup(mapOf("code" to code))
-            val d = res.data ?: error(res.message.ifBlank { "Data tidak ditemukan" })
+            val res = api.perpusLookup(mapOf("code" to code.trim()))
+            val d = res.data ?: error(res.message.ifBlank { "Data tidak ditemukan." })
             PerpusLookupResult(
                 code = d.code,
                 bookId = d.buku?.id,
@@ -580,18 +674,97 @@ class PerpustakaanRepositoryImpl @Inject constructor(
             )
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mencari barcode"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mencari barcode."), it) },
         )
     }
 
     override suspend fun submitTransaksi(mode: String, kodeAnggota: String, kodeBuku: String): AppResult<String> {
         return runCatching {
-            val res = api.perpusTransaksi(PerpusTransaksiRequest(mode = mode, kodeAnggota = kodeAnggota, kodeBuku = kodeBuku))
-            if (!res.success) error(res.message.ifBlank { "Transaksi gagal" })
+            val res = api.perpusTransaksi(
+                PerpusTransaksiRequest(
+                    mode = mode,
+                    kodeAnggota = kodeAnggota.trim(),
+                    kodeBuku = kodeBuku.trim(),
+                )
+            )
+            if (!res.success) error(res.message.ifBlank { "Transaksi gagal." })
             res.message.ifBlank { "Transaksi perpustakaan berhasil." }
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memproses transaksi"), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memproses transaksi."), it) },
+        )
+    }
+}
+
+@Singleton
+class ChatRepositoryImpl @Inject constructor(
+    private val api: SmanBenApiService,
+) : ChatRepository {
+    override suspend fun fetchConversations(): AppResult<List<ChatConversation>> {
+        return runCatching {
+            val res = api.chatConversations()
+            res.data?.conversations.orEmpty().map {
+                ChatConversation(
+                    id = it.id,
+                    type = it.type,
+                    isGroup = it.isGroup,
+                    name = it.name,
+                    subtitle = it.subtitle,
+                    avatar = it.avatar,
+                    isOnline = it.isOnline,
+                    lastMessage = it.lastMessage,
+                    lastTime = it.lastTime,
+                    unreadCount = it.unreadCount,
+                    memberCount = it.memberCount,
+                )
+            }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat daftar percakapan."), it) },
+        )
+    }
+
+    override suspend fun fetchContacts(query: String): AppResult<List<ChatContact>> {
+        return runCatching {
+            val res = api.chatContacts(query.trim())
+            res.data?.contacts.orEmpty().map {
+                ChatContact(it.id, it.name, it.subtitle, it.avatar, it.isOnline)
+            }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat kontak sekolah."), it) },
+        )
+    }
+
+    override suspend fun startDirect(userId: Long): AppResult<Pair<Long, List<ChatMessage>>> {
+        return runCatching {
+            val res = api.chatStartDirect(ChatStartDirectRequest(userId))
+            val d = res.data ?: error(res.message)
+            d.conversationId to d.messages.map { it.toDomain() }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memulai percakapan."), it) },
+        )
+    }
+
+    override suspend fun fetchMessages(conversationId: Long, afterId: Long): AppResult<List<ChatMessage>> {
+        return runCatching {
+            val res = api.chatMessages(conversationId, afterId)
+            res.data?.messages.orEmpty().map { it.toDomain() }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat pesan."), it) },
+        )
+    }
+
+    override suspend fun sendMessage(conversationId: Long, body: String): AppResult<ChatMessage> {
+        return runCatching {
+            val res = api.chatSend(conversationId, ChatSendRequest(body = body.trim()))
+            val msg = res.data?.message ?: error(res.message.ifBlank { "Pesan gagal dikirim." })
+            msg.toDomain()
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mengirim pesan."), it) },
         )
     }
 }

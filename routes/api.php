@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V2\AbsensiApiController;
 use App\Http\Controllers\Api\V2\AuthController;
+use App\Http\Controllers\Api\V2\ChatApiController;
 use App\Http\Controllers\Api\V2\DashboardController;
 use App\Http\Controllers\Api\V2\GuruWaliApiController;
 use App\Http\Controllers\Api\V2\PerpustakaanApiController;
@@ -16,16 +17,16 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('v2')->group(function () {
-    // Public Auth, Services & News
-    Route::post('/auth/login', [AuthController::class, 'login']);
-    Route::get('/school-services', [DashboardController::class, 'schoolServices']);
-    Route::get('/informasi', [DashboardController::class, 'informasi']);
+    // Public Auth, Services & News (rate-limited)
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
+    Route::get('/school-services', [DashboardController::class, 'schoolServices'])->middleware('throttle:60,1');
+    Route::get('/informasi', [DashboardController::class, 'informasi'])->middleware('throttle:60,1');
 
     // Protected via Laravel Sanctum Bearer Token
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
-        Route::post('/auth/switch-role', [AuthController::class, 'switchRole']);
-        Route::post('/auth/web-token', [AuthController::class, 'webToken']);
+        Route::post('/auth/switch-role', [AuthController::class, 'switchRole'])->middleware('throttle:30,1');
+        Route::post('/auth/web-token', [AuthController::class, 'webToken'])->middleware('throttle:25,1');
         Route::post('/auth/logout', [AuthController::class, 'logout']);
 
         Route::get('/bootstrap', [DashboardController::class, 'bootstrap']);
@@ -36,21 +37,32 @@ Route::prefix('v2')->group(function () {
 
         Route::get('/absensi/status', [AbsensiApiController::class, 'status']);
         Route::get('/absensi/rekap', [AbsensiApiController::class, 'rekap']);
-        Route::post('/absensi/submit', [AbsensiApiController::class, 'submit']);
+        Route::post('/absensi/submit', [AbsensiApiController::class, 'submit'])->middleware('throttle:10,1');
 
-        Route::post('/perpustakaan/lookup', [PerpustakaanApiController::class, 'lookup']);
-        Route::post('/perpustakaan/transaksi', [PerpustakaanApiController::class, 'transaksi']);
+        Route::post('/perpustakaan/lookup', [PerpustakaanApiController::class, 'lookup'])->middleware('throttle:60,1');
+        Route::post('/perpustakaan/transaksi', [PerpustakaanApiController::class, 'transaksi'])->middleware('throttle:30,1');
+
+        // Native School Chat v2 (backed by unified ChatService)
+        Route::prefix('chat')->group(function () {
+            Route::get('/conversations', [ChatApiController::class, 'conversations']);
+            Route::get('/contacts', [ChatApiController::class, 'contacts']);
+            Route::post('/direct', [ChatApiController::class, 'startDirect'])->middleware('throttle:30,1');
+            Route::get('/{conversationId}/messages', [ChatApiController::class, 'messages'])->whereNumber('conversationId');
+            Route::post('/{conversationId}/send', [ChatApiController::class, 'send'])
+                ->whereNumber('conversationId')
+                ->middleware('throttle:30,1');
+        });
 
         // Guru Wali v2 (8 Tugas Utama + Pendampingan Berkelanjutan)
         Route::prefix('guru-wali')->group(function () {
             Route::get('/summary', [GuruWaliApiController::class, 'summary']);
             Route::get('/programs', [GuruWaliApiController::class, 'programs']);
             Route::get('/students', [GuruWaliApiController::class, 'students']);
-            Route::get('/students/{siswaId}/catatan', [GuruWaliApiController::class, 'studentCatatan']);
-            Route::post('/catatan', [GuruWaliApiController::class, 'storeCatatan']);
-            Route::post('/catatan/{id}/archive', [GuruWaliApiController::class, 'archiveCatatan']);
-            Route::post('/kolaborasi', [GuruWaliApiController::class, 'storeKolaborasi']);
-            Route::post('/komunikasi-ortu', [GuruWaliApiController::class, 'storeKomunikasi']);
+            Route::get('/students/{siswaId}/catatan', [GuruWaliApiController::class, 'studentCatatan'])->whereNumber('siswaId');
+            Route::post('/catatan', [GuruWaliApiController::class, 'storeCatatan'])->middleware('throttle:30,1');
+            Route::post('/catatan/{id}/archive', [GuruWaliApiController::class, 'archiveCatatan'])->whereNumber('id')->middleware('throttle:20,1');
+            Route::post('/kolaborasi', [GuruWaliApiController::class, 'storeKolaborasi'])->middleware('throttle:20,1');
+            Route::post('/komunikasi-ortu', [GuruWaliApiController::class, 'storeKomunikasi'])->middleware('throttle:20,1');
         });
 
         // Siswa Portal Bimbingan

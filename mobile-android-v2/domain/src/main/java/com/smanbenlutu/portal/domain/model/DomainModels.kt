@@ -1,53 +1,41 @@
 package com.smanbenlutu.portal.domain.model
 
+data class RoleOption(
+    val slug: String,
+    val label: String,
+)
+
+data class ActiveYear(
+    val id: Long,
+    val year: String,
+    val semester: String,
+)
+
 data class UserProfile(
     val id: Long,
     val name: String,
     val email: String,
-    val role: String,
+    val baseRole: String,
     val activeRole: String,
     val roleLabel: String,
     val identityLabel: String,
     val identityNumber: String,
     val subDetail: String,
     val avatarUrl: String?,
+    val idGtk: Long?,
+    val idSiswa: Long?,
     val isGuruWali: Boolean,
-    val needsFaceEnroll: Boolean = false,
+    val needsFaceEnroll: Boolean,
+    val mustChangePassword: Boolean,
 )
 
-data class RoleOption(
-    val slug: String,
-    val name: String,
-    val desc: String,
-)
-
-data class SchoolYearInfo(
-    val id: Long,
-    val year: String,
-    val semester: String,
-)
-
-data class AuthSession(
+data class SessionInfo(
     val user: UserProfile,
     val availableRoles: List<RoleOption>,
-    val activeYear: SchoolYearInfo?,
+    val activeYear: ActiveYear?,
 )
 
-data class ScheduleItem(
-    val id: Long,
-    val jamMulai: String,
-    val jamSelesai: String,
-    val mapel: String,
-    val kelas: String?,
-    val guru: String?,
-)
-
-data class ScheduleDayGroup(
-    val hari: String,
-    val items: List<ScheduleItem>,
-)
-
-data class MenuShortcut(
+data class QuickMenuItem(
     val label: String,
     val href: String,
     val path: String,
@@ -57,10 +45,10 @@ data class MenuShortcut(
 
 data class MenuSection(
     val heading: String,
-    val items: List<MenuShortcut>,
+    val items: List<QuickMenuItem>,
 )
 
-data class RoleKpiItem(
+data class RoleKpi(
     val label: String,
     val value: String,
     val sub: String,
@@ -68,7 +56,7 @@ data class RoleKpiItem(
     val href: String,
 )
 
-data class TodayAttendanceInfo(
+data class TodayAttendanceSummary(
     val checkedIn: Boolean,
     val checkedOut: Boolean,
     val status: String,
@@ -78,31 +66,47 @@ data class TodayAttendanceInfo(
 )
 
 data class SiswaSeniorFlags(
-    val isXii: Boolean,
+    val isKelasXii: Boolean,
     val kelulusan: Boolean,
     val skl: Boolean,
     val eIjazah: Boolean,
 )
 
-data class DashboardSummary(
+data class ScheduleSlot(
+    val id: Long,
+    val hari: String,
+    val jamMulai: String,
+    val jamSelesai: String,
+    val mapel: String,
+    val kelas: String?,
+    val guru: String?,
+)
+
+data class DashboardSnapshot(
     val activeRole: String,
     val roleLabel: String,
-    val user: UserProfile,
+    val user: UserProfile?,
     val availableRoles: List<RoleOption>,
-    val activeYear: SchoolYearInfo?,
-    val todayAttendance: TodayAttendanceInfo?,
-    val metrics: Map<String, Long>,
-    val roleKpis: List<RoleKpiItem>,
-    val quickMenus: List<MenuShortcut>,
+    val activeYear: ActiveYear?,
+    val unreadNotifications: Int,
+    val chatEnabled: Boolean,
+    val unreadChatCount: Int,
+    val todayAttendance: TodayAttendanceSummary?,
+    val metrics: Map<String, Int>,
+    val roleKpis: List<RoleKpi>,
+    val todaySchedules: List<ScheduleSlot>,
+    val quickMenus: List<QuickMenuItem>,
     val menuSections: List<MenuSection>,
-    val todaySchedules: List<ScheduleItem>,
     val siswaSeniorFlags: SiswaSeniorFlags?,
 )
 
-data class SchoolServiceLink(
-    val key: String,
-    val label: String,
-    val url: String,
+data class NotificationEntry(
+    val id: Long,
+    val notifKey: String,
+    val title: String,
+    val body: String,
+    val url: String?,
+    val isRead: Boolean,
 )
 
 data class InfoPostItem(
@@ -112,6 +116,7 @@ data class InfoPostItem(
     val excerpt: String,
     val dateLabel: String,
     val location: String,
+    val imageUrl: String?,
     val url: String,
 )
 
@@ -121,7 +126,25 @@ data class InformasiFeed(
     val agendas: List<InfoPostItem>,
 )
 
-data class TugasUtamaItem(
+data class SchoolServiceLink(
+    val key: String,
+    val label: String,
+    val url: String,
+)
+
+data class AppReleaseStatus(
+    val latestVersionCode: Int,
+    val latestVersionName: String,
+    val hasUpdate: Boolean,
+    val forceUpdate: Boolean,
+    val apkUrl: String?,
+    val fileSizeHuman: String?,
+    val sha256: String?,
+    val isTrustedDownload: Boolean,
+    val changelog: String?,
+)
+
+data class GuruWaliTugasItem(
     val tugasKe: Int,
     val kode: String,
     val judul: String,
@@ -132,11 +155,12 @@ data class TugasUtamaItem(
 data class GuruWaliSummary(
     val modePenugasan: String,
     val defaultJtm: Int,
+    val minPertemuan: Int,
     val nomorSk: String?,
     val totalStudents: Int,
     val earlyWarningStudents: Int,
     val totalNotes: Int,
-    val tugasUtama: List<TugasUtamaItem>,
+    val tugasUtama: List<GuruWaliTugasItem>,
 )
 
 data class MenteeStudent(
@@ -169,7 +193,7 @@ data class AttendanceLogRecord(
     val jenis: String,
     val status: String,
     val jam: String,
-    val jarak: Double,
+    val jarak: Double?,
     val statusKonfirmasi: String,
     val keterangan: String?,
 )
@@ -190,31 +214,13 @@ data class AttendanceStatusInfo(
     val schoolLat: Double,
     val schoolLng: Double,
     val radiusMeters: Double,
+    val allowOutside: Boolean,
     val faceEnabled: Boolean,
     val livenessEnabled: Boolean,
     val faceEnrolled: Boolean,
     val todayLogs: List<AttendanceLogRecord>,
     val recentLogs: List<AttendanceLogRecord>,
     val monthStats: AttendanceMonthStats,
-)
-
-data class NotificationAlert(
-    val id: Long,
-    val notifKey: String,
-    val title: String,
-    val body: String,
-    val url: String?,
-    val isRead: Boolean,
-)
-
-data class AppReleaseStatus(
-    val versionCode: Int,
-    val versionName: String,
-    val hasApk: Boolean,
-    val apkUrl: String?,
-    val fileSizeHuman: String,
-    val forceUpdate: Boolean,
-    val changelog: String,
 )
 
 data class PerpusLookupResult(
@@ -227,4 +233,40 @@ data class PerpusLookupResult(
     val memberId: Long?,
     val memberNumber: String?,
     val memberName: String?,
+)
+
+data class ChatConversation(
+    val id: Long,
+    val type: String,
+    val isGroup: Boolean,
+    val name: String,
+    val subtitle: String,
+    val avatar: String?,
+    val isOnline: Boolean,
+    val lastMessage: String,
+    val lastTime: String,
+    val unreadCount: Int,
+    val memberCount: Int,
+)
+
+data class ChatContact(
+    val id: Long,
+    val name: String,
+    val subtitle: String,
+    val avatar: String?,
+    val isOnline: Boolean,
+)
+
+data class ChatMessage(
+    val id: Long,
+    val senderId: Long,
+    val senderName: String,
+    val senderAvatar: String?,
+    val isMine: Boolean,
+    val body: String,
+    val attachmentUrl: String?,
+    val attachmentName: String?,
+    val isImage: Boolean,
+    val time: String,
+    val dateLabel: String,
 )

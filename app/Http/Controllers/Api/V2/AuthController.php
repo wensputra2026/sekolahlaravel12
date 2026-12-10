@@ -66,6 +66,13 @@ class AuthController extends Controller
 
         if (!$user || (!$matchedHash && !$matchedLegacyPlain)) {
             RateLimiter::hit($throttleKey, 60);
+            ActivityLogService::log(
+                'login_gagal_api',
+                "Percobaan login API v2 gagal untuk akun {$loginInput}",
+                $user,
+                $request,
+                ['app_version' => $v['app_version'] ?? '2.0.0']
+            );
             return $this->fail('Email, Username, NISN, atau kata sandi tidak sesuai.', 401);
         }
 
@@ -93,8 +100,22 @@ class AuthController extends Controller
             ? 'admin'
             : ($user->isSiswa() ? 'siswa' : (string) ($available[0]['slug'] ?? 'gtk'));
 
-        $deviceName = trim((string) ($v['device_name'] ?? 'SMANBenlutuMobileV2'));
-        $token = $user->createToken($deviceName, ['*'])->plainTextToken;
+        $deviceName = Str::limit(trim((string) ($v['device_name'] ?? 'SMANBenlutuMobileV2')), 100, '');
+
+        // Prune duplicate tokens for the same device and cap stale mobile tokens (keep latest 4 + new = max 5)
+        try {
+            $user->tokens()->where('name', $deviceName)->delete();
+            $excessIds = $user->tokens()->orderByDesc('id')->skip(4)->take(50)->pluck('id');
+            if ($excessIds->isNotEmpty()) {
+                $user->tokens()->whereIn('id', $excessIds)->delete();
+            }
+        } catch (\Throwable) {
+        }
+
+        $expiresAt = Schema::hasColumn('personal_access_tokens', 'expires_at')
+            ? now()->addDays(30)
+            : null;
+        $token = $user->createToken($deviceName, ['mobile:v2'], $expiresAt)->plainTextToken;
 
         ActivityLogService::log(
             'login',
@@ -174,6 +195,7 @@ class AuthController extends Controller
             'user_id' => (int) $user->id,
             'role' => $activeRole,
             'redirect' => $safeRedirect,
+            'ip' => $request->ip(),
         ], now()->addMinutes(2));
 
         return $this->ok([
@@ -188,6 +210,10 @@ class AuthController extends Controller
      */
     public function consumeWebHandoff(Request $request, string $token): RedirectResponse
     {
+        if (!preg_match('/^[A-Za-z0-9]{32,80}$/', $token)) {
+            return redirect()->route('signin')->with('error', 'Token jembatan portal tidak valid.');
+        }
+
         $payload = Cache::pull('mobile_web_sso:' . $token);
         if (!is_array($payload) || empty($payload['user_id'])) {
             return redirect()->route('signin')->with('error', 'Sesi jembatan portal sudah kedaluwarsa. Silakan buka ulang menu.');

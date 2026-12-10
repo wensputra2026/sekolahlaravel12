@@ -1,30 +1,6 @@
 package com.smanbenlutu.portal.core.network
 
-import com.smanbenlutu.portal.core.network.dto.AbsensiRekapData
-import com.smanbenlutu.portal.core.network.dto.AbsensiStatusData
-import com.smanbenlutu.portal.core.network.dto.AbsensiSubmitRequest
-import com.smanbenlutu.portal.core.network.dto.AbsensiSubmitResponseData
-import com.smanbenlutu.portal.core.network.dto.ApiEnvelope
-import com.smanbenlutu.portal.core.network.dto.AppVersionDto
-import com.smanbenlutu.portal.core.network.dto.BootstrapData
-import com.smanbenlutu.portal.core.network.dto.DashboardData
-import com.smanbenlutu.portal.core.network.dto.GuruWaliSummaryData
-import com.smanbenlutu.portal.core.network.dto.InformasiData
-import com.smanbenlutu.portal.core.network.dto.JadwalWeeklyData
-import com.smanbenlutu.portal.core.network.dto.LoginRequest
-import com.smanbenlutu.portal.core.network.dto.LoginResponseData
-import com.smanbenlutu.portal.core.network.dto.MeResponseData
-import com.smanbenlutu.portal.core.network.dto.MenteeDto
-import com.smanbenlutu.portal.core.network.dto.NotificationsData
-import com.smanbenlutu.portal.core.network.dto.PerpusLookupData
-import com.smanbenlutu.portal.core.network.dto.PerpusTransaksiRequest
-import com.smanbenlutu.portal.core.network.dto.SchoolServiceDto
-import com.smanbenlutu.portal.core.network.dto.StoreCatatanRequest
-import com.smanbenlutu.portal.core.network.dto.StudentCatatanDetailData
-import com.smanbenlutu.portal.core.network.dto.SwitchRoleRequest
-import com.smanbenlutu.portal.core.network.dto.SwitchRoleResponseData
-import com.smanbenlutu.portal.core.network.dto.WebTokenRequest
-import com.smanbenlutu.portal.core.network.dto.WebTokenResponseData
+import com.smanbenlutu.portal.core.network.dto.*
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
@@ -32,69 +8,88 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface SmanBenApiService {
-    @POST("api/v2/auth/login")
-    suspend fun login(@Body body: LoginRequest): ApiEnvelope<LoginResponseData>
+    @POST("auth/login")
+    suspend fun login(@Body request: LoginRequest): ApiEnvelope<LoginResponseDto>
 
-    @GET("api/v2/auth/me")
-    suspend fun me(): ApiEnvelope<MeResponseData>
+    @GET("auth/me")
+    suspend fun me(): ApiEnvelope<MeResponseDto>
 
-    @POST("api/v2/auth/switch-role")
-    suspend fun switchRole(@Body body: SwitchRoleRequest): ApiEnvelope<SwitchRoleResponseData>
+    @POST("auth/switch-role")
+    suspend fun switchRole(@Body request: SwitchRoleRequest): ApiEnvelope<SwitchRoleResponseDto>
 
-    @POST("api/v2/auth/web-token")
-    suspend fun webToken(@Body body: WebTokenRequest): ApiEnvelope<WebTokenResponseData>
+    @POST("auth/web-token")
+    suspend fun createWebToken(@Body request: WebTokenRequest): ApiEnvelope<WebTokenResponseDto>
 
-    @POST("api/v2/auth/logout")
+    @POST("auth/logout")
     suspend fun logout(): ApiEnvelope<Unit?>
 
-    @GET("api/v2/bootstrap")
-    suspend fun bootstrap(): ApiEnvelope<BootstrapData>
+    @GET("dashboard")
+    suspend fun dashboard(): ApiEnvelope<DashboardDataDto>
 
-    @GET("api/v2/dashboard")
-    suspend fun dashboard(): ApiEnvelope<DashboardData>
+    @GET("jadwal")
+    suspend fun jadwal(): ApiEnvelope<JadwalResponseDto>
 
-    @GET("api/v2/jadwal")
-    suspend fun jadwal(): ApiEnvelope<JadwalWeeklyData>
+    @GET("informasi")
+    suspend fun informasi(): ApiEnvelope<InformasiResponseDto>
 
-    @GET("api/v2/informasi")
-    suspend fun informasi(): ApiEnvelope<InformasiData>
-
-    @GET("api/v2/notifications")
-    suspend fun notifications(): ApiEnvelope<NotificationsData>
-
-    @POST("api/v2/notifications/read")
-    suspend fun markNotificationRead(@Body body: Map<String, String>): ApiEnvelope<Unit?>
-
-    @GET("api/v2/school-services")
+    @GET("school-services")
     suspend fun schoolServices(): ApiEnvelope<List<SchoolServiceDto>>
 
-    @GET("api/v2/absensi/status")
-    suspend fun absensiStatus(): ApiEnvelope<AbsensiStatusData>
+    @GET("notifications")
+    suspend fun notifications(): ApiEnvelope<NotificationsResponseDto>
 
-    @GET("api/v2/absensi/rekap")
-    suspend fun absensiRekap(@Query("bulan") bulan: String): ApiEnvelope<AbsensiRekapData>
+    @POST("notifications/read")
+    suspend fun markNotificationRead(@Body payload: MarkNotificationReadRequest): ApiEnvelope<Unit?>
 
-    @POST("api/v2/absensi/submit")
-    suspend fun absensiSubmit(@Body body: AbsensiSubmitRequest): ApiEnvelope<AbsensiSubmitResponseData>
+    @GET("https://smanben.sch.id/api/mobile/version")
+    suspend fun appVersion(): AppVersionDto
 
-    @POST("api/v2/perpustakaan/lookup")
-    suspend fun perpusLookup(@Body body: Map<String, String>): ApiEnvelope<PerpusLookupData>
+    @GET("guru-wali/summary")
+    suspend fun guruWaliSummary(): ApiEnvelope<GuruWaliSummaryDto>
 
-    @POST("api/v2/perpustakaan/transaksi")
-    suspend fun perpusTransaksi(@Body body: PerpusTransaksiRequest): ApiEnvelope<Map<String, Int>?>
+    @GET("guru-wali/students")
+    suspend fun guruWaliStudents(): ApiEnvelope<List<MenteeStudentDto>>
 
-    @GET("api/v2/guru-wali/summary")
-    suspend fun guruWaliSummary(): ApiEnvelope<GuruWaliSummaryData>
+    @GET("guru-wali/students/{siswaId}/catatan")
+    suspend fun guruWaliStudentCatatan(@Path("siswaId") siswaId: Long): ApiEnvelope<StudentCatatanResponseDto>
 
-    @GET("api/v2/guru-wali/students")
-    suspend fun guruWaliStudents(): ApiEnvelope<List<MenteeDto>>
+    @POST("guru-wali/catatan")
+    suspend fun storeGuruWaliCatatan(@Body request: StoreCatatanRequest): ApiEnvelope<Map<String, Long>>
 
-    @GET("api/v2/guru-wali/students/{siswaId}/catatan")
-    suspend fun guruWaliStudentCatatan(@Path("siswaId") siswaId: Long): ApiEnvelope<StudentCatatanDetailData>
+    @GET("absensi/status")
+    suspend fun absensiStatus(): ApiEnvelope<AttendanceStatusResponseDto>
 
-    @POST("api/v2/guru-wali/catatan")
-    suspend fun storeGuruWaliCatatan(@Body body: StoreCatatanRequest): ApiEnvelope<Map<String, Long>>
+    @GET("absensi/rekap")
+    suspend fun absensiRekap(@Query("bulan") bulan: String): ApiEnvelope<AttendanceRekapResponseDto>
 
-    @GET("api/mobile/version")
-    suspend fun checkAppVersion(): AppVersionDto
+    @POST("absensi/submit")
+    suspend fun absensiSubmit(@Body request: AbsensiSubmitRequest): ApiEnvelope<Map<String, String>>
+
+    @POST("perpustakaan/lookup")
+    suspend fun perpusLookup(@Body payload: Map<String, String>): ApiEnvelope<PerpusLookupResponseDto>
+
+    @POST("perpustakaan/transaksi")
+    suspend fun perpusTransaksi(@Body request: PerpusTransaksiRequest): ApiEnvelope<Map<String, Int>>
+
+    // Native Chat v2
+    @GET("chat/conversations")
+    suspend fun chatConversations(): ApiEnvelope<ChatConversationsResponseDto>
+
+    @GET("chat/contacts")
+    suspend fun chatContacts(@Query("q") query: String = ""): ApiEnvelope<ChatContactsResponseDto>
+
+    @POST("chat/direct")
+    suspend fun chatStartDirect(@Body request: ChatStartDirectRequest): ApiEnvelope<ChatMessagesResponseDto>
+
+    @GET("chat/{conversationId}/messages")
+    suspend fun chatMessages(
+        @Path("conversationId") conversationId: Long,
+        @Query("after_id") afterId: Long = 0L,
+    ): ApiEnvelope<ChatMessagesResponseDto>
+
+    @POST("chat/{conversationId}/send")
+    suspend fun chatSend(
+        @Path("conversationId") conversationId: Long,
+        @Body request: ChatSendRequest,
+    ): ApiEnvelope<ChatSendResponseDto>
 }

@@ -1,42 +1,37 @@
 package com.smanbenlutu.portal.domain.repository
 
 import com.smanbenlutu.portal.core.common.AppResult
-import com.smanbenlutu.portal.domain.model.AppReleaseStatus
-import com.smanbenlutu.portal.domain.model.AttendanceLogRecord
-import com.smanbenlutu.portal.domain.model.AttendanceMonthStats
-import com.smanbenlutu.portal.domain.model.AttendanceStatusInfo
-import com.smanbenlutu.portal.domain.model.AuthSession
-import com.smanbenlutu.portal.domain.model.CatatanNote
-import com.smanbenlutu.portal.domain.model.DashboardSummary
-import com.smanbenlutu.portal.domain.model.GuruWaliSummary
-import com.smanbenlutu.portal.domain.model.InformasiFeed
-import com.smanbenlutu.portal.domain.model.MenteeStudent
-import com.smanbenlutu.portal.domain.model.NotificationAlert
-import com.smanbenlutu.portal.domain.model.PerpusLookupResult
-import com.smanbenlutu.portal.domain.model.ScheduleDayGroup
-import com.smanbenlutu.portal.domain.model.ScheduleItem
-import com.smanbenlutu.portal.domain.model.SchoolServiceLink
+import com.smanbenlutu.portal.core.common.AppThemeMode
+import com.smanbenlutu.portal.domain.model.*
 import kotlinx.coroutines.flow.Flow
 
 interface AuthRepository {
-    val isLoggedInFlow: Flow<Boolean>
-    val activeRoleFlow: Flow<String?>
-    suspend fun login(loginInput: String, password: String): AppResult<AuthSession>
-    suspend fun fetchMe(): AppResult<AuthSession>
-    suspend fun switchRole(roleSlug: String): AppResult<String>
+    val isLoggedIn: Flow<Boolean>
+    val activeRole: Flow<String>
+    val themeMode: Flow<AppThemeMode>
+    val notificationsEnabled: Flow<Boolean>
+
+    suspend fun hydrateSession(): Boolean
+    suspend fun login(login: String, password: String, rememberSession: Boolean = true): AppResult<SessionInfo>
+    suspend fun fetchMe(): AppResult<SessionInfo>
+    suspend fun switchRole(roleSlug: String): AppResult<SessionInfo>
     suspend fun createWebHandoffUrl(redirectPath: String): AppResult<String>
     suspend fun logout()
+    suspend fun setThemeMode(mode: AppThemeMode)
+    suspend fun setNotificationsEnabled(enabled: Boolean)
+    suspend fun clearLocalCaches()
 }
 
 interface DashboardRepository {
-    suspend fun fetchDashboard(): AppResult<DashboardSummary>
-    fun observeCachedSchedules(): Flow<List<ScheduleItem>>
-    suspend fun fetchWeeklySchedule(): AppResult<List<ScheduleDayGroup>>
+    suspend fun fetchDashboard(): AppResult<DashboardSnapshot>
+    suspend fun fetchJadwal(): AppResult<List<ScheduleSlot>>
+    fun observeCachedSchedules(): Flow<List<ScheduleSlot>>
     suspend fun fetchInformasi(): AppResult<InformasiFeed>
     suspend fun fetchSchoolServices(): AppResult<List<SchoolServiceLink>>
-    suspend fun fetchNotifications(): AppResult<List<NotificationAlert>>
-    suspend fun markNotificationRead(idOrKey: String): AppResult<Unit>
-    suspend fun checkAppVersion(): AppResult<AppReleaseStatus>
+    suspend fun fetchNotifications(): AppResult<Pair<Int, List<NotificationEntry>>>
+    suspend fun markNotificationRead(id: String?): AppResult<Unit>
+    suspend fun markAllNotificationsRead(): AppResult<Unit>
+    suspend fun checkAppVersion(force: Boolean = false): AppResult<AppReleaseStatus?>
 }
 
 interface GuruWaliRepository {
@@ -63,13 +58,22 @@ interface AttendanceRepository {
         longitude: Double,
         livenessVerified: Boolean,
         nativeFaceVerified: Boolean,
+        isMockLocation: Boolean = false,
         fotoBase64: String?,
-        manualStatus: String?,
-        keterangan: String?,
+        manualStatus: String? = null,
+        keterangan: String? = null,
     ): AppResult<String>
 }
 
 interface PerpustakaanRepository {
     suspend fun lookupBarcode(code: String): AppResult<PerpusLookupResult>
     suspend fun submitTransaksi(mode: String, kodeAnggota: String, kodeBuku: String): AppResult<String>
+}
+
+interface ChatRepository {
+    suspend fun fetchConversations(): AppResult<List<ChatConversation>>
+    suspend fun fetchContacts(query: String = ""): AppResult<List<ChatContact>>
+    suspend fun startDirect(userId: Long): AppResult<Pair<Long, List<ChatMessage>>>
+    suspend fun fetchMessages(conversationId: Long, afterId: Long = 0L): AppResult<List<ChatMessage>>
+    suspend fun sendMessage(conversationId: Long, body: String): AppResult<ChatMessage>
 }

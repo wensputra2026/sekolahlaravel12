@@ -1,34 +1,18 @@
 package com.smanbenlutu.portal.feature.academic
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,33 +21,41 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.smanbenlutu.portal.core.common.AppResult
-import com.smanbenlutu.portal.designsystem.components.OfflineModeBanner
-import com.smanbenlutu.portal.designsystem.components.SmanCard
-import com.smanbenlutu.portal.designsystem.components.SmanTopBar
-import com.smanbenlutu.portal.designsystem.components.StatusPill
+import com.smanbenlutu.portal.designsystem.components.*
 import com.smanbenlutu.portal.designsystem.theme.SmanBenColors
-import com.smanbenlutu.portal.domain.model.ScheduleDayGroup
+import com.smanbenlutu.portal.designsystem.theme.SmanRadius
+import com.smanbenlutu.portal.designsystem.theme.SmanSpacing
+import com.smanbenlutu.portal.domain.model.ScheduleSlot
+import com.smanbenlutu.portal.domain.repository.AuthRepository
 import com.smanbenlutu.portal.domain.repository.DashboardRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.LocalDate
 import javax.inject.Inject
 
-data class ScheduleUiState(
+data class AcademicUiState(
     val isLoading: Boolean = true,
-    val days: List<ScheduleDayGroup> = emptyList(),
-    val error: String? = null,
+    val isOffline: Boolean = false,
+    val errorMessage: String? = null,
+    val schedules: List<ScheduleSlot> = emptyList(),
 )
 
 @HiltViewModel
-class ScheduleViewModel @Inject constructor(
+class AcademicViewModel @Inject constructor(
     private val dashboardRepository: DashboardRepository,
+    authRepository: AuthRepository,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(ScheduleUiState())
-    val uiState: StateFlow<ScheduleUiState> = _uiState.asStateFlow()
+
+    private val _uiState = MutableStateFlow(AcademicUiState())
+    val uiState: StateFlow<AcademicUiState> = _uiState.asStateFlow()
+
+    val activeRole: StateFlow<String> = authRepository.activeRole
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    val cachedSchedules: StateFlow<List<ScheduleSlot>> = dashboardRepository.observeCachedSchedules()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
         refresh()
@@ -71,30 +63,57 @@ class ScheduleViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
-            when (val res = dashboardRepository.fetchWeeklySchedule()) {
-                is AppResult.Success -> _uiState.update { it.copy(isLoading = false, days = res.data) }
-                is AppResult.Error -> _uiState.update { it.copy(isLoading = false, error = res.message) }
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            when (val res = dashboardRepository.fetchJadwal()) {
+                is AppResult.Success -> _uiState.update {
+                    it.copy(isLoading = false, isOffline = false, schedules = res.data)
+                }
+                is AppResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, isOffline = true, errorMessage = res.message)
+                }
                 AppResult.Loading -> Unit
             }
         }
     }
 }
 
+private val DAYS_ORDER = listOf("Semua", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
+
+private fun todayIndoDay(): String = when (runCatching { LocalDate.now().dayOfWeek }.getOrNull()) {
+    DayOfWeek.MONDAY -> "Senin"
+    DayOfWeek.TUESDAY -> "Selasa"
+    DayOfWeek.WEDNESDAY -> "Rabu"
+    DayOfWeek.THURSDAY -> "Kamis"
+    DayOfWeek.FRIDAY -> "Jumat"
+    DayOfWeek.SATURDAY -> "Sabtu"
+    else -> "Semua"
+}
+
 @Composable
 fun AcademicOverviewScreen(
-    onOpenInPortal: (title: String, path: String) -> Unit = { _, _ -> },
+    onOpenInPortal: (title: String, path: String) -> Unit,
     onBack: () -> Unit,
-    viewModel: ScheduleViewModel = hiltViewModel(),
+    viewModel: AcademicViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var selectedDay by remember(state.days) { mutableStateOf(state.days.firstOrNull()?.hari ?: "") }
+    val cached by viewModel.cachedSchedules.collectAsStateWithLifecycle()
+    val activeRole by viewModel.activeRole.collectAsStateWithLifecycle()
+    val isSiswa = activeRole.equals("siswa", ignoreCase = true)
+
+    val list = state.schedules.ifEmpty { cached }
+    var selectedDay by remember { mutableStateOf(todayIndoDay()) }
+
+    val filteredList = remember(list, selectedDay) {
+        if (selectedDay == "Semua") list
+        else list.filter { it.hari.equals(selectedDay, ignoreCase = true) }
+    }
+    val grouped = remember(filteredList) { filteredList.groupBy { it.hari } }
 
     Scaffold(
         topBar = {
             SmanTopBar(
-                title = "Jadwal Mingguan",
-                subtitle = "Terhubung Langsung ke Database Sekolah",
+                title = if (isSiswa) "Jadwal Pelajaran" else "Jadwal Mengajar",
+                subtitle = "Tahun Ajaran Aktif • ${list.size} sesi/minggu",
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { viewModel.refresh() }) {
@@ -105,78 +124,133 @@ fun AcademicOverviewScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        if (state.isLoading && state.days.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = SmanBenColors.BrandNavy)
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(SmanSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+        ) {
+            if (state.isOffline) {
+                item { OfflineModeBanner(visible = true) }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (state.error != null) {
-                    item {
-                        OfflineModeBanner(visible = true, message = state.error ?: "Gagal memuat jadwal")
+
+            // Day Filter Chips (auto-selected to today)
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                    items(DAYS_ORDER) { day ->
+                        val count = if (day == "Semua") list.size else list.count { it.hari.equals(day, ignoreCase = true) }
+                        val selected = selectedDay == day
+                        FilterChip(
+                            selected = selected,
+                            onClick = { selectedDay = day },
+                            label = {
+                                Text(
+                                    text = if (count > 0 && day != "Semua") "$day ($count)" else day,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SmanBenColors.Navy900,
+                                selectedLabelColor = Color.White,
+                            ),
+                        )
                     }
                 }
+            }
 
-                if (state.days.isEmpty()) {
+            if (state.isLoading && list.isEmpty()) {
+                item { SmanLoadingState("Memuat jadwal akademik...") }
+            } else if (filteredList.isEmpty()) {
+                item {
+                    SmanEmptyState(
+                        icon = Icons.Rounded.EventBusy,
+                        title = if (selectedDay == "Semua") "Jadwal Belum Tersedia" else "Tidak Ada Jadwal di Hari $selectedDay",
+                        subtitle = if (selectedDay == "Semua") {
+                            "Jadwal pelajaran belum dipublikasikan untuk tahun ajaran aktif."
+                        } else {
+                            "Pilih hari lain atau tab Semua untuk melihat seluruh jadwal mingguan."
+                        },
+                        actionLabel = if (selectedDay != "Semua") "Lihat Semua Hari" else "Muat Ulang",
+                        onAction = {
+                            if (selectedDay != "Semua") selectedDay = "Semua" else viewModel.refresh()
+                        },
+                    )
+                }
+            } else {
+                grouped.forEach { (hari, slots) ->
                     item {
-                        SmanCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Belum Ada Jadwal Terdaftar", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    "Slot jadwal pelajaran pada tahun ajaran aktif belum ditemukan untuk akun Anda.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        SmanSectionHeader(
+                            title = hari,
+                            subtitle = "${slots.size} sesi pembelajaran",
+                            modifier = Modifier.padding(top = SmanSpacing.xs),
+                        )
                     }
-                } else {
-                    item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(state.days) { d ->
-                                FilterChip(
-                                    selected = d.hari == selectedDay,
-                                    onClick = { selectedDay = d.hari },
-                                    label = { Text("${d.hari} (${d.items.size})") },
-                                )
-                            }
-                        }
-                    }
-
-                    val activeItems = state.days.firstOrNull { it.hari == selectedDay }?.items
-                        ?: state.days.firstOrNull()?.items.orEmpty()
-
-                    items(activeItems) { item ->
+                    items(slots, key = { "${it.hari}_${it.id}_${it.jamMulai}" }) { slot ->
                         SmanCard(
                             modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = 16.dp,
-                            onClick = { onOpenInPortal(item.mapel, "/gtk/jurnal") },
+                            onClick = {
+                                val targetPath = if (isSiswa) "/siswa/materi" else "/gtk/jurnal"
+                                val targetTitle = if (isSiswa) "Materi ${slot.mapel}" else "Jurnal ${slot.mapel}"
+                                onOpenInPortal(targetTitle, targetPath)
+                            },
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp),
+                                    .padding(SmanSpacing.md),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                StatusPill(
-                                    text = "${item.jamMulai.take(5)} – ${item.jamSelesai.take(5)}",
-                                    containerColor = SmanBenColors.BrandNavy.copy(alpha = 0.10f),
-                                    contentColor = SmanBenColors.BrandNavy,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.mapel, style = MaterialTheme.typography.titleSmall)
-                                    val sub = item.kelas?.let { "Kelas $it" } ?: item.guru ?: "-"
+                                // Time Pill Block
+                                Column(
+                                    modifier = Modifier
+                                        .width(74.dp)
+                                        .clip(RoundedCornerShape(SmanRadius.sm))
+                                        .background(SmanBenColors.AccentBlueSoft)
+                                        .padding(vertical = 8.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
                                     Text(
-                                        sub,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = slot.jamMulai.take(5),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SmanBenColors.Navy900,
+                                    )
+                                    Text(
+                                        text = slot.jamSelesai.take(5),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SmanBenColors.AccentBlue,
+                                    )
+                                }
+                                Spacer(Modifier.width(SmanSpacing.sm))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(
+                                        text = slot.mapel,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    val detail = buildString {
+                                        if (!slot.kelas.isNullOrBlank()) append("Kelas ${slot.kelas}")
+                                        if (!slot.guru.isNullOrBlank()) {
+                                            if (isNotEmpty()) append(" • ")
+                                            append(slot.guru)
+                                        }
+                                    }
+                                    if (detail.isNotBlank()) {
+                                        Text(
+                                            text = detail,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isSiswa) "Ketuk untuk buka materi pelajaran" else "Ketuk untuk isi jurnal mengajar",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SmanBenColors.AccentBlue,
                                     )
                                 }
                             }

@@ -17,8 +17,8 @@ class PerpustakaanApiController extends Controller
     public function lookup(Request $request): JsonResponse
     {
         $code = trim((string) ($request->input('code') ?: $request->input('kode') ?: ''));
-        if ($code === '') {
-            return $this->fail('Kode barcode / QR tidak boleh kosong.', 422);
+        if ($code === '' || strlen($code) > 100) {
+            return $this->fail('Kode barcode / QR tidak valid (maksimal 100 karakter).', 422);
         }
 
         $buku = Schema::hasTable('perpus_buku')
@@ -61,6 +61,18 @@ class PerpustakaanApiController extends Controller
 
     public function transaksi(Request $request): JsonResponse
     {
+        $user = $request->user();
+        $allowedRoles = array_column($user->getAvailableRoles(), 'slug');
+        $canManageLibrary = $user->isAdmin()
+            || in_array('perpustakaan', $allowedRoles, true)
+            || in_array('tata-usaha', $allowedRoles, true)
+            || in_array('kepala-sekolah', $allowedRoles, true);
+
+        if (!$canManageLibrary) {
+            ActivityLogService::log('perpus_akses_ditolak', "Upaya transaksi perpustakaan tanpa hak akses oleh {$user->name}", $user, $request);
+            return $this->fail('Anda tidak memiliki izin petugas perpustakaan untuk memproses sirkulasi buku.', 403);
+        }
+
         $v = $request->validate([
             'mode' => 'required|in:pinjam,kembali',
             'kode_anggota' => 'required|string|max:100',
@@ -82,69 +94,105 @@ class PerpustakaanApiController extends Controller
             return $this->fail("Anggota dengan kode \"{$ka}\" tidak ditemukan.", 404);
         }
 
-        $buku = DB::table('perpus_buku')
-            ->where('kode_buku', $kb)
-            ->orWhere('isbn', $kb)
-            ->first();
-        if (!$buku) {
-            return $this->fail("Buku dengan kode/ISBN \"{$kb}\" tidak ditemukan.", 404);
-        }
-
         $cfg = Schema::hasTable('perpus_pengaturan') ? DB::table('perpus_pengaturan')->first() : null;
 
-        if ($v['mode'] === 'pinjam') {
-            if ((int) ($buku->stok ?? 0) <= 0) {
-                return $this->fail("Stok buku \"{$buku->judul}\" sedang kosong.", 422);
+        // Atomic transaction with pessimistic row lock prevents race conditions & negative stock
+        $txResult = DB::transaction(function () use ($v, $kb, $anggota, $cfg) {
+            $buku = DB::table('perpus_buku')
+                ->where('kode_buku', $kb)
+                ->orWhere('isbn', $kb)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$buku) {
+                return ['ok' => false, 'status' => 404, 'message' => "Buku dengan kode/ISBN \"{$kb}\" tidak ditemukan."];
             }
-            $lamaPinjam = max(1, (int) ($cfg->lama_pinjam ?? 7));
-            DB::table('perpus_peminjaman')->insert([
-                'buku_id' => $buku->id,
-                'anggota_id' => $anggota->id,
-                'tgl_pinjam' => now()->toDateString(),
-                'tgl_kembali_seharusnya' => now()->addDays($lamaPinjam)->toDateString(),
-                'status' => 'Dipinjam',
-                'denda' => 0,
-                'created_at' => now(),
+
+            if ($v['mode'] === 'pinjam') {
+                if ((int) ($buku->stok ?? 0) <= 0) {
+                    return ['ok' => false, 'status' => 422, 'message' => "Stok buku \"{$buku->judul}\" sedang kosong."];
+                }
+
+                $alreadyBorrowed = DB::table('perpus_peminjaman')
+                    ->where('anggota_id', $anggota->id)
+                    ->where('buku_id', $buku->id)
+                    ->whereIn('status', ['Dipinjam', 'dipinjam', 'Active', 'terlambat', 'Terlambat'])
+                    ->exists();
+
+                if ($alreadyBorrowed) {
+                    return ['ok' => false, 'status' => 422, 'message' => "{$anggota->nama} masih memiliki pinjaman aktif untuk buku \"{$buku->judul}\"."];
+                }
+
+                $lamaPinjam = max(1, (int) ($cfg->lama_pinjam ?? 7));
+                DB::table('perpus_peminjaman')->insert([
+                    'buku_id' => $buku->id,
+                    'anggota_id' => $anggota->id,
+                    'tgl_pinjam' => now()->toDateString(),
+                    'tgl_kembali_seharusnya' => now()->addDays($lamaPinjam)->toDateString(),
+                    'status' => 'Dipinjam',
+                    'denda' => 0,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                DB::table('perpus_buku')->where('id', $buku->id)->decrement('stok');
+
+                return [
+                    'ok' => true,
+                    'mode' => 'pinjam',
+                    'buku_judul' => (string) $buku->judul,
+                    'message' => "Peminjaman buku \"{$buku->judul}\" oleh {$anggota->nama} berhasil dicatat.",
+                ];
+            }
+
+            $loan = DB::table('perpus_peminjaman')
+                ->where('anggota_id', $anggota->id)
+                ->where('buku_id', $buku->id)
+                ->whereIn('status', ['Dipinjam', 'dipinjam', 'Active', 'terlambat', 'Terlambat'])
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+
+            if (!$loan) {
+                return ['ok' => false, 'status' => 404, 'message' => "Tidak ditemukan pinjaman aktif buku \"{$buku->judul}\" oleh {$anggota->nama}."];
+            }
+
+            $dueDate = \Carbon\Carbon::parse($loan->tgl_kembali_seharusnya)->startOfDay();
+            $today = now()->startOfDay();
+            $lateDays = $today->gt($dueDate) ? $dueDate->diffInDays($today) : 0;
+            $denda = $lateDays * max(0, (int) ($cfg->denda_per_hari ?? 500));
+
+            DB::table('perpus_peminjaman')->where('id', $loan->id)->update([
+                'status' => 'Dikembalikan',
+                'tgl_kembali_aktual' => now()->toDateString(),
+                'denda' => $denda,
                 'updated_at' => now(),
             ]);
-            DB::table('perpus_buku')->where('id', $buku->id)->decrement('stok');
+            DB::table('perpus_buku')->where('id', $buku->id)->increment('stok');
 
-            ActivityLogService::log('perpus_pinjam_mobile', "Meminjamkan {$buku->judul} ke {$anggota->nama}", $request->user(), $request);
+            $msg = "Pengembalian buku \"{$buku->judul}\" dari {$anggota->nama} berhasil diproses.";
+            if ($denda > 0) {
+                $msg .= ' Denda: Rp ' . number_format($denda, 0, ',', '.');
+            }
 
-            return $this->ok(null, "Peminjaman buku \"{$buku->judul}\" oleh {$anggota->nama} berhasil dicatat.");
+            return [
+                'ok' => true,
+                'mode' => 'kembali',
+                'denda' => $denda,
+                'buku_judul' => (string) $buku->judul,
+                'message' => $msg,
+            ];
+        });
+
+        if (!$txResult['ok']) {
+            return $this->fail($txResult['message'], (int) $txResult['status']);
         }
 
-        $loan = DB::table('perpus_peminjaman')
-            ->where('anggota_id', $anggota->id)
-            ->where('buku_id', $buku->id)
-            ->whereIn('status', ['Dipinjam', 'dipinjam', 'Active', 'terlambat', 'Terlambat'])
-            ->orderByDesc('id')
-            ->first();
-
-        if (!$loan) {
-            return $this->fail("Tidak ditemukan pinjaman aktif buku \"{$buku->judul}\" oleh {$anggota->nama}.", 404);
+        if ($txResult['mode'] === 'pinjam') {
+            ActivityLogService::log('perpus_pinjam_mobile', "Meminjamkan {$txResult['buku_judul']} ke {$anggota->nama}", $user, $request);
+            return $this->ok(null, $txResult['message']);
         }
 
-        $dueDate = \Carbon\Carbon::parse($loan->tgl_kembali_seharusnya)->startOfDay();
-        $today = now()->startOfDay();
-        $lateDays = $today->gt($dueDate) ? $dueDate->diffInDays($today) : 0;
-        $denda = $lateDays * max(0, (int) ($cfg->denda_per_hari ?? 500));
-
-        DB::table('perpus_peminjaman')->where('id', $loan->id)->update([
-            'status' => 'Dikembalikan',
-            'tgl_kembali_aktual' => now()->toDateString(),
-            'denda' => $denda,
-            'updated_at' => now(),
-        ]);
-        DB::table('perpus_buku')->where('id', $buku->id)->increment('stok');
-
-        $msg = "Pengembalian buku \"{$buku->judul}\" dari {$anggota->nama} berhasil diproses.";
-        if ($denda > 0) {
-            $msg .= ' Denda: Rp ' . number_format($denda, 0, ',', '.');
-        }
-
-        ActivityLogService::log('perpus_kembali_mobile', $msg, $request->user(), $request);
-
-        return $this->ok(['denda' => $denda], $msg);
+        ActivityLogService::log('perpus_kembali_mobile', $txResult['message'], $user, $request);
+        return $this->ok(['denda' => $txResult['denda']], $txResult['message']);
     }
 }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 @Entity(tableName = "cached_schedules")
 data class ScheduleEntity(
     @PrimaryKey val id: Long,
+    val hari: String,
     val jamMulai: String,
     val jamSelesai: String,
     val mapel: String,
@@ -36,7 +37,7 @@ data class MenteeEntity(
 @Entity(tableName = "cached_catatan")
 data class CatatanEntity(
     @PrimaryKey(autoGenerate = true) val localId: Long = 0,
-    val remoteId: Long?,
+    val remoteId: Long? = null,
     val siswaId: Long,
     val tanggal: String,
     val tugasKe: Int,
@@ -48,7 +49,7 @@ data class CatatanEntity(
 
 @Dao
 interface SmanBenDao {
-    @Query("SELECT * FROM cached_schedules ORDER BY jamMulai ASC")
+    @Query("SELECT * FROM cached_schedules ORDER BY hari, jamMulai")
     fun observeSchedules(): Flow<List<ScheduleEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -57,7 +58,7 @@ interface SmanBenDao {
     @Query("DELETE FROM cached_schedules")
     suspend fun clearSchedules()
 
-    @Query("SELECT * FROM cached_mentees ORDER BY kelas ASC, nama ASC")
+    @Query("SELECT * FROM cached_mentees ORDER BY needsAttention DESC, nama ASC")
     fun observeMentees(): Flow<List<MenteeEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -71,6 +72,18 @@ interface SmanBenDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCatatan(items: List<CatatanEntity>)
+
+    @Query("DELETE FROM cached_catatan WHERE siswaId = :siswaId AND pendingSync = 0")
+    suspend fun clearSyncedCatatanForStudent(siswaId: Long)
+
+    @Query("DELETE FROM cached_catatan")
+    suspend fun clearAllCatatan()
+
+    @Query("SELECT * FROM cached_catatan WHERE pendingSync = 1")
+    suspend fun getPendingSyncCatatan(): List<CatatanEntity>
+
+    @Query("DELETE FROM cached_catatan WHERE localId = :localId")
+    suspend fun deleteLocalCatatan(localId: Long)
 }
 
 @Database(
