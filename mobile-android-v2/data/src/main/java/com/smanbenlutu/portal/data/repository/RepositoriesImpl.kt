@@ -149,7 +149,7 @@ class AuthRepositoryImpl @Inject constructor(
             )
             SessionInfo(
                 user = profile,
-                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.label) },
+                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.displayLabel()) },
                 activeYear = data.activeYear?.toDomain(),
             )
         }.fold(
@@ -164,7 +164,7 @@ class AuthRepositoryImpl @Inject constructor(
             val data = res.data ?: error(res.message)
             SessionInfo(
                 user = data.user.toDomain(),
-                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.label) },
+                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.displayLabel()) },
                 activeYear = data.activeYear?.toDomain(),
             )
         }.fold(
@@ -183,7 +183,7 @@ class AuthRepositoryImpl @Inject constructor(
                 ?: error("Gagal menyegarkan profil peran.")
             SessionInfo(
                 user = user,
-                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.label) },
+                availableRoles = data.availableRoles.map { RoleOption(it.slug, it.displayLabel()) },
                 activeYear = null,
             )
         }.fold(
@@ -254,7 +254,7 @@ class DashboardRepositoryImpl @Inject constructor(
                 activeRole = d.activeRole,
                 roleLabel = d.roleLabel,
                 user = d.user?.toDomain(),
-                availableRoles = d.availableRoles.map { RoleOption(it.slug, it.label) },
+                availableRoles = d.availableRoles.map { RoleOption(it.slug, it.displayLabel()) },
                 activeYear = d.activeYear?.toDomain(),
                 unreadNotifications = d.unreadNotifications,
                 chatEnabled = d.chatEnabled,

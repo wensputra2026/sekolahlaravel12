@@ -63,7 +63,7 @@ interface SmanBenApiService {
     suspend fun absensiRekap(@Query("bulan") bulan: String): ApiEnvelope<AttendanceRekapResponseDto>
 
     @POST("absensi/submit")
-    suspend fun absensiSubmit(@Body request: AbsensiSubmitRequest): ApiEnvelope<Map<String, String>>
+    suspend fun absensiSubmit(@Body request: AbsensiSubmitRequest): ApiEnvelope<AbsensiSubmitResponseDto>
 
     @POST("perpustakaan/lookup")
     suspend fun perpusLookup(@Body payload: Map<String, String>): ApiEnvelope<PerpusLookupResponseDto>

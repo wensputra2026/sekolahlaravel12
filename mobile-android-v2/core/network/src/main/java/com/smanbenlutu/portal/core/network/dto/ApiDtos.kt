@@ -20,9 +20,13 @@ data class LoginRequest(
 
 @Serializable
 data class RoleOptionDto(
-    val slug: String,
-    val label: String,
-)
+    val slug: String = "",
+    val label: String = "",
+    val name: String = "",
+    val desc: String = "",
+) {
+    fun displayLabel(): String = label.ifBlank { name }.ifBlank { slug }
+}
 
 @Serializable
 data class ActiveYearDto(
@@ -34,8 +38,8 @@ data class ActiveYearDto(
 
 @Serializable
 data class UserDto(
-    val id: Long,
-    val name: String,
+    val id: Long = 0,
+    val name: String = "",
     val email: String = "",
     val role: String = "",
     @SerialName("active_role") val activeRole: String = "",
@@ -55,14 +59,14 @@ data class UserDto(
 data class LoginResponseDto(
     @SerialName("token_type") val tokenType: String = "Bearer",
     @SerialName("access_token") val accessToken: String = "",
-    val user: UserDto,
+    val user: UserDto = UserDto(),
     @SerialName("available_roles") val availableRoles: List<RoleOptionDto> = emptyList(),
     @SerialName("active_year") val activeYear: ActiveYearDto? = null,
 )
 
 @Serializable
 data class MeResponseDto(
-    val user: UserDto,
+    val user: UserDto = UserDto(),
     @SerialName("available_roles") val availableRoles: List<RoleOptionDto> = emptyList(),
     @SerialName("active_role") val activeRole: String = "",
     @SerialName("active_year") val activeYear: ActiveYearDto? = null,
@@ -90,8 +94,8 @@ data class WebTokenResponseDto(
 
 @Serializable
 data class MenuItemDto(
-    val label: String,
-    val href: String,
+    val label: String = "",
+    val href: String = "",
     val path: String = "",
     val icon: String = "grid",
     val tone: String = "navy",
@@ -161,7 +165,7 @@ data class DashboardDataDto(
 
 @Serializable
 data class ScheduleDayDto(
-    val hari: String,
+    val hari: String = "",
     val items: List<ScheduleItemDto> = emptyList(),
 )
 
@@ -234,7 +238,7 @@ data class AppVersionDto(
 
 @Serializable
 data class GuruWaliTugasDto(
-    @SerialName("tugas_ke") val tugasKe: Int,
+    @SerialName("tugas_ke") val tugasKe: Int = 0,
     val kode: String = "",
     val judul: String = "",
     val ringkas: String = "",
@@ -267,7 +271,7 @@ data class GuruWaliSummaryDto(
 
 @Serializable
 data class MenteeStudentDto(
-    val id: Long,
+    val id: Long = 0,
     @SerialName("student_key") val studentKey: String = "",
     val nama: String = "",
     val nisn: String? = null,
@@ -386,6 +390,17 @@ data class AbsensiSubmitRequest(
     @SerialName("foto_base64") val fotoBase64: String? = null,
     @SerialName("manual_status") val manualStatus: String? = null,
     val keterangan: String? = null,
+)
+
+@Serializable
+data class AbsensiSubmitResponseDto(
+    val id: Long = 0,
+    val tanggal: String = "",
+    val jenis: String = "",
+    val status: String = "",
+    val jam: String = "",
+    val jarak: Double? = null,
+    @SerialName("status_konfirmasi") val statusKonfirmasi: String = "",
 )
 
 @Serializable

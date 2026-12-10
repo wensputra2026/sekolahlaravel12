@@ -129,7 +129,7 @@ class AuthController extends Controller
             'token_type' => 'Bearer',
             'access_token' => $token,
             'user' => $this->formatUserPayload($user, $defaultRole),
-            'available_roles' => $available,
+            'available_roles' => $this->formatAvailableRoles($available),
             'active_year' => $this->formatActiveYear(),
         ], 'Login berhasil.');
     }
@@ -142,7 +142,7 @@ class AuthController extends Controller
 
         return $this->ok([
             'user' => $this->formatUserPayload($user, $activeRole),
-            'available_roles' => $user->getAvailableRoles(),
+            'available_roles' => $this->formatAvailableRoles($user->getAvailableRoles()),
             'active_role' => $activeRole,
             'active_year' => $this->formatActiveYear(),
         ]);
@@ -173,7 +173,7 @@ class AuthController extends Controller
 
         return $this->ok([
             'active_role' => $targetRole,
-            'available_roles' => $available,
+            'available_roles' => $this->formatAvailableRoles($available),
             'user' => $this->formatUserPayload($user, $targetRole),
         ], 'Peran aktif berhasil diperbarui.');
     }
@@ -259,6 +259,19 @@ class AuthController extends Controller
         ActivityLogService::log('logout', "{$user->name} keluar dari SMAN BENLUTU MOBILE v2.0", $user, $request);
 
         return $this->ok(null, 'Berhasil keluar.');
+    }
+
+    public function formatAvailableRoles(array $roles): array
+    {
+        return array_values(array_map(function ($r) {
+            $slug = (string) ($r['slug'] ?? '');
+            $name = (string) ($r['name'] ?? $r['label'] ?? $this->menuRegistry->roleLabel($slug));
+            return array_merge($r, [
+                'slug' => $slug,
+                'name' => $name,
+                'label' => $name,
+            ]);
+        }, $roles));
     }
 
     public function formatUserPayload(User $user, ?string $activeRole = null): array

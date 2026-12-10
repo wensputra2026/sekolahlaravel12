@@ -59,7 +59,7 @@ class DashboardController extends Controller
             'user' => $this->authController->formatUserPayload($user, $activeRole),
             'active_role' => $activeRole,
             'role_label' => $this->menuRegistry->roleLabel($activeRole),
-            'available_roles' => $user->getAvailableRoles(),
+            'available_roles' => $this->authController->formatAvailableRoles($user->getAvailableRoles()),
             'active_year' => $year ? [
                 'id' => (int) $year->id,
                 'year' => $year->year,
@@ -165,7 +165,7 @@ class DashboardController extends Controller
             'active_role' => $activeRole,
             'role_label' => $this->menuRegistry->roleLabel($activeRole),
             'user' => $this->authController->formatUserPayload($user, $activeRole),
-            'available_roles' => $user->getAvailableRoles(),
+            'available_roles' => $this->authController->formatAvailableRoles($user->getAvailableRoles()),
             'active_year' => $year ? [
                 'id' => (int) $year->id,
                 'year' => $year->year,

@@ -40,7 +40,7 @@ jobs:
         working-directory: mobile-android-v2
         run: |
           chmod +x gradlew
-          ./gradlew :core:common:testDebugUnitTest :feature:auth:testDebugUnitTest :feature:attendance:testDebugUnitTest :feature:dashboard:testDebugUnitTest --no-daemon
+          ./gradlew :core:common:testDebugUnitTest :core:network:testDebugUnitTest :feature:auth:testDebugUnitTest :feature:attendance:testDebugUnitTest :feature:dashboard:testDebugUnitTest --no-daemon
 
       - name: Resolve Version Metadata
         working-directory: mobile-android-v2
