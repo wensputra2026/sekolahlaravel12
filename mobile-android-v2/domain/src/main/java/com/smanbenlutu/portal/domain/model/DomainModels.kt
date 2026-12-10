@@ -82,6 +82,17 @@ data class ScheduleSlot(
     val guru: String?,
 )
 
+data class VideoGuideItem(
+    val key: String,
+    val badge: String,
+    val title: String,
+    val desc: String,
+    val ytId: String,
+    val watchUrl: String,
+    val thumbUrl: String,
+    val embedUrl: String,
+)
+
 data class DashboardSnapshot(
     val activeRole: String,
     val roleLabel: String,
@@ -98,6 +109,9 @@ data class DashboardSnapshot(
     val quickMenus: List<QuickMenuItem>,
     val menuSections: List<MenuSection>,
     val siswaSeniorFlags: SiswaSeniorFlags?,
+    val videoGuidesEnabled: Boolean = false,
+    val videoGuidePageUrl: String? = null,
+    val videoGuides: List<VideoGuideItem> = emptyList(),
 )
 
 data class NotificationEntry(

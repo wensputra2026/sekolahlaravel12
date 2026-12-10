@@ -508,19 +508,6 @@ fun ArticleReaderScreen(
                 state.error != null -> SmanErrorState(state.error!!, onRetry = { viewModel.loadArticle(postId) })
                 state.article != null -> {
                     val art = state.article!!
-                    val imgUrl = art.imageUrl
-                    if (!imgUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = imgUrl,
-                            contentDescription = art.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(220.dp)
-                                .clip(RoundedCornerShape(SmanRadius.lg))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                        )
-                    }
                     StatusPill(
                         text = "${art.type.uppercase(Locale.ROOT)} • ${art.dateLabel}",
                         containerColor = SmanBenColors.AccentBlueSoft,

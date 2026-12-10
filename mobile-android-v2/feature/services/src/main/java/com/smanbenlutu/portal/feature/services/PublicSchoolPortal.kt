@@ -310,33 +310,22 @@ private fun PublicInfoCard(post: InfoPostItem, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
         ) {
-            if (!post.imageUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = post.imageUrl,
-                    contentDescription = post.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(SmanRadius.md)),
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(SmanRadius.md))
+                    .background(SmanBenColors.AccentBlueSoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = when (post.type.lowercase()) {
+                        "agenda" -> Icons.Rounded.Event
+                        "pengumuman" -> Icons.Rounded.Campaign
+                        else -> Icons.Rounded.Newspaper
+                    },
+                    contentDescription = null,
+                    tint = SmanBenColors.AccentBlue,
                 )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(SmanRadius.md))
-                        .background(SmanBenColors.AccentBlueSoft),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = when (post.type.lowercase()) {
-                            "agenda" -> Icons.Rounded.Event
-                            "pengumuman" -> Icons.Rounded.Campaign
-                            else -> Icons.Rounded.Newspaper
-                        },
-                        contentDescription = null,
-                        tint = SmanBenColors.AccentBlue,
-                    )
-                }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(

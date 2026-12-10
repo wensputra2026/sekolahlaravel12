@@ -145,6 +145,18 @@ data class ScheduleItemDto(
 )
 
 @Serializable
+data class VideoGuideItemDto(
+    val key: String = "",
+    val badge: String = "",
+    val title: String = "",
+    val desc: String = "",
+    @SerialName("yt_id") val ytId: String = "",
+    @SerialName("watch_url") val watchUrl: String = "",
+    @SerialName("thumb_url") val thumbUrl: String = "",
+    @SerialName("embed_url") val embedUrl: String = "",
+)
+
+@Serializable
 data class DashboardDataDto(
     @SerialName("active_role") val activeRole: String = "",
     @SerialName("role_label") val roleLabel: String = "",
@@ -161,6 +173,9 @@ data class DashboardDataDto(
     @SerialName("quick_menus") val quickMenus: List<MenuItemDto> = emptyList(),
     @SerialName("menu_sections") val menuSections: List<MenuSectionDto> = emptyList(),
     @SerialName("siswa_senior_flags") val siswaSeniorFlags: SiswaSeniorFlagsDto? = null,
+    @SerialName("video_guides_enabled") val videoGuidesEnabled: Boolean = false,
+    @SerialName("video_guide_page_url") val videoGuidePageUrl: String? = null,
+    @SerialName("video_guides") val videoGuides: List<VideoGuideItemDto> = emptyList(),
 )
 
 @Serializable

@@ -192,4 +192,36 @@ class ApiDtosDeserializationTest {
         assertEquals("Disetujui", perangkatEnv.data?.perangkat?.first()?.status)
         assertEquals(2, perangkatEnv.data?.standardTypes?.size)
     }
+
+    @Test
+    fun `dashboard response deserializes role-scoped video guides cleanly`() {
+        val dashJson = """
+            {
+              "success": true,
+              "message": "OK",
+              "data": {
+                "active_role": "gtk",
+                "role_label": "Guru / GTK",
+                "video_guides_enabled": true,
+                "video_guide_page_url": "https://smanben.sch.id/uploads/panduan-video/Panduan-Sosialisasi-Lengkap-SMAN-Benlutu.html?level=gtk",
+                "video_guides": [
+                  {
+                    "key": "gtk",
+                    "badge": "Seri 2 • Guru / GTK",
+                    "title": "Panduan Lengkap Guru & e-Rapor",
+                    "desc": "Absensi GPS/Wajah dan Jurnal KBM",
+                    "yt_id": "shB2zfR2gsw",
+                    "watch_url": "https://youtu.be/shB2zfR2gsw",
+                    "thumb_url": "https://i.ytimg.com/vi/shB2zfR2gsw/hqdefault.jpg",
+                    "embed_url": "https://www.youtube-nocookie.com/embed/shB2zfR2gsw?autoplay=1"
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val env = json.decodeFromString<ApiEnvelope<DashboardDataDto>>(dashJson)
+        assertTrue(env.data?.videoGuidesEnabled == true)
+        assertEquals(1, env.data?.videoGuides?.size)
+        assertEquals("shB2zfR2gsw", env.data?.videoGuides?.first()?.ytId)
+    }
 }

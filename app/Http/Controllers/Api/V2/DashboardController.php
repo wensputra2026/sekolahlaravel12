@@ -161,6 +161,29 @@ class DashboardController extends Controller
             }
         }
 
+        $videoAudience = $user->isSiswa()
+            ? 'siswa'
+            : (in_array($activeRole, ['admin', 'superadmin', 'operator'], true)
+                ? 'admin'
+                : (in_array($activeRole, ['kepala-sekolah', 'kurikulum'], true)
+                    ? 'pimpinan'
+                    : ($activeRole === 'gtk' ? 'gtk' : 'tugas-tambahan')));
+        $videoGuideData = \App\Support\VideoGuideHelper::resolveForAudience($videoAudience);
+        $localGuideFile = public_path('uploads/panduan-video/Panduan-Sosialisasi-Lengkap-SMAN-Benlutu.html');
+        $videoGuidePageUrl = is_file($localGuideFile)
+            ? url('uploads/panduan-video/Panduan-Sosialisasi-Lengkap-SMAN-Benlutu.html') . '?level=' . urlencode($videoAudience)
+            : null;
+        $videoGuides = array_map(static fn (array $v): array => [
+            'key' => (string) ($v['key'] ?? ''),
+            'badge' => (string) ($v['badge'] ?? ''),
+            'title' => (string) ($v['title'] ?? ''),
+            'desc' => (string) ($v['desc'] ?? ''),
+            'yt_id' => (string) ($v['ytId'] ?? ''),
+            'watch_url' => (string) ($v['watchUrl'] ?? ''),
+            'thumb_url' => (string) ($v['thumbUrl'] ?? ''),
+            'embed_url' => (string) ($v['embedUrl'] ?? ''),
+        ], $videoGuideData['videos'] ?? []);
+
         return $this->ok([
             'active_role' => $activeRole,
             'role_label' => $this->menuRegistry->roleLabel($activeRole),
@@ -182,6 +205,9 @@ class DashboardController extends Controller
             'quick_menus' => $this->normalizeMenuItems($this->menuRegistry->homeGrid($user, $activeRole)),
             'menu_sections' => $this->normalizeMenuSections($this->menuRegistry->fullMenuSections($user, $activeRole)),
             'siswa_senior_flags' => $user->isSiswa() ? $this->menuRegistry->siswaSeniorFlags($user) : null,
+            'video_guides_enabled' => (bool) ($videoGuideData['enabled'] ?? false),
+            'video_guide_page_url' => $videoGuidePageUrl,
+            'video_guides' => $videoGuides,
         ]);
     }
 

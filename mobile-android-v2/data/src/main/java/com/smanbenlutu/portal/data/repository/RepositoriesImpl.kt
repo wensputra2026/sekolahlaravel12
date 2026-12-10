@@ -281,6 +281,20 @@ class DashboardRepositoryImpl @Inject constructor(
                 siswaSeniorFlags = d.siswaSeniorFlags?.let {
                     SiswaSeniorFlags(it.isKelasXii, it.kelulusan, it.skl, it.eIjazah)
                 },
+                videoGuidesEnabled = d.videoGuidesEnabled,
+                videoGuidePageUrl = d.videoGuidePageUrl,
+                videoGuides = d.videoGuides.map { v ->
+                    VideoGuideItem(
+                        key = v.key,
+                        badge = v.badge,
+                        title = v.title,
+                        desc = v.desc,
+                        ytId = v.ytId,
+                        watchUrl = v.watchUrl,
+                        thumbUrl = v.thumbUrl,
+                        embedUrl = v.embedUrl,
+                    )
+                },
             )
         }.fold(
             onSuccess = { AppResult.Success(it) },

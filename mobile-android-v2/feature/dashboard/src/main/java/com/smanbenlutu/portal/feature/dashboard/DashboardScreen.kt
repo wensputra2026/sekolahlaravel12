@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -651,6 +653,277 @@ private fun HomeTab(
                     }
                 }
             }
+
+            // 6. Video Panduan Penggunaan Aplikasi (Otomatis mengikuti sakelar & level peran dari Admin)
+            if (dashboard.videoGuidesEnabled && dashboard.videoGuides.isNotEmpty()) {
+                item {
+                    Box(modifier = Modifier.padding(horizontal = SmanSpacing.md)) {
+                        VideoGuideDashboardCard(
+                            videos = dashboard.videoGuides,
+                            guidePageUrl = dashboard.videoGuidePageUrl,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoGuideDashboardCard(
+    videos: List<VideoGuideItem>,
+    guidePageUrl: String?,
+) {
+    val context = LocalContext.current
+    var activeIndex by rememberSaveable(videos.size) { mutableIntStateOf(0) }
+    var collapsed by rememberSaveable { mutableStateOf(false) }
+    val current = videos.getOrNull(activeIndex) ?: videos.first()
+
+    SmanCard(
+        modifier = Modifier.fillMaxWidth(),
+        borderColor = SmanBenColors.AccentBlue.copy(alpha = 0.28f),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Header strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SmanBenColors.AccentBlueSoft.copy(alpha = 0.45f))
+                    .padding(horizontal = SmanSpacing.md, vertical = SmanSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(SmanRadius.sm))
+                        .background(SmanBenColors.Error),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Video Panduan Aplikasi",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = current.badge.ifBlank { current.title },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(
+                    onClick = { collapsed = !collapsed },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = if (collapsed) "Tampilkan" else "Sembunyikan",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            if (!collapsed) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(SmanSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+                ) {
+                    // 16:9 Interactive Thumbnail
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(SmanRadius.md))
+                            .background(SmanBenColors.Navy950)
+                            .clickable {
+                                if (current.watchUrl.isNotBlank()) {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current.watchUrl)))
+                                    }
+                                }
+                            },
+                    ) {
+                        if (current.thumbUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = current.thumbUrl,
+                                contentDescription = current.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = 0.15f),
+                                            Color.Black.copy(alpha = 0.35f),
+                                            Color.Black.copy(alpha = 0.85f),
+                                        ),
+                                    ),
+                                ),
+                        )
+                        // Center Play Button
+                        Surface(
+                            shape = CircleShape,
+                            color = SmanBenColors.Error,
+                            border = BorderStroke(3.dp, Color.White.copy(alpha = 0.45f)),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .align(Alignment.Center),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Putar Video Panduan",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
+                        }
+                        // Bottom Caption
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .padding(SmanSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (current.badge.isNotBlank()) {
+                                Surface(
+                                    color = SmanBenColors.Warning,
+                                    shape = RoundedCornerShape(50),
+                                ) {
+                                    Text(
+                                        text = current.badge.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = SmanBenColors.Navy950,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = current.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    if (current.desc.isNotBlank()) {
+                        Text(
+                            text = current.desc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    // Multi-series switcher (e.g., Seri Guru + Seri APK)
+                    if (videos.size > 1) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Pilih Seri Panduan",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            videos.forEachIndexed { idx, vid ->
+                                val selected = idx == activeIndex
+                                Surface(
+                                    shape = RoundedCornerShape(SmanRadius.md),
+                                    color = if (selected) SmanBenColors.AccentBlueSoft.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    border = BorderStroke(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) SmanBenColors.AccentBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { activeIndex = idx },
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = SmanSpacing.sm, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = vid.badge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (selected) SmanBenColors.AccentBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Text(
+                                                text = vid.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        StatusPill(
+                                            text = if (selected) "Aktif" else "Pilih",
+                                            containerColor = if (selected) SmanBenColors.AccentBlue else MaterialTheme.colorScheme.surface,
+                                            contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Action Buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
+                    ) {
+                        SmanPrimaryButton(
+                            text = "Putar di YouTube",
+                            icon = Icons.Rounded.PlayArrow,
+                            onClick = {
+                                if (current.watchUrl.isNotBlank()) {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current.watchUrl)))
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!guidePageUrl.isNullOrBlank()) {
+                            SmanSecondaryButton(
+                                text = "Panduan",
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(guidePageUrl)))
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -939,64 +1212,70 @@ private fun InformasiTab(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onOpenPost(post) },
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            if (!post.imageUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = post.imageUrl,
-                                    contentDescription = post.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(164.dp),
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(SmanSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                StatusPill(
+                                    text = when (selectedSegment) {
+                                        1 -> "Pengumuman"
+                                        2 -> "Agenda"
+                                        else -> "Berita"
+                                    },
+                                    containerColor = SmanBenColors.AccentBlueSoft,
+                                    contentColor = SmanBenColors.AccentBlue,
+                                )
+                                Text(
+                                    text = post.dateLabel.ifBlank { "SMAN Benlutu" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(SmanSpacing.md),
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
-                                ) {
-                                    StatusPill(
-                                        text = when (selectedSegment) {
-                                            1 -> "Pengumuman"
-                                            2 -> "Agenda"
-                                            else -> "Berita"
-                                        },
-                                        containerColor = SmanBenColors.AccentBlueSoft,
-                                        contentColor = SmanBenColors.AccentBlue,
-                                    )
-                                    Text(
-                                        text = post.dateLabel.ifBlank { "SMAN Benlutu" },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                            Text(
+                                text = post.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (post.excerpt.isNotBlank()) {
                                 Text(
-                                    text = post.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 2,
+                                    text = post.excerpt,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (post.excerpt.isNotBlank()) {
-                                    Text(
-                                        text = post.excerpt,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                } else if (post.location.isNotBlank()) {
-                                    Text(
-                                        text = post.location,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                            } else if (post.location.isNotBlank()) {
+                                Text(
+                                    text = post.location,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = "Baca selengkapnya",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SmanBenColors.AccentBlue,
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = SmanBenColors.AccentBlue,
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
                         }
                     }
