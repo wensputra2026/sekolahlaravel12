@@ -86,4 +86,21 @@ class ApiDtosDeserializationTest {
         assertEquals(4521L, envelope.data?.id)
         assertEquals(24.75, envelope.data?.jarak ?: 0.0, 0.001)
     }
+
+    @Test
+    fun `native portal modules payloads deserialize cleanly`() {
+        val nilaiJson = """
+            {"success":true,"message":"OK","data":{"total_asesmen":2,"rata_rata":86.5,"remedial_count":0,"items":[{"id":1,"mapel":"Matematika","judul":"UH 1","jenis":"Sumatif","nilai":86.5,"status":"Sudah Dinilai","tanggal":"2026-12-09","guru":"Pak Budi","kode_tp":"TP.1"}]}}
+        """.trimIndent()
+        val nilaiEnv = json.decodeFromString<ApiEnvelope<NilaiResponseDto>>(nilaiJson)
+        assertEquals(86.5, nilaiEnv.data?.rataRata ?: 0.0, 0.01)
+        assertEquals(1, nilaiEnv.data?.items?.size)
+
+        val actJson = """
+            {"success":true,"message":"OK","data":{"total":10,"today":2,"items":[{"id":5,"action":"login","description":"Masuk via Mobile 2.0","ip_address":"127.0.0.1","created_at":"2026-12-10 09:00:00"}]}}
+        """.trimIndent()
+        val actEnv = json.decodeFromString<ApiEnvelope<ActivityLogResponseDto>>(actJson)
+        assertEquals(10, actEnv.data?.total)
+        assertEquals("login", actEnv.data?.items?.first()?.action)
+    }
 }

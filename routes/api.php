@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V2\ChatApiController;
 use App\Http\Controllers\Api\V2\DashboardController;
 use App\Http\Controllers\Api\V2\GuruWaliApiController;
 use App\Http\Controllers\Api\V2\PerpustakaanApiController;
+use App\Http\Controllers\Api\V2\PortalModulesApiController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -21,6 +22,7 @@ Route::prefix('v2')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
     Route::get('/school-services', [DashboardController::class, 'schoolServices'])->middleware('throttle:60,1');
     Route::get('/informasi', [DashboardController::class, 'informasi'])->middleware('throttle:60,1');
+    Route::get('/informasi/{id}', [PortalModulesApiController::class, 'informasiDetail'])->whereNumber('id')->middleware('throttle:60,1');
 
     // Protected via Laravel Sanctum Bearer Token
     Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
@@ -67,5 +69,15 @@ Route::prefix('v2')->group(function () {
 
         // Siswa Portal Bimbingan
         Route::get('/siswa/bimbingan', [GuruWaliApiController::class, 'siswaBimbingan']);
+
+        // Native Daily Modules v2 (eliminates WebView fallbacks for core workflows)
+        Route::get('/activity', [PortalModulesApiController::class, 'activity']);
+        Route::get('/jurnal', [PortalModulesApiController::class, 'jurnalIndex']);
+        Route::post('/jurnal', [PortalModulesApiController::class, 'jurnalStore'])->middleware('throttle:30,1');
+        Route::get('/materi', [PortalModulesApiController::class, 'materi']);
+        Route::get('/nilai', [PortalModulesApiController::class, 'nilai']);
+        Route::post('/profile/password', [PortalModulesApiController::class, 'changePassword'])->middleware('throttle:10,1');
+        Route::get('/monitoring/absensi', [PortalModulesApiController::class, 'monitoringAbsensi']);
+        Route::get('/directory/{type}', [PortalModulesApiController::class, 'directory'])->whereIn('type', ['gtk', 'siswa']);
     });
 });

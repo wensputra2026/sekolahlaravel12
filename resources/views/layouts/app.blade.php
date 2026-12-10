@@ -156,7 +156,9 @@
 <body>
     @php
         $uaStr = (string) request()->userAgent();
+        $isMobileV2Native = str_contains($uaStr, 'SMANBenlutuMobile/2.0');
         $isNativeMobileApp = is_native_mobile_app(request()) && auth()->check();
+        $isLegacyV1MobileApp = $isNativeMobileApp && !$isMobileV2Native;
         $isDesktopOs = (bool) preg_match('/Windows NT|Win64|WOW64|CrOS/i', $uaStr);
         $enforceTabletTouchGate = !$isNativeMobileApp && !$isDesktopOs && auth()->check() && !auth()->user()->isAdmin();
     @endphp
@@ -168,9 +170,11 @@
         @endif
 
         <div class="relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto min-w-0">
-            <!-- app header start -->
-            @include('layouts.app-header')
-            <!-- app header end -->
+            @if(!$isMobileV2Native)
+                <!-- app header start -->
+                @include('layouts.app-header')
+                <!-- app header end -->
+            @endif
             <main id="main-content" class="flex-1 w-full">
                 @if(is_archive_school_year())
                     @php
@@ -231,7 +235,7 @@
                         })();
                     </script>
                 @endif
-                @if($isNativeMobileApp)
+                @if($isLegacyV1MobileApp)
                     <div class="mobile-school-header sticky top-0 z-30 flex items-center justify-between gap-3 px-4 sm:px-5 py-2.5 text-white shadow-theme-xs">
                         <a href="{{ route('mobile.home') }}" data-no-spa
                            class="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 active:scale-95 transition whitespace-nowrap">
@@ -243,10 +247,10 @@
                         <span class="min-w-0 truncate text-xs font-extrabold text-warning-200">{{ $title ?? 'SMAN Benlutu Mobile' }}</span>
                     </div>
                 @endif
-                @if($isNativeMobileApp)
+                @if($isLegacyV1MobileApp)
                     <x-mobile.apk-update-guard />
                 @endif
-                <div class="p-3 sm:p-4 xl:p-6 w-full {{ $isNativeMobileApp ? 'pb-24' : '' }}">
+                <div class="p-3 sm:p-4 xl:p-6 w-full {{ $isLegacyV1MobileApp ? 'pb-24' : '' }}">
                     @yield('content')
                 </div>
                 @stack('scripts')
@@ -255,8 +259,8 @@
 
     </div>
 
-    <!-- Native Mobile App Bottom Navigation Bar (Android APK & iOS App Only — Non-Admin) -->
-    @if($isNativeMobileApp)
+    <!-- Native Mobile App Bottom Navigation Bar (Legacy v1 Android APK & iOS App Only) -->
+    @if($isLegacyV1MobileApp)
         @include('layouts.partials.mobile-bottom-nav')
     @endif
 

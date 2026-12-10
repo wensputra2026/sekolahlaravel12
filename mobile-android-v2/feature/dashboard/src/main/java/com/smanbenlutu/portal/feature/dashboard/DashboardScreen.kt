@@ -45,7 +45,7 @@ import java.util.Calendar
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
-    onOpenAttendance: () -> Unit,
+    onOpenAttendance: (initialTab: Int) -> Unit,
     onOpenGuruWali: () -> Unit,
     onOpenAcademic: () -> Unit,
     onOpenLibraryScan: () -> Unit,
@@ -53,6 +53,15 @@ fun DashboardScreen(
     onOpenRoleSwitcher: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenChatThread: (conversationId: Long, title: String) -> Unit,
+    onOpenActivityLog: () -> Unit,
+    onOpenArticleReader: (postId: Long, title: String) -> Unit,
+    onOpenJurnal: () -> Unit,
+    onOpenMateri: () -> Unit,
+    onOpenNilai: () -> Unit,
+    onOpenSiswaBimbingan: () -> Unit,
+    onOpenChangePassword: () -> Unit,
+    onOpenMonitoringAbsensi: () -> Unit,
+    onOpenDirectory: (type: String) -> Unit,
     onOpenInPortal: (title: String, urlOrPath: String) -> Unit,
     onLoggedOut: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
@@ -77,14 +86,23 @@ fun DashboardScreen(
     }
 
     val dispatchRoute: (String, String) -> Unit = { label, rawPath ->
-        val p = rawPath.lowercase()
+        val p = rawPath.lowercase().substringBefore('?')
         when {
-            p.endsWith("/gtk/absensi") || p.endsWith("/siswa/absensi") -> onOpenAttendance()
+            p.endsWith("/gtk/absensi") || p.endsWith("/siswa/absensi") -> onOpenAttendance(0)
+            p.endsWith("/gtk/absensi/rekap") || p.endsWith("/siswa/absensi/rekap") -> onOpenAttendance(2)
             p.endsWith("/gtk/jadwal") || p.endsWith("/siswa/jadwal") -> onOpenAcademic()
             p.endsWith("/gtk/guru-wali") -> onOpenGuruWali()
+            p.endsWith("/siswa/bimbingan") || p.endsWith("/siswa/bk") -> onOpenSiswaBimbingan()
+            p.endsWith("/gtk/jurnal") || p.endsWith("/admin/jurnal") -> onOpenJurnal()
+            p.endsWith("/gtk/materi") || p.endsWith("/siswa/materi") -> onOpenMateri()
+            p.endsWith("/siswa/nilai") -> onOpenNilai()
+            p.endsWith("/gtk/aktivitas") || p.endsWith("/siswa/aktivitas") || p.endsWith("/app/aktivitas") -> onOpenActivityLog()
+            p.endsWith("/admin/absensi/logs") || p.endsWith("/gtk/kepala-sekolah/monitoring-absensi") || p.endsWith("/gtk/tata-usaha/rekap-absen-gtk") || p.endsWith("/gtk/wali-kelas/rekap-harian") -> onOpenMonitoringAbsensi()
+            p.endsWith("/admin/master/gtk") -> onOpenDirectory("gtk")
+            p.endsWith("/admin/master/siswa") -> onOpenDirectory("siswa")
             p.contains("/perpustakaan/scan") || p.endsWith("/gtk/perpustakaan/pinjam") -> onOpenLibraryScan()
             p.endsWith("/app/menu") -> activeTab = "menu"
-            p.endsWith("/app/informasi") || p.contains("/app/informasi?") -> activeTab = "info"
+            p.endsWith("/app/informasi") -> activeTab = "info"
             p.endsWith("/app/pesan") || p.endsWith("/chat") -> activeTab = "chat"
             p.endsWith("/app/profil") -> activeTab = "profile"
             else -> onOpenInPortal(label, rawPath)
@@ -128,7 +146,7 @@ fun DashboardScreen(
                     },
                     onOpenSettings = onOpenSettings,
                     onOpenRoleSwitcher = onOpenRoleSwitcher,
-                    onOpenAttendance = onOpenAttendance,
+                    onOpenAttendance = { onOpenAttendance(0) },
                     onOpenAcademic = onOpenAcademic,
                     onOpenServices = onOpenServices,
                     onDispatchRoute = dispatchRoute,
@@ -143,7 +161,7 @@ fun DashboardScreen(
                     dashboard = dashboard,
                     isAdmin = isAdmin,
                     isSiswa = isSiswa,
-                    onOpenAttendance = onOpenAttendance,
+                    onOpenAttendance = { onOpenAttendance(0) },
                     onOpenAcademic = onOpenAcademic,
                     onOpenGuruWali = onOpenGuruWali,
                     onOpenLibraryScan = onOpenLibraryScan,
@@ -160,22 +178,21 @@ fun DashboardScreen(
                     isLoading = state.isLoadingInformasi,
                     feed = state.informasi,
                     onRefresh = { viewModel.ensureInformasiLoaded(force = true) },
-                    onOpenPost = { title, url -> onOpenInPortal(title, url) },
+                    onOpenPost = { post ->
+                        if (post.type.equals("agenda", ignoreCase = true) || post.id <= 0L) {
+                            onOpenInPortal(post.title, post.url)
+                        } else {
+                            onOpenArticleReader(post.id, post.title)
+                        }
+                    },
                 )
 
                 "profile" -> ProfileTab(
                     dashboard = dashboard,
                     onOpenRoleSwitcher = onOpenRoleSwitcher,
                     onOpenSettings = onOpenSettings,
-                    onOpenActivityLog = {
-                        val path = when {
-                            isAdmin -> "/admin/activity"
-                            isSiswa -> "/siswa/aktivitas"
-                            else -> "/gtk/aktivitas"
-                        }
-                        onOpenInPortal("Riwayat Aktivitas", path)
-                    },
-                    onOpenWebProfile = { onOpenInPortal("Profil Lengkap", "/app/profil") },
+                    onOpenActivityLog = onOpenActivityLog,
+                    onOpenChangePassword = onOpenChangePassword,
                     onOpenServices = onOpenServices,
                     onRequestLogout = { showLogoutDialog = true },
                 )
@@ -863,7 +880,7 @@ private fun InformasiTab(
     isLoading: Boolean,
     feed: InformasiFeed?,
     onRefresh: () -> Unit,
-    onOpenPost: (title: String, url: String) -> Unit,
+    onOpenPost: (InfoPostItem) -> Unit,
 ) {
     var selectedSegment by rememberSaveable { mutableIntStateOf(0) }
     val items = when (selectedSegment) {
@@ -916,7 +933,7 @@ private fun InformasiTab(
                 items(items, key = { "${it.type}_${it.id}" }) { post ->
                     SmanCard(
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = { onOpenPost(post.title, post.url) },
+                        onClick = { onOpenPost(post) },
                     ) {
                         Row(
                             modifier = Modifier
@@ -997,7 +1014,7 @@ private fun ProfileTab(
     onOpenRoleSwitcher: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenActivityLog: () -> Unit,
-    onOpenWebProfile: () -> Unit,
+    onOpenChangePassword: () -> Unit,
     onOpenServices: () -> Unit,
     onRequestLogout: () -> Unit,
 ) {
@@ -1077,9 +1094,9 @@ private fun ProfileTab(
                         HorizontalDivider()
                         ProfileRowItem(
                             icon = Icons.Rounded.ManageAccounts,
-                            title = "Detail & Keamanan Profil",
-                            subtitle = "Ubah kata sandi, foto profil & data identitas",
-                            onClick = onOpenWebProfile,
+                            title = "Keamanan & Ubah Kata Sandi",
+                            subtitle = "Perbarui kata sandi akun Anda secara langsung",
+                            onClick = onOpenChangePassword,
                         )
                         HorizontalDivider()
                         ProfileRowItem(

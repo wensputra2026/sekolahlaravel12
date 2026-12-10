@@ -92,4 +92,44 @@ interface SmanBenApiService {
         @Path("conversationId") conversationId: Long,
         @Body request: ChatSendRequest,
     ): ApiEnvelope<ChatSendResponseDto>
+
+    // Native Daily Modules v2
+    @GET("activity")
+    suspend fun activityLogs(
+        @Query("category") category: String = "",
+        @Query("q") query: String = "",
+    ): ApiEnvelope<ActivityLogResponseDto>
+
+    @GET("informasi/{id}")
+    suspend fun informasiDetail(@Path("id") id: Long): ApiEnvelope<InformasiDetailDto>
+
+    @GET("jurnal")
+    suspend fun jurnalList(): ApiEnvelope<JurnalIndexResponseDto>
+
+    @POST("jurnal")
+    suspend fun jurnalStore(@Body request: StoreJurnalRequest): ApiEnvelope<Map<String, Long>>
+
+    @GET("materi")
+    suspend fun materiList(@Query("q") query: String = ""): ApiEnvelope<MateriResponseDto>
+
+    @GET("nilai")
+    suspend fun nilaiList(): ApiEnvelope<NilaiResponseDto>
+
+    @GET("siswa/bimbingan")
+    suspend fun siswaBimbingan(): ApiEnvelope<SiswaBimbinganResponseDto>
+
+    @POST("profile/password")
+    suspend fun changePassword(@Body request: ChangePasswordRequest): ApiEnvelope<Unit?>
+
+    @GET("monitoring/absensi")
+    suspend fun monitoringAbsensi(
+        @Query("tanggal") tanggal: String = "",
+        @Query("target") target: String = "all",
+    ): ApiEnvelope<MonitoringAbsensiResponseDto>
+
+    @GET("directory/{type}")
+    suspend fun directory(
+        @Path("type") type: String,
+        @Query("q") query: String = "",
+    ): ApiEnvelope<DirectoryResponseDto>
 }

@@ -12,9 +12,18 @@ import com.smanbenlutu.portal.feature.attendance.AttendanceScreen
 import com.smanbenlutu.portal.feature.auth.LoginScreen
 import com.smanbenlutu.portal.feature.auth.RoleSelectionScreen
 import com.smanbenlutu.portal.feature.auth.SplashScreen
+import com.smanbenlutu.portal.feature.dashboard.ActivityLogScreen
+import com.smanbenlutu.portal.feature.dashboard.ArticleReaderScreen
+import com.smanbenlutu.portal.feature.dashboard.ChangePasswordScreen
 import com.smanbenlutu.portal.feature.dashboard.ChatThreadScreen
 import com.smanbenlutu.portal.feature.dashboard.DashboardScreen
+import com.smanbenlutu.portal.feature.dashboard.DirectoryScreen
+import com.smanbenlutu.portal.feature.dashboard.JurnalScreen
+import com.smanbenlutu.portal.feature.dashboard.MateriScreen
+import com.smanbenlutu.portal.feature.dashboard.MonitoringAbsensiScreen
+import com.smanbenlutu.portal.feature.dashboard.NilaiScreen
 import com.smanbenlutu.portal.feature.dashboard.SettingsScreen
+import com.smanbenlutu.portal.feature.dashboard.SiswaBimbinganScreen
 import com.smanbenlutu.portal.feature.guruwali.GuruWaliDetailScreen
 import com.smanbenlutu.portal.feature.guruwali.GuruWaliScreen
 import com.smanbenlutu.portal.feature.library.LibraryScanScreen
@@ -28,7 +37,7 @@ import kotlinx.serialization.Serializable
 @Serializable object RoutePublicPortal
 @Serializable object RouteRoleSelection
 @Serializable object RouteDashboard
-@Serializable object RouteAttendance
+@Serializable data class RouteAttendance(val initialTab: Int = 0)
 @Serializable object RouteAcademic
 @Serializable object RouteGuruWali
 @Serializable data class RouteGuruWaliDetail(val siswaId: Long, val siswaNama: String)
@@ -36,6 +45,15 @@ import kotlinx.serialization.Serializable
 @Serializable object RouteServices
 @Serializable data class RouteChatThread(val conversationId: Long, val title: String)
 @Serializable object RouteSettings
+@Serializable object RouteActivityLog
+@Serializable data class RouteArticleReader(val postId: Long, val title: String)
+@Serializable object RouteJurnal
+@Serializable object RouteMateri
+@Serializable object RouteNilai
+@Serializable object RouteSiswaBimbingan
+@Serializable object RouteChangePassword
+@Serializable object RouteMonitoringAbsensi
+@Serializable data class RouteDirectory(val type: String)
 @Serializable data class RoutePortalWeb(val title: String, val urlOrPath: String)
 
 @Composable
@@ -46,7 +64,6 @@ fun SmanBenNavHost(
     deepLinkTarget: Pair<String, String>? = null,
     onConsumeDeepLink: () -> Unit = {},
 ) {
-    // Handle instant 401 session expiration from anywhere in the app
     LaunchedEffect(sessionExpiredNotice) {
         if (!sessionExpiredNotice.isNullOrBlank()) {
             onConsumeExpiredNotice()
@@ -56,7 +73,6 @@ fun SmanBenNavHost(
         }
     }
 
-    // Handle notification tap or smanben://open/... deep links once inside authenticated flow
     LaunchedEffect(deepLinkTarget) {
         val (title, rawPath) = deepLinkTarget ?: return@LaunchedEffect
         val currentRoute = navController.currentBackStackEntry?.destination?.route.orEmpty()
@@ -65,9 +81,15 @@ fun SmanBenNavHost(
         onConsumeDeepLink()
         val p = rawPath.lowercase()
         when {
-            p.contains("absensi") && !p.contains("rekap") -> navController.navigate(RouteAttendance)
+            p.contains("absensi/rekap") -> navController.navigate(RouteAttendance(initialTab = 2))
+            p.contains("absensi") -> navController.navigate(RouteAttendance(initialTab = 0))
             p.contains("jadwal") -> navController.navigate(RouteAcademic)
             p.contains("guru-wali") -> navController.navigate(RouteGuruWali)
+            p.contains("bimbingan") -> navController.navigate(RouteSiswaBimbingan)
+            p.contains("jurnal") -> navController.navigate(RouteJurnal)
+            p.contains("materi") -> navController.navigate(RouteMateri)
+            p.contains("nilai") -> navController.navigate(RouteNilai)
+            p.contains("aktivitas") -> navController.navigate(RouteActivityLog)
             p.contains("perpustakaan") -> navController.navigate(RouteLibraryScan)
             p.isNotBlank() && p != "/app" -> navController.navigate(RoutePortalWeb(title.ifBlank { "Portal Sekolah" }, rawPath))
         }
@@ -137,19 +159,24 @@ fun SmanBenNavHost(
 
         composable<RouteDashboard> {
             DashboardScreen(
-                onOpenAttendance = { navController.navigate(RouteAttendance) },
+                onOpenAttendance = { tab -> navController.navigate(RouteAttendance(initialTab = tab)) },
                 onOpenGuruWali = { navController.navigate(RouteGuruWali) },
                 onOpenAcademic = { navController.navigate(RouteAcademic) },
                 onOpenLibraryScan = { navController.navigate(RouteLibraryScan) },
                 onOpenServices = { navController.navigate(RouteServices) },
                 onOpenRoleSwitcher = { navController.navigate(RouteRoleSelection) },
                 onOpenSettings = { navController.navigate(RouteSettings) },
-                onOpenChatThread = { convId, title ->
-                    navController.navigate(RouteChatThread(convId, title))
-                },
-                onOpenInPortal = { title, urlOrPath ->
-                    navController.navigate(RoutePortalWeb(title, urlOrPath))
-                },
+                onOpenChatThread = { convId, title -> navController.navigate(RouteChatThread(convId, title)) },
+                onOpenActivityLog = { navController.navigate(RouteActivityLog) },
+                onOpenArticleReader = { postId, title -> navController.navigate(RouteArticleReader(postId, title)) },
+                onOpenJurnal = { navController.navigate(RouteJurnal) },
+                onOpenMateri = { navController.navigate(RouteMateri) },
+                onOpenNilai = { navController.navigate(RouteNilai) },
+                onOpenSiswaBimbingan = { navController.navigate(RouteSiswaBimbingan) },
+                onOpenChangePassword = { navController.navigate(RouteChangePassword) },
+                onOpenMonitoringAbsensi = { navController.navigate(RouteMonitoringAbsensi) },
+                onOpenDirectory = { type -> navController.navigate(RouteDirectory(type)) },
+                onOpenInPortal = { title, urlOrPath -> navController.navigate(RoutePortalWeb(title, urlOrPath)) },
                 onLoggedOut = {
                     navController.navigate(RouteLogin()) {
                         popUpTo(0) { inclusive = true }
@@ -158,11 +185,11 @@ fun SmanBenNavHost(
             )
         }
 
-        composable<RouteAttendance> {
+        composable<RouteAttendance> { entry ->
+            val args = entry.toRoute<RouteAttendance>()
             AttendanceScreen(
-                onOpenFullRekap = { path ->
-                    navController.navigate(RoutePortalWeb("Rekap Presensi", path))
-                },
+                initialTab = args.initialTab,
+                onOpenFullRekap = { path -> navController.navigate(RoutePortalWeb("Rekap Presensi", path)) },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -170,7 +197,12 @@ fun SmanBenNavHost(
         composable<RouteAcademic> {
             AcademicOverviewScreen(
                 onOpenInPortal = { title, path ->
-                    navController.navigate(RoutePortalWeb(title, path))
+                    val p = path.lowercase()
+                    when {
+                        p.contains("/jurnal") -> navController.navigate(RouteJurnal)
+                        p.contains("/materi") -> navController.navigate(RouteMateri)
+                        else -> navController.navigate(RoutePortalWeb(title, path))
+                    }
                 },
                 onBack = { navController.popBackStack() },
             )
@@ -178,9 +210,7 @@ fun SmanBenNavHost(
 
         composable<RouteGuruWali> {
             GuruWaliScreen(
-                onOpenStudentDetail = { siswaId, nama ->
-                    navController.navigate(RouteGuruWaliDetail(siswaId, nama))
-                },
+                onOpenStudentDetail = { siswaId, nama -> navController.navigate(RouteGuruWaliDetail(siswaId, nama)) },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -195,16 +225,12 @@ fun SmanBenNavHost(
         }
 
         composable<RouteLibraryScan> {
-            LibraryScanScreen(
-                onBack = { navController.popBackStack() },
-            )
+            LibraryScanScreen(onBack = { navController.popBackStack() })
         }
 
         composable<RouteServices> {
             SchoolServicesScreen(
-                onOpenInPortal = { title, url ->
-                    navController.navigate(RoutePortalWeb(title, url))
-                },
+                onOpenInPortal = { title, url -> navController.navigate(RoutePortalWeb(title, url)) },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -219,9 +245,49 @@ fun SmanBenNavHost(
         }
 
         composable<RouteSettings> {
-            SettingsScreen(
+            SettingsScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<RouteActivityLog> {
+            ActivityLogScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<RouteArticleReader> { entry ->
+            val args = entry.toRoute<RouteArticleReader>()
+            ArticleReaderScreen(
+                postId = args.postId,
+                fallbackTitle = args.title,
                 onBack = { navController.popBackStack() },
             )
+        }
+
+        composable<RouteJurnal> {
+            JurnalScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<RouteMateri> {
+            MateriScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<RouteNilai> {
+            NilaiScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<RouteSiswaBimbingan> {
+            SiswaBimbinganScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<RouteChangePassword> {
+            ChangePasswordScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<RouteMonitoringAbsensi> {
+            MonitoringAbsensiScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<RouteDirectory> { entry ->
+            val args = entry.toRoute<RouteDirectory>()
+            DirectoryScreen(type = args.type, onBack = { navController.popBackStack() })
         }
 
         composable<RoutePortalWeb> { entry ->

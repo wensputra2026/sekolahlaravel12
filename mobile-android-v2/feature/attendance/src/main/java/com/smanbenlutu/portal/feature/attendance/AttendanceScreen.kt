@@ -262,6 +262,7 @@ class AttendanceViewModel @Inject constructor(
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun AttendanceScreen(
+    initialTab: Int = 0,
     onOpenFullRekap: (path: String) -> Unit,
     onBack: () -> Unit,
     viewModel: AttendanceViewModel = hiltViewModel(),
@@ -271,7 +272,10 @@ fun AttendanceScreen(
     val activeRole by viewModel.activeRole.collectAsStateWithLifecycle()
     val isSiswa = activeRole.equals("siswa", ignoreCase = true)
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
+    LaunchedEffect(initialTab) {
+        if (initialTab == 2) viewModel.loadMonthRekap(state.selectedMonth)
+    }
     var jenis by remember { mutableStateOf("Masuk") }
     var manualStatus by remember { mutableStateOf("Izin") }
     var manualNote by remember { mutableStateOf("") }

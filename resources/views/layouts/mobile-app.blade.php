@@ -32,6 +32,9 @@
     </script>
 </head>
 <body class="font-outfit antialiased text-gray-900 dark:text-white bg-slate-50 dark:bg-gray-950 selection:bg-warning-200 selection:text-gray-950">
+    @php
+        $isMobileV2Native = str_contains((string) request()->userAgent(), 'SMANBenlutuMobile/2.0');
+    @endphp
     <div x-data="{
             isOffline: !navigator.onLine,
             navigating: false,
@@ -50,7 +53,7 @@
                 });
             }
         }"
-         class="min-h-screen w-full bg-slate-50 dark:bg-gray-950 relative pb-24">
+         class="min-h-screen w-full bg-slate-50 dark:bg-gray-950 relative {{ $isMobileV2Native ? 'pb-6' : 'pb-24' }}">
 
         {{-- Top Gold Shimmer Progress Bar on Navigation --}}
         <div x-show="navigating" x-cloak
@@ -70,8 +73,10 @@
             </button>
         </div>
 
-        {{-- Instant In-App APK Update Banner & Modal (works on all APK versions) --}}
-        <x-mobile.apk-update-guard />
+        {{-- Instant In-App APK Update Banner & Modal (Legacy v1 APK only) --}}
+        @if(!$isMobileV2Native)
+            <x-mobile.apk-update-guard />
+        @endif
 
         @yield('mobile_content')
 
@@ -84,7 +89,8 @@
             </div>
         </div>
 
-        {{-- Fixed 4-Tab Bottom Bar Responsive (Navy & Gold Active Indicator) --}}
+        {{-- Fixed 4-Tab Bottom Bar Responsive (Legacy v1 APK / Web Mobile only — hidden in Native v2.0) --}}
+        @if(!$isMobileV2Native)
         <nav aria-label="Navigasi Aplikasi Mobile"
              class="fixed inset-x-0 bottom-0 z-9999 w-full border-t border-gray-200/90 bg-white/95 backdrop-blur-lg shadow-[0_-6px_24px_rgba(7,27,77,0.08)] dark:border-gray-800 dark:bg-gray-900/95 pb-[env(safe-area-inset-bottom)]">
             <div class="mx-auto max-w-3xl grid grid-cols-4 h-16">
@@ -133,6 +139,7 @@
                 @endforeach
             </div>
         </nav>
+        @endif
     </div>
 
     <x-common.toast />

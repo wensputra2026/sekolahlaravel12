@@ -77,3 +77,25 @@ interface ChatRepository {
     suspend fun fetchMessages(conversationId: Long, afterId: Long = 0L): AppResult<List<ChatMessage>>
     suspend fun sendMessage(conversationId: Long, body: String): AppResult<ChatMessage>
 }
+
+interface PortalModulesRepository {
+    suspend fun fetchActivityLogs(category: String = "", query: String = ""): AppResult<ActivityLogFeed>
+    suspend fun fetchArticleDetail(id: Long): AppResult<ArticleDetail>
+    suspend fun fetchJurnal(): AppResult<JurnalFeed>
+    suspend fun createJurnal(
+        guruMapelId: Long?,
+        tanggal: String,
+        jamMulai: String?,
+        jamSelesai: String?,
+        tempatKegiatan: String,
+        materi: String,
+        metode: String?,
+        catatan: String?,
+    ): AppResult<String>
+    suspend fun fetchMateri(query: String = ""): AppResult<List<MateriItem>>
+    suspend fun fetchNilai(): AppResult<NilaiFeed>
+    suspend fun fetchSiswaBimbingan(): AppResult<SiswaBimbinganFeed>
+    suspend fun changePassword(currentPassword: String, newPassword: String, confirmPassword: String): AppResult<String>
+    suspend fun fetchMonitoringAbsensi(tanggal: String = "", target: String = "all"): AppResult<MonitoringAbsensiFeed>
+    suspend fun fetchDirectory(type: String, query: String = ""): AppResult<DirectoryFeed>
+}

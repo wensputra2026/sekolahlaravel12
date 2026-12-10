@@ -505,3 +505,166 @@ data class ChatSendRequest(
 data class ChatSendResponseDto(
     val message: ChatMessageDto? = null,
 )
+
+// Native Daily Modules v2 DTOs (Activity, Article Reader, Jurnal, Materi, Nilai, Bimbingan, Monitoring, Directory)
+@Serializable
+data class ActivityLogItemDto(
+    val id: Long = 0,
+    val action: String = "",
+    val description: String = "",
+    @SerialName("ip_address") val ipAddress: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+data class ActivityLogResponseDto(
+    val total: Int = 0,
+    val today: Int = 0,
+    val items: List<ActivityLogItemDto> = emptyList(),
+)
+
+@Serializable
+data class InformasiDetailDto(
+    val id: Long = 0,
+    val title: String = "",
+    val type: String = "berita",
+    @SerialName("date_label") val dateLabel: String = "",
+    @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("content_text") val contentText: String = "",
+    val url: String = "",
+)
+
+@Serializable
+data class JurnalItemDto(
+    val id: Long = 0,
+    val tanggal: String = "",
+    @SerialName("jam_mulai") val jamMulai: String = "",
+    @SerialName("jam_selesai") val jamSelesai: String = "",
+    @SerialName("tempat_kegiatan") val tempatKegiatan: String = "",
+    val materi: String = "",
+    val metode: String = "",
+    val catatan: String = "",
+    val mapel: String = "",
+    val kelas: String = "",
+    val guru: String = "",
+)
+
+@Serializable
+data class GuruMapelOptionDto(
+    val id: Long = 0,
+    val label: String = "",
+)
+
+@Serializable
+data class JurnalIndexResponseDto(
+    val items: List<JurnalItemDto> = emptyList(),
+    @SerialName("guru_mapel_options") val guruMapelOptions: List<GuruMapelOptionDto> = emptyList(),
+)
+
+@Serializable
+data class StoreJurnalRequest(
+    @SerialName("guru_mapel_id") val guruMapelId: Long? = null,
+    val tanggal: String,
+    @SerialName("jam_mulai") val jamMulai: String? = null,
+    @SerialName("jam_selesai") val jamSelesai: String? = null,
+    @SerialName("tempat_kegiatan") val tempatKegiatan: String,
+    val materi: String,
+    val metode: String? = null,
+    val catatan: String? = null,
+)
+
+@Serializable
+data class MateriItemDto(
+    val id: Long = 0,
+    val judul: String = "",
+    val mapel: String = "",
+    val guru: String = "",
+    val kelas: String = "",
+    @SerialName("deskripsi_text") val deskripsiText: String = "",
+    @SerialName("file_url") val fileUrl: String? = null,
+    @SerialName("link_url") val linkUrl: String? = null,
+    @SerialName("date_label") val dateLabel: String = "",
+)
+
+@Serializable
+data class MateriResponseDto(
+    val items: List<MateriItemDto> = emptyList(),
+)
+
+@Serializable
+data class NilaiItemDto(
+    val id: Long = 0,
+    val mapel: String = "",
+    val judul: String = "",
+    val jenis: String = "",
+    val nilai: Double? = null,
+    val status: String = "",
+    val tanggal: String = "",
+    val guru: String = "",
+    @SerialName("kode_tp") val kodeTp: String = "",
+)
+
+@Serializable
+data class NilaiResponseDto(
+    @SerialName("total_asesmen") val totalAsesmen: Int = 0,
+    @SerialName("rata_rata") val rataRata: Double = 0.0,
+    @SerialName("remedial_count") val remedialCount: Int = 0,
+    val items: List<NilaiItemDto> = emptyList(),
+)
+
+@Serializable
+data class SiswaBimbinganGuruDto(
+    val id: Long = 0,
+    val nama: String = "",
+    val nip: String? = null,
+    val nuptk: String? = null,
+    val hp: String? = null,
+)
+
+@Serializable
+data class SiswaBimbinganResponseDto(
+    @SerialName("guru_wali") val guruWali: SiswaBimbinganGuruDto? = null,
+    val notes: List<CatatanNoteDto> = emptyList(),
+    @SerialName("total_poin_tata_tertib") val totalPoinTataTertib: Int = 0,
+)
+
+@Serializable
+data class ChangePasswordRequest(
+    @SerialName("current_password") val currentPassword: String,
+    @SerialName("new_password") val newPassword: String,
+    @SerialName("new_password_confirmation") val newPasswordConfirmation: String,
+)
+
+@Serializable
+data class MonitoringAbsensiItemDto(
+    val id: Long = 0,
+    val nama: String = "",
+    val tipe: String = "",
+    val jenis: String = "",
+    val status: String = "",
+    val jam: String = "",
+    @SerialName("status_konfirmasi") val statusKonfirmasi: String = "",
+)
+
+@Serializable
+data class MonitoringAbsensiResponseDto(
+    val tanggal: String = "",
+    @SerialName("gtk_count") val gtkCount: Int = 0,
+    @SerialName("siswa_count") val siswaCount: Int = 0,
+    val items: List<MonitoringAbsensiItemDto> = emptyList(),
+)
+
+@Serializable
+data class DirectoryItemDto(
+    val id: Long = 0,
+    val nama: String = "",
+    val kode: String = "",
+    val sub: String = "",
+    val kontak: String = "",
+)
+
+@Serializable
+data class DirectoryResponseDto(
+    val total: Int = 0,
+    val items: List<DirectoryItemDto> = emptyList(),
+)

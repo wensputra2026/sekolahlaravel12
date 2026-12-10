@@ -270,3 +270,120 @@ data class ChatMessage(
     val time: String,
     val dateLabel: String,
 )
+
+data class ActivityLogEntry(
+    val id: Long,
+    val action: String,
+    val description: String,
+    val ipAddress: String,
+    val createdAt: String,
+)
+
+data class ActivityLogFeed(
+    val total: Int,
+    val today: Int,
+    val items: List<ActivityLogEntry>,
+)
+
+data class ArticleDetail(
+    val id: Long,
+    val title: String,
+    val type: String,
+    val dateLabel: String,
+    val imageUrl: String?,
+    val contentText: String,
+    val url: String,
+)
+
+data class JurnalEntry(
+    val id: Long,
+    val tanggal: String,
+    val jamMulai: String,
+    val jamSelesai: String,
+    val tempatKegiatan: String,
+    val materi: String,
+    val metode: String,
+    val catatan: String,
+    val mapel: String,
+    val kelas: String,
+    val guru: String,
+)
+
+data class GuruMapelOption(
+    val id: Long,
+    val label: String,
+)
+
+data class JurnalFeed(
+    val items: List<JurnalEntry>,
+    val guruMapelOptions: List<GuruMapelOption>,
+)
+
+data class MateriItem(
+    val id: Long,
+    val judul: String,
+    val mapel: String,
+    val guru: String,
+    val kelas: String,
+    val deskripsiText: String,
+    val fileUrl: String?,
+    val linkUrl: String?,
+    val dateLabel: String,
+)
+
+data class NilaiItem(
+    val id: Long,
+    val mapel: String,
+    val judul: String,
+    val jenis: String,
+    val nilai: Double?,
+    val status: String,
+    val tanggal: String,
+    val guru: String,
+    val kodeTp: String,
+)
+
+data class NilaiFeed(
+    val totalAsesmen: Int,
+    val rataRata: Double,
+    val remedialCount: Int,
+    val items: List<NilaiItem>,
+)
+
+data class SiswaBimbinganFeed(
+    val guruWaliNama: String?,
+    val guruWaliNip: String?,
+    val guruWaliHp: String?,
+    val totalPoinTataTertib: Int,
+    val notes: List<CatatanNote>,
+)
+
+data class MonitoringAbsensiItem(
+    val id: Long,
+    val nama: String,
+    val tipe: String,
+    val jenis: String,
+    val status: String,
+    val jam: String,
+    val statusKonfirmasi: String,
+)
+
+data class MonitoringAbsensiFeed(
+    val tanggal: String,
+    val gtkCount: Int,
+    val siswaCount: Int,
+    val items: List<MonitoringAbsensiItem>,
+)
+
+data class DirectoryItem(
+    val id: Long,
+    val nama: String,
+    val kode: String,
+    val sub: String,
+    val kontak: String,
+)
+
+data class DirectoryFeed(
+    val total: Int,
+    val items: List<DirectoryItem>,
+)

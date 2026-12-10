@@ -768,3 +768,169 @@ class ChatRepositoryImpl @Inject constructor(
         )
     }
 }
+
+@Singleton
+class PortalModulesRepositoryImpl @Inject constructor(
+    private val api: SmanBenApiService,
+) : PortalModulesRepository {
+
+    override suspend fun fetchActivityLogs(category: String, query: String): AppResult<ActivityLogFeed> {
+        return runCatching {
+            val res = api.activityLogs(category = category, query = query.trim())
+            val d = res.data ?: ActivityLogResponseDto()
+            ActivityLogFeed(
+                total = d.total,
+                today = d.today,
+                items = d.items.map { ActivityLogEntry(it.id, it.action, it.description, it.ipAddress, it.createdAt) },
+            )
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat riwayat aktivitas."), it) },
+        )
+    }
+
+    override suspend fun fetchArticleDetail(id: Long): AppResult<ArticleDetail> {
+        return runCatching {
+            val res = api.informasiDetail(id)
+            val d = res.data ?: error(res.message.ifBlank { "Artikel tidak ditemukan." })
+            ArticleDetail(d.id, d.title, d.type, d.dateLabel, d.imageUrl, d.contentText, d.url)
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat isi informasi."), it) },
+        )
+    }
+
+    override suspend fun fetchJurnal(): AppResult<JurnalFeed> {
+        return runCatching {
+            val res = api.jurnalList()
+            val d = res.data ?: JurnalIndexResponseDto()
+            JurnalFeed(
+                items = d.items.map {
+                    JurnalEntry(it.id, it.tanggal, it.jamMulai, it.jamSelesai, it.tempatKegiatan, it.materi, it.metode, it.catatan, it.mapel, it.kelas, it.guru)
+                },
+                guruMapelOptions = d.guruMapelOptions.map { GuruMapelOption(it.id, it.label) },
+            )
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat jurnal mengajar."), it) },
+        )
+    }
+
+    override suspend fun createJurnal(
+        guruMapelId: Long?,
+        tanggal: String,
+        jamMulai: String?,
+        jamSelesai: String?,
+        tempatKegiatan: String,
+        materi: String,
+        metode: String?,
+        catatan: String?,
+    ): AppResult<String> {
+        return runCatching {
+            val res = api.jurnalStore(
+                StoreJurnalRequest(
+                    guruMapelId = guruMapelId,
+                    tanggal = tanggal,
+                    jamMulai = jamMulai?.trim()?.ifBlank { null },
+                    jamSelesai = jamSelesai?.trim()?.ifBlank { null },
+                    tempatKegiatan = tempatKegiatan.trim(),
+                    materi = materi.trim(),
+                    metode = metode?.trim()?.ifBlank { null },
+                    catatan = catatan?.trim()?.ifBlank { null },
+                )
+            )
+            res.message.ifBlank { "Jurnal mengajar berhasil disimpan." }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal menyimpan jurnal mengajar."), it) },
+        )
+    }
+
+    override suspend fun fetchMateri(query: String): AppResult<List<MateriItem>> {
+        return runCatching {
+            val res = api.materiList(query.trim())
+            res.data?.items.orEmpty().map {
+                MateriItem(it.id, it.judul, it.mapel, it.guru, it.kelas, it.deskripsiText, it.fileUrl, it.linkUrl, it.dateLabel)
+            }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat materi belajar."), it) },
+        )
+    }
+
+    override suspend fun fetchNilai(): AppResult<NilaiFeed> {
+        return runCatching {
+            val res = api.nilaiList()
+            val d = res.data ?: NilaiResponseDto()
+            NilaiFeed(
+                totalAsesmen = d.totalAsesmen,
+                rataRata = d.rataRata,
+                remedialCount = d.remedialCount,
+                items = d.items.map { NilaiItem(it.id, it.mapel, it.judul, it.jenis, it.nilai, it.status, it.tanggal, it.guru, it.kodeTp) },
+            )
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat nilai asesmen."), it) },
+        )
+    }
+
+    override suspend fun fetchSiswaBimbingan(): AppResult<SiswaBimbinganFeed> {
+        return runCatching {
+            val res = api.siswaBimbingan()
+            val d = res.data ?: SiswaBimbinganResponseDto()
+            SiswaBimbinganFeed(
+                guruWaliNama = d.guruWali?.nama,
+                guruWaliNip = d.guruWali?.nip ?: d.guruWali?.nuptk,
+                guruWaliHp = d.guruWali?.hp,
+                totalPoinTataTertib = d.totalPoinTataTertib,
+                notes = d.notes.map {
+                    CatatanNote(it.id, it.tanggal, it.tugasKe, it.topik, it.permasalahan, it.solusiTindakan, it.statusTindakLanjut, it.namaGuruWali, it.namaProgramPrioritas)
+                },
+            )
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat data bimbingan."), it) },
+        )
+    }
+
+    override suspend fun changePassword(currentPassword: String, newPassword: String, confirmPassword: String): AppResult<String> {
+        return runCatching {
+            val res = api.changePassword(ChangePasswordRequest(currentPassword, newPassword, confirmPassword))
+            if (!res.success) error(res.message.ifBlank { "Gagal mengubah kata sandi." })
+            res.message.ifBlank { "Kata sandi berhasil diperbarui." }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mengubah kata sandi."), it) },
+        )
+    }
+
+    override suspend fun fetchMonitoringAbsensi(tanggal: String, target: String): AppResult<MonitoringAbsensiFeed> {
+        return runCatching {
+            val res = api.monitoringAbsensi(tanggal = tanggal, target = target)
+            val d = res.data ?: MonitoringAbsensiResponseDto()
+            MonitoringAbsensiFeed(
+                tanggal = d.tanggal,
+                gtkCount = d.gtkCount,
+                siswaCount = d.siswaCount,
+                items = d.items.map { MonitoringAbsensiItem(it.id, it.nama, it.tipe, it.jenis, it.status, it.jam, it.statusKonfirmasi) },
+            )
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat monitoring absensi."), it) },
+        )
+    }
+
+    override suspend fun fetchDirectory(type: String, query: String): AppResult<DirectoryFeed> {
+        return runCatching {
+            val res = api.directory(type = type, query = query.trim())
+            val d = res.data ?: DirectoryResponseDto()
+            DirectoryFeed(
+                total = d.total,
+                items = d.items.map { DirectoryItem(it.id, it.nama, it.kode, it.sub, it.kontak) },
+            )
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat direktori data."), it) },
+        )
+    }
+}

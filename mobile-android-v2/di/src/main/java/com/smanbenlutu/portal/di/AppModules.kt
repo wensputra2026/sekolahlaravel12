@@ -13,12 +13,14 @@ import com.smanbenlutu.portal.data.repository.ChatRepositoryImpl
 import com.smanbenlutu.portal.data.repository.DashboardRepositoryImpl
 import com.smanbenlutu.portal.data.repository.GuruWaliRepositoryImpl
 import com.smanbenlutu.portal.data.repository.PerpustakaanRepositoryImpl
+import com.smanbenlutu.portal.data.repository.PortalModulesRepositoryImpl
 import com.smanbenlutu.portal.domain.repository.AttendanceRepository
 import com.smanbenlutu.portal.domain.repository.AuthRepository
 import com.smanbenlutu.portal.domain.repository.ChatRepository
 import com.smanbenlutu.portal.domain.repository.DashboardRepository
 import com.smanbenlutu.portal.domain.repository.GuruWaliRepository
 import com.smanbenlutu.portal.domain.repository.PerpustakaanRepository
+import com.smanbenlutu.portal.domain.repository.PortalModulesRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -129,4 +131,7 @@ abstract class RepositoryBindingsModule {
 
     @Binds
     abstract fun bindChatRepo(impl: ChatRepositoryImpl): ChatRepository
+
+    @Binds
+    abstract fun bindPortalModulesRepo(impl: PortalModulesRepositoryImpl): PortalModulesRepository
 }
