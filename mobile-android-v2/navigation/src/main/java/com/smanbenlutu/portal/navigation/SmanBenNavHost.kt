@@ -22,6 +22,8 @@ import com.smanbenlutu.portal.feature.dashboard.JurnalScreen
 import com.smanbenlutu.portal.feature.dashboard.MateriScreen
 import com.smanbenlutu.portal.feature.dashboard.MonitoringAbsensiScreen
 import com.smanbenlutu.portal.feature.dashboard.NilaiScreen
+import com.smanbenlutu.portal.feature.dashboard.PerangkatScreen
+import com.smanbenlutu.portal.feature.dashboard.RemedialScreen
 import com.smanbenlutu.portal.feature.dashboard.SettingsScreen
 import com.smanbenlutu.portal.feature.dashboard.SiswaBimbinganScreen
 import com.smanbenlutu.portal.feature.guruwali.GuruWaliDetailScreen
@@ -49,6 +51,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class RouteArticleReader(val postId: Long, val title: String)
 @Serializable object RouteJurnal
 @Serializable object RouteMateri
+@Serializable object RouteRemedial
+@Serializable object RoutePerangkat
 @Serializable object RouteNilai
 @Serializable object RouteSiswaBimbingan
 @Serializable object RouteChangePassword
@@ -88,8 +92,10 @@ fun SmanBenNavHost(
             p.contains("bimbingan") -> navController.navigate(RouteSiswaBimbingan)
             p.contains("jurnal") -> navController.navigate(RouteJurnal)
             p.contains("materi") -> navController.navigate(RouteMateri)
+            p.contains("remedial") -> navController.navigate(RouteRemedial)
+            p.contains("perangkat") -> navController.navigate(RoutePerangkat)
             p.contains("nilai") -> navController.navigate(RouteNilai)
-            p.contains("aktivitas") -> navController.navigate(RouteActivityLog)
+            p.contains("aktivitas") || p.contains("activity") -> navController.navigate(RouteActivityLog)
             p.contains("perpustakaan") -> navController.navigate(RouteLibraryScan)
             p.isNotBlank() && p != "/app" -> navController.navigate(RoutePortalWeb(title.ifBlank { "Portal Sekolah" }, rawPath))
         }
@@ -171,6 +177,8 @@ fun SmanBenNavHost(
                 onOpenArticleReader = { postId, title -> navController.navigate(RouteArticleReader(postId, title)) },
                 onOpenJurnal = { navController.navigate(RouteJurnal) },
                 onOpenMateri = { navController.navigate(RouteMateri) },
+                onOpenRemedial = { navController.navigate(RouteRemedial) },
+                onOpenPerangkat = { navController.navigate(RoutePerangkat) },
                 onOpenNilai = { navController.navigate(RouteNilai) },
                 onOpenSiswaBimbingan = { navController.navigate(RouteSiswaBimbingan) },
                 onOpenChangePassword = { navController.navigate(RouteChangePassword) },
@@ -267,6 +275,14 @@ fun SmanBenNavHost(
 
         composable<RouteMateri> {
             MateriScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<RouteRemedial> {
+            RemedialScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<RoutePerangkat> {
+            PerangkatScreen(onBack = { navController.popBackStack() })
         }
 
         composable<RouteNilai> {

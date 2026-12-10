@@ -57,6 +57,8 @@ fun DashboardScreen(
     onOpenArticleReader: (postId: Long, title: String) -> Unit,
     onOpenJurnal: () -> Unit,
     onOpenMateri: () -> Unit,
+    onOpenRemedial: () -> Unit,
+    onOpenPerangkat: () -> Unit,
     onOpenNilai: () -> Unit,
     onOpenSiswaBimbingan: () -> Unit,
     onOpenChangePassword: () -> Unit,
@@ -94,9 +96,11 @@ fun DashboardScreen(
             p.endsWith("/gtk/guru-wali") -> onOpenGuruWali()
             p.endsWith("/siswa/bimbingan") || p.endsWith("/siswa/bk") -> onOpenSiswaBimbingan()
             p.endsWith("/gtk/jurnal") || p.endsWith("/admin/jurnal") -> onOpenJurnal()
-            p.endsWith("/gtk/materi") || p.endsWith("/siswa/materi") -> onOpenMateri()
+            p.endsWith("/gtk/materi") || p.endsWith("/siswa/materi") || p.endsWith("/admin/materi") -> onOpenMateri()
+            p.endsWith("/gtk/remedial") -> onOpenRemedial()
+            p.endsWith("/gtk/perangkat") -> onOpenPerangkat()
             p.endsWith("/siswa/nilai") -> onOpenNilai()
-            p.endsWith("/gtk/aktivitas") || p.endsWith("/siswa/aktivitas") || p.endsWith("/app/aktivitas") -> onOpenActivityLog()
+            p.endsWith("/admin/activity") || p.endsWith("/gtk/aktivitas") || p.endsWith("/siswa/aktivitas") || p.endsWith("/app/aktivitas") -> onOpenActivityLog()
             p.endsWith("/admin/absensi/logs") || p.endsWith("/gtk/kepala-sekolah/monitoring-absensi") || p.endsWith("/gtk/tata-usaha/rekap-absen-gtk") || p.endsWith("/gtk/wali-kelas/rekap-harian") -> onOpenMonitoringAbsensi()
             p.endsWith("/admin/master/gtk") -> onOpenDirectory("gtk")
             p.endsWith("/admin/master/siswa") -> onOpenDirectory("siswa")
@@ -935,51 +939,45 @@ private fun InformasiTab(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onOpenPost(post) },
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(SmanSpacing.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
-                        ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             if (!post.imageUrl.isNullOrBlank()) {
                                 AsyncImage(
                                     model = post.imageUrl,
                                     contentDescription = post.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(72.dp)
-                                        .clip(RoundedCornerShape(SmanRadius.md)),
+                                        .fillMaxWidth()
+                                        .height(164.dp),
                                 )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(54.dp)
-                                        .clip(RoundedCornerShape(SmanRadius.md))
-                                        .background(SmanBenColors.AccentBlueSoft),
-                                    contentAlignment = Alignment.Center,
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(SmanSpacing.md),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
                                 ) {
-                                    Icon(
-                                        imageVector = when (selectedSegment) {
-                                            1 -> Icons.Rounded.Campaign
-                                            2 -> Icons.Rounded.Event
-                                            else -> Icons.Rounded.Newspaper
+                                    StatusPill(
+                                        text = when (selectedSegment) {
+                                            1 -> "Pengumuman"
+                                            2 -> "Agenda"
+                                            else -> "Berita"
                                         },
-                                        contentDescription = null,
-                                        tint = SmanBenColors.AccentBlue,
+                                        containerColor = SmanBenColors.AccentBlueSoft,
+                                        contentColor = SmanBenColors.AccentBlue,
+                                    )
+                                    Text(
+                                        text = post.dateLabel.ifBlank { "SMAN Benlutu" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = post.dateLabel.ifBlank { "SMAN Benlutu" },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SmanBenColors.AccentBlue,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
                                 Text(
                                     text = post.title,
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,

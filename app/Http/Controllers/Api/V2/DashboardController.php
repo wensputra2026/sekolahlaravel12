@@ -245,21 +245,35 @@ class DashboardController extends Controller
 
     public function informasi(): JsonResponse
     {
-        $payload = Cache::remember('api_v2_informasi_feed_v2', 120, function () {
+        $payload = Cache::remember('api_v2_informasi_feed_v3', 120, function () {
             $berita = [];
             $pengumuman = [];
             $agendas = [];
 
             if (Schema::hasTable('posts')) {
                 $resolveImage = static function ($post): ?string {
-                    $raw = trim((string) ($post->image ?? $post->thumbnail ?? $post->featured_image ?? ''));
+                    $raw = trim((string) ($post->thumbnail ?? $post->image ?? $post->featured_image ?? ''));
+                    if ($raw === '' && !empty($post->content)) {
+                        if (preg_match('/<img[^>]+src=["\']([^"\']+)["\']/i', (string) $post->content, $m)) {
+                            $raw = trim((string) $m[1]);
+                        }
+                    }
                     if ($raw === '') {
                         return null;
                     }
                     if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
                         return $raw;
                     }
-                    return url(ltrim($raw, '/'));
+                    $clean = ltrim($raw, '/');
+                    if (str_starts_with($clean, 'uploads/')) {
+                        return url($clean);
+                    }
+                    foreach (['uploads/posts/' . $clean, 'uploads/images/' . $clean, 'uploads/content/' . $clean, $clean] as $cand) {
+                        if (is_file(public_path($cand))) {
+                            return url($cand);
+                        }
+                    }
+                    return url('uploads/posts/' . $clean);
                 };
 
                 $berita = DB::table('posts')

@@ -97,10 +97,99 @@ class ApiDtosDeserializationTest {
         assertEquals(1, nilaiEnv.data?.items?.size)
 
         val actJson = """
-            {"success":true,"message":"OK","data":{"total":10,"today":2,"items":[{"id":5,"action":"login","description":"Masuk via Mobile 2.0","ip_address":"127.0.0.1","created_at":"2026-12-10 09:00:00"}]}}
+            {"success":true,"message":"OK","data":{"total":10,"today":2,"is_admin_scope":true,"items":[{"id":5,"action":"login","actor_name":"Wens Putra","description":"Masuk via Mobile 2.0","ip_address":"127.0.0.1","created_at":"2026-12-10 09:00:00"}]}}
         """.trimIndent()
         val actEnv = json.decodeFromString<ApiEnvelope<ActivityLogResponseDto>>(actJson)
         assertEquals(10, actEnv.data?.total)
+        assertEquals(true, actEnv.data?.isAdminScope)
+        assertEquals("Wens Putra", actEnv.data?.items?.first()?.actorName)
         assertEquals("login", actEnv.data?.items?.first()?.action)
+    }
+
+    @Test
+    fun `jurnal, materi, remedial, and perangkat payloads deserialize cleanly`() {
+        val jurnalJson = """
+            {
+              "success": true,
+              "message": "OK",
+              "data": {
+                "items": [
+                  {
+                    "id": 91,
+                    "tanggal": "2026-12-10",
+                    "jam_mulai": "07:15",
+                    "jam_selesai": "08:45",
+                    "tempat_kegiatan": "Di Dalam Kelas",
+                    "materi": "Bab 1",
+                    "metode": "Diskusi",
+                    "catatan": "",
+                    "mapel": "Pendidikan Agama Katolik",
+                    "kelas": "X Merdeka 1",
+                    "guru": "Pak Wens",
+                    "tp_kode": "TP.10.1",
+                    "kehadiran_summary": "H:12 • S:1"
+                  }
+                ],
+                "guru_mapel_options": [
+                  {
+                    "id": 44,
+                    "label": "X Merdeka 1 • Pendidikan Agama Katolik",
+                    "tps": [{"id": 3, "label": "TP.10.1 — Memahami..."}],
+                    "students": [{"id": 101, "nama": "Maria Goreti"}]
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val jurnalEnv = json.decodeFromString<ApiEnvelope<JurnalIndexResponseDto>>(jurnalJson)
+        assertEquals("TP.10.1", jurnalEnv.data?.items?.first()?.tpKode)
+        assertEquals(1, jurnalEnv.data?.guruMapelOptions?.first()?.tps?.size)
+        assertEquals("Maria Goreti", jurnalEnv.data?.guruMapelOptions?.first()?.students?.first()?.nama)
+
+        val materiJson = """
+            {
+              "success": true,
+              "message": "OK",
+              "data": {
+                "can_create": true,
+                "default_semester": "Ganjil",
+                "mapel_options": [{"id": 7, "label": "Informatika"}],
+                "kelas_options": [{"value": "tingkat:X", "label": "Semua Kelas Tingkat X"}],
+                "items": [{"id": 12, "judul": "Algoritma", "mapel": "Informatika", "guru": "Pak A", "kelas": "X Merdeka 1", "deskripsi_text": "Ringkasan", "date_label": "10 Des 2026"}]
+              }
+            }
+        """.trimIndent()
+        val materiEnv = json.decodeFromString<ApiEnvelope<MateriResponseDto>>(materiJson)
+        assertEquals(true, materiEnv.data?.canCreate)
+        assertEquals("tingkat:X", materiEnv.data?.kelasOptions?.first()?.value)
+
+        val remedialJson = """
+            {
+              "success": true,
+              "message": "OK",
+              "data": {
+                "items": [{"id": 5, "siswa": "Yohanes", "kelas": "XI Merdeka 1", "mapel": "Matematika", "jenis": "Remedial", "bentuk_kegiatan": "Tes Ulang", "nilai_awal": 60.0, "nilai_hasil": 82.0, "tanggal": "2026-12-10"}],
+                "penilaian_options": [{"id": 88, "label": "Yohanes (XI Merdeka 1) • Matematika • Nilai: 60"}]
+              }
+            }
+        """.trimIndent()
+        val remedialEnv = json.decodeFromString<ApiEnvelope<RemedialResponseDto>>(remedialJson)
+        assertEquals(82.0, remedialEnv.data?.items?.first()?.nilaiHasil ?: 0.0, 0.01)
+        assertEquals(88L, remedialEnv.data?.penilaianOptions?.first()?.id)
+
+        val perangkatJson = """
+            {
+              "success": true,
+              "message": "OK",
+              "data": {
+                "perangkat": [{"id": 21, "jenis_perangkat": "Modul Ajar / RPP", "status": "Disetujui", "catatan_verifikasi": "Lengkap", "link_url": "https://drive.google.com/file/d/abc", "tanggal": "2026-12-10"}],
+                "pendukung": [{"id": 9, "jenis": "SK Mengajar", "nama": "SK Pembagian Tugas", "link_url": "https://smanben.sch.id/uploads/sk.pdf", "tanggal": "2026-12-10"}],
+                "standard_types": ["ATP / Alur Tujuan Pembelajaran", "Modul Ajar / RPP"]
+              }
+            }
+        """.trimIndent()
+        val perangkatEnv = json.decodeFromString<ApiEnvelope<PerangkatResponseDto>>(perangkatJson)
+        assertEquals("Disetujui", perangkatEnv.data?.perangkat?.first()?.status)
+        assertEquals(2, perangkatEnv.data?.standardTypes?.size)
     }
 }

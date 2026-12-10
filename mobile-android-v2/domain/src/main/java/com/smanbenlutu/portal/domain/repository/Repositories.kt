@@ -44,8 +44,11 @@ interface GuruWaliRepository {
         tanggal: String,
         topik: String,
         tugasKe: Int,
+        metode: String = "tatap_muka",
         permasalahan: String?,
         solusiTindakan: String?,
+        statusTindakLanjut: String = "selesai",
+        visibilitasSiswa: Boolean = true,
     ): AppResult<Long>
 }
 
@@ -79,11 +82,13 @@ interface ChatRepository {
 }
 
 interface PortalModulesRepository {
-    suspend fun fetchActivityLogs(category: String = "", query: String = ""): AppResult<ActivityLogFeed>
+    suspend fun fetchActivityLogs(category: String = "", scope: String = "", query: String = ""): AppResult<ActivityLogFeed>
     suspend fun fetchArticleDetail(id: Long): AppResult<ArticleDetail>
     suspend fun fetchJurnal(): AppResult<JurnalFeed>
     suspend fun createJurnal(
+        mode: String = "kbm",
         guruMapelId: Long?,
+        tujuanPembelajaranId: Long? = null,
         tanggal: String,
         jamMulai: String?,
         jamSelesai: String?,
@@ -91,8 +96,27 @@ interface PortalModulesRepository {
         materi: String,
         metode: String?,
         catatan: String?,
+        kehadiran: Map<String, String> = emptyMap(),
     ): AppResult<String>
-    suspend fun fetchMateri(query: String = ""): AppResult<List<MateriItem>>
+    suspend fun fetchMateri(query: String = ""): AppResult<MateriFeed>
+    suspend fun createMateri(
+        judul: String,
+        mataPelajaranId: Long,
+        kelasTarget: String,
+        semester: String,
+        linkUrl: String?,
+        deskripsi: String,
+    ): AppResult<String>
+    suspend fun fetchRemedial(): AppResult<RemedialFeed>
+    suspend fun createRemedial(
+        penilaianSiswaId: Long,
+        jenis: String,
+        bentukKegiatan: String,
+        nilaiHasil: Double,
+        tanggalPelaksanaan: String?,
+    ): AppResult<String>
+    suspend fun fetchPerangkat(): AppResult<PerangkatFeed>
+    suspend fun createPerangkat(jenisPerangkat: String, linkDrive: String): AppResult<String>
     suspend fun fetchNilai(): AppResult<NilaiFeed>
     suspend fun fetchSiswaBimbingan(): AppResult<SiswaBimbinganFeed>
     suspend fun changePassword(currentPassword: String, newPassword: String, confirmPassword: String): AppResult<String>

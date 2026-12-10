@@ -274,6 +274,7 @@ data class ChatMessage(
 data class ActivityLogEntry(
     val id: Long,
     val action: String,
+    val actorName: String,
     val description: String,
     val ipAddress: String,
     val createdAt: String,
@@ -282,6 +283,7 @@ data class ActivityLogEntry(
 data class ActivityLogFeed(
     val total: Int,
     val today: Int,
+    val isAdminScope: Boolean,
     val items: List<ActivityLogEntry>,
 )
 
@@ -307,11 +309,30 @@ data class JurnalEntry(
     val mapel: String,
     val kelas: String,
     val guru: String,
+    val tpKode: String,
+    val kehadiranSummary: String,
+)
+
+data class SimpleOption(
+    val id: Long,
+    val label: String,
+)
+
+data class StringOption(
+    val value: String,
+    val label: String,
+)
+
+data class RosterStudent(
+    val id: Long,
+    val nama: String,
 )
 
 data class GuruMapelOption(
     val id: Long,
     val label: String,
+    val tps: List<SimpleOption>,
+    val students: List<RosterStudent>,
 )
 
 data class JurnalFeed(
@@ -329,6 +350,54 @@ data class MateriItem(
     val fileUrl: String?,
     val linkUrl: String?,
     val dateLabel: String,
+)
+
+data class MateriFeed(
+    val canCreate: Boolean,
+    val defaultSemester: String,
+    val mapelOptions: List<SimpleOption>,
+    val kelasOptions: List<StringOption>,
+    val items: List<MateriItem>,
+)
+
+data class RemedialItem(
+    val id: Long,
+    val siswa: String,
+    val kelas: String,
+    val mapel: String,
+    val jenis: String,
+    val bentukKegiatan: String,
+    val nilaiAwal: Double?,
+    val nilaiHasil: Double?,
+    val tanggal: String,
+)
+
+data class RemedialFeed(
+    val items: List<RemedialItem>,
+    val penilaianOptions: List<SimpleOption>,
+)
+
+data class PerangkatItem(
+    val id: Long,
+    val jenisPerangkat: String,
+    val status: String,
+    val catatanVerifikasi: String,
+    val linkUrl: String?,
+    val tanggal: String,
+)
+
+data class PendukungItem(
+    val id: Long,
+    val jenis: String,
+    val nama: String,
+    val linkUrl: String?,
+    val tanggal: String,
+)
+
+data class PerangkatFeed(
+    val perangkat: List<PerangkatItem>,
+    val pendukung: List<PendukungItem>,
+    val standardTypes: List<String>,
 )
 
 data class NilaiItem(

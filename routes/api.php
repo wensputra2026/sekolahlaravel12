@@ -75,6 +75,11 @@ Route::prefix('v2')->group(function () {
         Route::get('/jurnal', [PortalModulesApiController::class, 'jurnalIndex']);
         Route::post('/jurnal', [PortalModulesApiController::class, 'jurnalStore'])->middleware('throttle:30,1');
         Route::get('/materi', [PortalModulesApiController::class, 'materi']);
+        Route::post('/materi', [PortalModulesApiController::class, 'materiStore'])->middleware('throttle:30,1');
+        Route::get('/remedial', [PortalModulesApiController::class, 'remedialIndex']);
+        Route::post('/remedial', [PortalModulesApiController::class, 'remedialStore'])->middleware('throttle:30,1');
+        Route::get('/perangkat', [PortalModulesApiController::class, 'perangkatIndex']);
+        Route::post('/perangkat', [PortalModulesApiController::class, 'perangkatStore'])->middleware('throttle:30,1');
         Route::get('/nilai', [PortalModulesApiController::class, 'nilai']);
         Route::post('/profile/password', [PortalModulesApiController::class, 'changePassword'])->middleware('throttle:10,1');
         Route::get('/monitoring/absensi', [PortalModulesApiController::class, 'monitoringAbsensi']);

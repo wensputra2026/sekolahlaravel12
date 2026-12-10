@@ -87,12 +87,27 @@ class GuruWaliViewModel @Inject constructor(
         tanggal: String,
         topik: String,
         tugasKe: Int,
+        metode: String,
         permasalahan: String,
         solusi: String,
+        statusTindakLanjut: String,
+        visibilitasSiswa: Boolean,
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, feedbackMessage = null) }
-            when (val res = repository.createCatatan(siswaId, tanggal, topik, tugasKe, permasalahan, solusi)) {
+            when (
+                val res = repository.createCatatan(
+                    siswaId = siswaId,
+                    tanggal = tanggal,
+                    topik = topik,
+                    tugasKe = tugasKe,
+                    metode = metode,
+                    permasalahan = permasalahan,
+                    solusiTindakan = solusi,
+                    statusTindakLanjut = statusTindakLanjut,
+                    visibilitasSiswa = visibilitasSiswa,
+                )
+            ) {
                 is AppResult.Success -> {
                     _uiState.update {
                         it.copy(

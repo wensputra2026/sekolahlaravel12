@@ -16,65 +16,104 @@ use Illuminate\Support\Str;
 
 /**
  * Native Mobile 2.0 endpoints for daily academic, profile, activity, article reader,
- * and administrative monitoring screens — eliminating unnecessary WebView fallbacks.
+ * remedial, perangkat pembelajaran, materi LMS, and administrative monitoring screens.
  */
 class PortalModulesApiController extends Controller
 {
     use ApiResponse;
 
+    private function resolvePostImageUrl(object $post): ?string
+    {
+        $raw = trim((string) ($post->thumbnail ?? $post->image ?? $post->featured_image ?? ''));
+        if ($raw === '' && !empty($post->content)) {
+            if (preg_match('/<img[^>]+src=["\']([^"\']+)["\']/i', (string) $post->content, $m)) {
+                $raw = trim((string) $m[1]);
+            }
+        }
+        if ($raw === '') {
+            return null;
+        }
+        if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
+            return $raw;
+        }
+        $clean = ltrim($raw, '/');
+        if (str_starts_with($clean, 'uploads/')) {
+            return url($clean);
+        }
+        foreach (['uploads/posts/' . $clean, 'uploads/images/' . $clean, 'uploads/content/' . $clean, $clean] as $cand) {
+            if (is_file(public_path($cand))) {
+                return url($cand);
+            }
+        }
+        return url('uploads/posts/' . $clean);
+    }
+
     /**
-     * GET /api/v2/activity — Strictly self-scoped activity log for the authenticated user.
+     * GET /api/v2/activity — Self-scoped for GTK/Siswa; supports all-user or self filter for Admin.
      */
     public function activity(Request $request): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
         $category = strtolower(trim((string) $request->query('category', '')));
+        $scope = strtolower(trim((string) $request->query('scope', $user->isAdmin() ? 'all' : 'self')));
         $q = trim((string) $request->query('q', ''));
 
         if (!Schema::hasTable('activity_logs')) {
             return $this->ok([
                 'total' => 0,
                 'today' => 0,
+                'is_admin_scope' => $user->isAdmin(),
                 'items' => [],
             ]);
         }
 
-        $base = DB::table('activity_logs')->where('user_id', (int) $user->id);
+        $isAdminAll = $user->isAdmin() && $scope !== 'self';
+        $base = DB::table('activity_logs as al')
+            ->leftJoin('users as u', 'u.id', '=', 'al.user_id')
+            ->when(!$isAdminAll, fn ($sub) => $sub->where('al.user_id', (int) $user->id));
+
         $total = (clone $base)->count();
-        $today = (clone $base)->whereDate('created_at', now()->toDateString())->count();
+        $today = (clone $base)->whereDate('al.created_at', now()->toDateString())->count();
 
         $query = clone $base;
         if ($category === 'auth') {
-            $query->whereIn('action', ['login', 'logout', 'ganti_peran_api']);
+            $query->whereIn('al.action', ['login', 'logout', 'ganti_peran_api']);
         } elseif ($category === 'absensi') {
-            $query->where('action', 'like', '%absensi%');
+            $query->where('al.action', 'like', '%absensi%');
         } elseif ($category === 'pembelajaran') {
             $query->where(function ($sub) {
-                $sub->where('action', 'like', '%jurnal%')
-                    ->orWhere('action', 'like', '%materi%')
-                    ->orWhere('action', 'like', '%jadwal%')
-                    ->orWhere('action', 'like', '%nilai%')
-                    ->orWhere('action', 'like', '%guru_wali%')
-                    ->orWhere('action', 'like', '%bimbingan%');
+                $sub->where('al.action', 'like', '%jurnal%')
+                    ->orWhere('al.action', 'like', '%materi%')
+                    ->orWhere('al.action', 'like', '%jadwal%')
+                    ->orWhere('al.action', 'like', '%nilai%')
+                    ->orWhere('al.action', 'like', '%remedial%')
+                    ->orWhere('al.action', 'like', '%perangkat%')
+                    ->orWhere('al.action', 'like', '%guru_wali%')
+                    ->orWhere('al.action', 'like', '%bimbingan%');
             });
         }
 
         if ($q !== '') {
             $query->where(function ($sub) use ($q) {
-                $sub->where('action', 'like', "%{$q}%")
-                    ->orWhere('description', 'like', "%{$q}%");
+                $sub->where('al.action', 'like', "%{$q}%")
+                    ->orWhere('al.description', 'like', "%{$q}%")
+                    ->orWhere('u.name', 'like', "%{$q}%");
             });
         }
 
-        $rows = $query->orderByDesc('id')->limit(60)->get(['id', 'action', 'description', 'ip_address', 'created_at']);
+        $rows = $query->orderByDesc('al.id')
+            ->limit(60)
+            ->get(['al.id', 'al.action', 'al.description', 'al.ip_address', 'al.created_at', 'u.name as actor_name']);
 
         return $this->ok([
             'total' => $total,
             'today' => $today,
+            'is_admin_scope' => $user->isAdmin(),
             'items' => $rows->map(fn ($r) => [
                 'id' => (int) $r->id,
                 'action' => (string) ($r->action ?? ''),
+                'actor_name' => (string) ($r->actor_name ?? ''),
                 'description' => trim(strip_tags((string) ($r->description ?? ''))),
                 'ip_address' => (string) ($r->ip_address ?? ''),
                 'created_at' => (string) ($r->created_at ?? ''),
@@ -100,14 +139,6 @@ class PortalModulesApiController extends Controller
             return $this->fail('Berita atau pengumuman tidak ditemukan.', 404);
         }
 
-        $rawImg = trim((string) ($post->image ?? $post->thumbnail ?? $post->featured_image ?? ''));
-        $imageUrl = null;
-        if ($rawImg !== '') {
-            $imageUrl = (str_starts_with($rawImg, 'http://') || str_starts_with($rawImg, 'https://'))
-                ? $rawImg
-                : url(ltrim($rawImg, '/'));
-        }
-
         $html = (string) ($post->content ?? $post->excerpt ?? '');
         $plain = preg_replace('/<(br|\/p|\/div|\/li|\/h[1-6])\b[^>]*>/i', "\n", $html) ?? $html;
         $plain = html_entity_decode(strip_tags($plain), ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -127,14 +158,14 @@ class PortalModulesApiController extends Controller
             'date_label' => function_exists('format_tanggal_indo')
                 ? format_tanggal_indo($post->published_at ?: $post->created_at)
                 : substr((string) ($post->published_at ?: $post->created_at), 0, 10),
-            'image_url' => $imageUrl,
+            'image_url' => $this->resolvePostImageUrl($post),
             'content_text' => $plain,
             'url' => $webUrl,
         ]);
     }
 
     /**
-     * GET /api/v2/jurnal — GTK teaching & daily journals + active guru_mapel options.
+     * GET /api/v2/jurnal — GTK teaching & daily journals + active guru_mapel options with TP & student roster.
      */
     public function jurnalIndex(Request $request): JsonResponse
     {
@@ -156,6 +187,11 @@ class PortalModulesApiController extends Controller
                 ->leftJoin('kelas', 'kelas.id', '=', 'gm.kelas_id')
                 ->leftJoin('gtk', 'gtk.id', '=', 'jm.gtk_id');
 
+            $hasTp = Schema::hasTable('tujuan_pembelajaran') && Schema::hasColumn('jurnal_mengajar', 'tujuan_pembelajaran_id');
+            if ($hasTp) {
+                $q->leftJoin('tujuan_pembelajaran as tp', 'tp.id', '=', 'jm.tujuan_pembelajaran_id');
+            }
+
             if ($gtkId > 0 && !$user->isAdmin()) {
                 $q->where('jm.gtk_id', $gtkId);
             }
@@ -163,40 +199,135 @@ class PortalModulesApiController extends Controller
             $rows = $q->orderByDesc('jm.tanggal')
                 ->orderByDesc('jm.id')
                 ->limit(40)
-                ->get([
+                ->get(array_filter([
                     'jm.id', 'jm.tanggal', 'jm.jam_mulai', 'jm.jam_selesai',
-                    'jm.tempat_kegiatan', 'jm.materi', 'jm.metode', 'jm.catatan',
+                    'jm.tempat_kegiatan', 'jm.materi', 'jm.metode', 'jm.catatan', 'jm.kehadiran_json',
                     'mp.nama as nama_mapel', 'kelas.nama as nama_kelas', 'gtk.nama as nama_guru',
-                ]);
+                    $hasTp ? 'tp.kode_tp as tp_kode' : null,
+                ]));
 
-            $items = $rows->map(fn ($r) => [
-                'id' => (int) $r->id,
-                'tanggal' => (string) ($r->tanggal ?? ''),
-                'jam_mulai' => substr((string) ($r->jam_mulai ?? ''), 0, 5),
-                'jam_selesai' => substr((string) ($r->jam_selesai ?? ''), 0, 5),
-                'tempat_kegiatan' => (string) ($r->tempat_kegiatan ?? 'Di Dalam Kelas'),
-                'materi' => (string) ($r->materi ?? ''),
-                'metode' => (string) ($r->metode ?? ''),
-                'catatan' => (string) ($r->catatan ?? ''),
-                'mapel' => (string) ($r->nama_mapel ?? 'Kegiatan Harian'),
-                'kelas' => (string) ($r->nama_kelas ?? '-'),
-                'guru' => (string) ($r->nama_guru ?? ''),
-            ])->values()->all();
+            $items = $rows->map(function ($r) {
+                $absen = json_decode((string) ($r->kehadiran_json ?? '[]'), true);
+                $absenSummary = '';
+                if (is_array($absen) && count($absen) > 0) {
+                    $counts = array_count_values(array_map('strtoupper', array_values($absen)));
+                    $parts = [];
+                    foreach (['H' => 'H', 'S' => 'S', 'I' => 'I', 'A' => 'A'] as $k => $lbl) {
+                        if (!empty($counts[$k])) {
+                            $parts[] = "{$lbl}:{$counts[$k]}";
+                        }
+                    }
+                    $absenSummary = implode(' • ', $parts);
+                }
+                return [
+                    'id' => (int) $r->id,
+                    'tanggal' => (string) ($r->tanggal ?? ''),
+                    'jam_mulai' => substr((string) ($r->jam_mulai ?? ''), 0, 5),
+                    'jam_selesai' => substr((string) ($r->jam_selesai ?? ''), 0, 5),
+                    'tempat_kegiatan' => (string) ($r->tempat_kegiatan ?? 'Di Dalam Kelas'),
+                    'materi' => (string) ($r->materi ?? ''),
+                    'metode' => (string) ($r->metode ?? ''),
+                    'catatan' => (string) ($r->catatan ?? ''),
+                    'mapel' => (string) ($r->nama_mapel ?? 'Kegiatan Harian'),
+                    'kelas' => (string) ($r->nama_kelas ?? '-'),
+                    'guru' => (string) ($r->nama_guru ?? ''),
+                    'tp_kode' => (string) ($r->tp_kode ?? ''),
+                    'kehadiran_summary' => $absenSummary,
+                ];
+            })->values()->all();
         }
 
         if ($gtkId > 0 && Schema::hasTable('guru_mapel')) {
-            $guruMapelOptions = DB::table('guru_mapel as gm')
+            $gms = DB::table('guru_mapel as gm')
                 ->leftJoin('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
                 ->leftJoin('kelas', 'kelas.id', '=', 'gm.kelas_id')
                 ->where('gm.gtk_id', $gtkId)
                 ->when($activeYear && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('gm.tahun_ajaran_id', $activeYear->id))
                 ->orderBy('kelas.nama')
                 ->orderBy('mp.nama')
-                ->get(['gm.id', 'mp.nama as mapel', 'kelas.nama as kelas'])
-                ->map(fn ($gm) => [
+                ->get(['gm.id', 'gm.kelas_id', 'gm.mata_pelajaran_id', 'mp.nama as mapel', 'kelas.nama as kelas', 'kelas.tingkat']);
+
+            $kelasIds = $gms->pluck('kelas_id')->filter()->unique()->values()->all();
+            $studentsByKelas = (!empty($kelasIds) && Schema::hasTable('siswa'))
+                ? DB::table('siswa')
+                    ->whereIn('id_kelas', $kelasIds)
+                    ->where('status', 'Aktif')
+                    ->when($activeYear && Schema::hasColumn('siswa', 'school_year_id'), fn ($q) => $q->where('school_year_id', $activeYear->id))
+                    ->orderBy('nama')
+                    ->get(['id', 'id_kelas', 'nama', 'agama'])
+                    ->groupBy('id_kelas')
+                : collect();
+
+            $hasTpTable = Schema::hasTable('tujuan_pembelajaran');
+            $mapelIds = $gms->pluck('mata_pelajaran_id')->filter()->unique()->values()->all();
+            $semStr = strtolower(trim((string) ($activeYear->semester ?? '')));
+            $semNum = (str_contains($semStr, 'genap') || $semStr === '2') ? 2 : 1;
+            $gradingSvc = ($hasTpTable && class_exists(\App\Services\KurikulumMerdekaGradingService::class))
+                ? app(\App\Services\KurikulumMerdekaGradingService::class)
+                : null;
+            $tpsByMapel = ($hasTpTable && !empty($mapelIds))
+                ? DB::table('tujuan_pembelajaran')
+                    ->whereIn('mata_pelajaran_id', $mapelIds)
+                    ->where('is_active', true)
+                    ->when($activeYear, fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id)->orWhereNull('tahun_ajaran_id')))
+                    ->orderBy('urutan')
+                    ->orderBy('id')
+                    ->get(['id', 'mata_pelajaran_id', 'tingkat', 'semester', 'kode_tp', 'deskripsi'])
+                    ->groupBy('mata_pelajaran_id')
+                : collect();
+
+            $guruMapelOptions = $gms->map(function ($gm) use ($studentsByKelas, $tpsByMapel, $gradingSvc, $semNum) {
+                $subjectLower = mb_strtolower((string) ($gm->mapel ?? ''));
+                $rawRoster = $studentsByKelas[$gm->kelas_id] ?? collect();
+                $filteredRoster = $rawRoster->filter(function ($s) use ($subjectLower) {
+                    $ag = mb_strtolower((string) ($s->agama ?? ''));
+                    if (str_contains($subjectLower, 'islam') || str_contains($subjectLower, 'pai')) {
+                        return str_contains($ag, 'islam');
+                    }
+                    if (str_contains($subjectLower, 'katolik') || str_contains($subjectLower, 'katholik')) {
+                        return str_contains($ag, 'katolik') || str_contains($ag, 'katholik');
+                    }
+                    if (str_contains($subjectLower, 'kristen') || str_contains($subjectLower, 'protestan')) {
+                        return str_contains($ag, 'kristen') || str_contains($ag, 'protestan');
+                    }
+                    if (str_contains($subjectLower, 'hindu')) {
+                        return str_contains($ag, 'hindu');
+                    }
+                    if (str_contains($subjectLower, 'buddha') || str_contains($subjectLower, 'budha')) {
+                        return str_contains($ag, 'buddha') || str_contains($ag, 'budha');
+                    }
+                    if (str_contains($subjectLower, 'khonghucu') || str_contains($subjectLower, 'konghucu')) {
+                        return str_contains($ag, 'khonghucu') || str_contains($ag, 'konghucu');
+                    }
+                    return true;
+                });
+                $roster = $filteredRoster->map(fn ($s) => [
+                    'id' => (int) $s->id,
+                    'nama' => (string) $s->nama,
+                ])->values()->all();
+
+                $rawTps = $tpsByMapel[$gm->mata_pelajaran_id] ?? collect();
+                $gmTingkat = $gradingSvc ? $gradingSvc->normalizeTingkat($gm->tingkat ?? $gm->kelas ?? 10) : null;
+                $filteredTps = $rawTps->filter(function ($t) use ($gmTingkat, $semNum) {
+                    $okTingkat = ($gmTingkat === null || empty($t->tingkat) || (int) $t->tingkat === (int) $gmTingkat);
+                    $okSem = (empty($t->semester) || (int) $t->semester === $semNum);
+                    return $okTingkat && $okSem;
+                });
+                if ($filteredTps->isEmpty()) {
+                    $filteredTps = $rawTps;
+                }
+                $tps = $filteredTps->map(fn ($t) => [
+                    'id' => (int) $t->id,
+                    'label' => trim(($t->kode_tp ?: ('TP#' . $t->id)) . ' — ' . Str::limit((string) $t->deskripsi, 65)),
+                ])->values()->all();
+
+                return [
                     'id' => (int) $gm->id,
                     'label' => trim(($gm->kelas ?: '-') . ' • ' . ($gm->mapel ?: 'Mapel')),
-                ])->values()->all();
+                    'tps' => $tps,
+                    'students' => $roster,
+                ];
+            })->values()->all();
         }
 
         return $this->ok([
@@ -206,7 +337,7 @@ class PortalModulesApiController extends Controller
     }
 
     /**
-     * POST /api/v2/jurnal — Store new GTK teaching/daily journal natively.
+     * POST /api/v2/jurnal — Store new GTK KBM or Non-KBM daily journal with TP & student attendance.
      */
     public function jurnalStore(Request $request): JsonResponse
     {
@@ -217,18 +348,24 @@ class PortalModulesApiController extends Controller
             return $this->fail('Akun Anda tidak terhubung dengan profil GTK.', 403);
         }
 
+        $mode = strtolower(trim((string) $request->input('mode', 'kbm')));
+        $isKbm = $mode !== 'umum';
+
         $v = $request->validate([
-            'guru_mapel_id' => 'nullable|integer|min:1',
+            'mode' => 'nullable|in:kbm,umum',
+            'guru_mapel_id' => $isKbm ? 'required|integer|min:1' : 'nullable|integer|min:1',
+            'tujuan_pembelajaran_id' => 'nullable|integer|min:1',
             'tanggal' => 'required|date',
             'jam_mulai' => 'nullable|string|max:20',
             'jam_selesai' => 'nullable|string|max:20',
             'tempat_kegiatan' => 'required|string|max:150',
             'materi' => 'required|string|max:4000',
-            'metode' => 'nullable|string|max:150',
+            'metode' => $isKbm ? 'required|string|max:150' : 'nullable|string|max:150',
             'catatan' => 'nullable|string|max:2000',
+            'kehadiran' => 'nullable|array',
         ]);
 
-        $gmId = !empty($v['guru_mapel_id']) ? (int) $v['guru_mapel_id'] : null;
+        $gmId = ($isKbm && !empty($v['guru_mapel_id'])) ? (int) $v['guru_mapel_id'] : null;
         if ($gmId !== null) {
             $ownsGm = DB::table('guru_mapel')->where('id', $gmId)->where('gtk_id', $gtkId)->exists();
             if (!$ownsGm) {
@@ -236,7 +373,9 @@ class PortalModulesApiController extends Controller
             }
         }
 
-        $id = DB::table('jurnal_mengajar')->insertGetId([
+        $kehadiran = ($isKbm && is_array($v['kehadiran'] ?? null)) ? $v['kehadiran'] : [];
+
+        $insertData = [
             'gtk_id' => $gtkId,
             'guru_mapel_id' => $gmId,
             'tanggal' => $v['tanggal'],
@@ -244,21 +383,32 @@ class PortalModulesApiController extends Controller
             'jam_selesai' => $v['jam_selesai'] ?? null,
             'tempat_kegiatan' => trim($v['tempat_kegiatan']),
             'materi' => trim($v['materi']),
-            'metode' => trim((string) ($v['metode'] ?? 'Diskusi & Penugasan')),
+            'metode' => trim((string) ($v['metode'] ?? ($isKbm ? 'Diskusi & Penugasan' : 'Pelaksanaan Tugas'))),
             'catatan' => !empty($v['catatan']) ? trim($v['catatan']) : null,
             'foto_kegiatan' => null,
-            'kehadiran_json' => json_encode([]),
+            'kehadiran_json' => json_encode($kehadiran),
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ];
 
-        ActivityLogService::log('tambah_jurnal_mobile_v2', 'Menambah jurnal mengajar: ' . Str::limit($v['materi'], 60), $user, $request);
+        if (Schema::hasColumn('jurnal_mengajar', 'tujuan_pembelajaran_id')) {
+            $insertData['tujuan_pembelajaran_id'] = ($isKbm && !empty($v['tujuan_pembelajaran_id'])) ? (int) $v['tujuan_pembelajaran_id'] : null;
+        }
 
-        return $this->ok(['id' => $id], 'Jurnal mengajar berhasil disimpan.', [], 201);
+        $id = DB::table('jurnal_mengajar')->insertGetId($insertData);
+
+        ActivityLogService::log(
+            'tambah_jurnal_mobile_v2',
+            'Menambah jurnal ' . ($isKbm ? 'mengajar' : 'harian') . ': ' . Str::limit($v['materi'], 60),
+            $user,
+            $request
+        );
+
+        return $this->ok(['id' => $id], 'Jurnal berhasil disimpan.', [], 201);
     }
 
     /**
-     * GET /api/v2/materi — Learning Materials (LMS) for Siswa & GTK.
+     * GET /api/v2/materi — Learning Materials (LMS) + form metadata for GTK/Admin create.
      */
     public function materi(Request $request): JsonResponse
     {
@@ -266,9 +416,10 @@ class PortalModulesApiController extends Controller
         $user = $request->user();
         $q = trim((string) $request->query('q', ''));
         $activeYear = TahunAjaran::current();
+        $canCreate = !$user->isSiswa() && ($user->isAdmin() || (int) ($user->getGtkId() ?? 0) > 0);
 
         if (!Schema::hasTable('materi_belajar')) {
-            return $this->ok(['items' => []]);
+            return $this->ok(['can_create' => $canCreate, 'items' => [], 'mapel_options' => [], 'kelas_options' => []]);
         }
 
         $query = DB::table('materi_belajar as mb')
@@ -318,7 +469,59 @@ class PortalModulesApiController extends Controller
                 'mp.nama as mapel', 'gtk.nama as guru', 'kelas.nama as kelas',
             ]);
 
+        $mapelOptions = [];
+        $kelasOptions = [];
+        if ($canCreate) {
+            if ($user->isAdmin()) {
+                $mapelOptions = DB::table('mata_pelajaran')
+                    ->whereRaw("LOWER(COALESCE(status,'aktif')) IN ('aktif','active')")
+                    ->orderBy('nama')
+                    ->get(['id', 'nama'])
+                    ->map(fn ($m) => ['id' => (int) $m->id, 'label' => (string) $m->nama])
+                    ->values()->all();
+                $kelasRows = DB::table('kelas')
+                    ->when($activeYear && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id))
+                    ->orderBy('nama')
+                    ->get(['id', 'nama', 'tingkat']);
+            } else {
+                $gtkId = (int) $user->getGtkId();
+                $gmRows = DB::table('guru_mapel as gm')
+                    ->leftJoin('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
+                    ->leftJoin('kelas', 'kelas.id', '=', 'gm.kelas_id')
+                    ->where('gm.gtk_id', $gtkId)
+                    ->when($activeYear && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($sub) => $sub->where('gm.tahun_ajaran_id', $activeYear->id))
+                    ->get(['gm.mata_pelajaran_id', 'mp.nama as mapel_nama', 'gm.kelas_id', 'kelas.nama as kelas_nama', 'kelas.tingkat']);
+
+                $mapelOptions = $gmRows->unique('mata_pelajaran_id')
+                    ->filter(fn ($r) => !empty($r->mata_pelajaran_id))
+                    ->sortBy('mapel_nama')
+                    ->map(fn ($r) => ['id' => (int) $r->mata_pelajaran_id, 'label' => (string) $r->mapel_nama])
+                    ->values()->all();
+                $kelasRows = $gmRows->unique('kelas_id')
+                    ->filter(fn ($r) => !empty($r->kelas_id))
+                    ->sortBy('kelas_nama')
+                    ->map(fn ($r) => (object) ['id' => $r->kelas_id, 'nama' => $r->kelas_nama, 'tingkat' => $r->tingkat]);
+            }
+
+            $kelasOptions[] = ['value' => '', 'label' => 'Semua Kelas Terkait'];
+            foreach (['X', 'XI', 'XII'] as $t) {
+                $hasTingkat = collect($kelasRows)->contains(fn ($k) => str_starts_with(strtoupper(trim((string) ($k->nama ?? ''))), $t . ' ') || strtoupper(trim((string) ($k->tingkat ?? ''))) === $t);
+                if ($hasTingkat) {
+                    $kelasOptions[] = ['value' => "tingkat:{$t}", 'label' => "Semua Kelas Tingkat {$t}"];
+                }
+            }
+            foreach ($kelasRows as $k) {
+                $kelasOptions[] = ['value' => (string) $k->id, 'label' => (string) $k->nama];
+            }
+        }
+
+        $defaultSemester = str_contains(strtolower((string) ($activeYear->semester ?? '')), 'genap') ? 'Genap' : 'Ganjil';
+
         return $this->ok([
+            'can_create' => $canCreate,
+            'default_semester' => $defaultSemester,
+            'mapel_options' => $mapelOptions,
+            'kelas_options' => $kelasOptions,
             'items' => $rows->map(function ($r) {
                 $plain = html_entity_decode(strip_tags((string) ($r->deskripsi ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 $fileUrl = !empty($r->file_path) ? url(ltrim((string) $r->file_path, '/')) : null;
@@ -340,6 +543,326 @@ class PortalModulesApiController extends Controller
     }
 
     /**
+     * POST /api/v2/materi — Publish new Learning Material (LMS) for GTK & Admin (supports tingkat:X/XI/XII grouping).
+     */
+    public function materiStore(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $gtkId = (int) ($user->getGtkId() ?? 0);
+        if ($user->isSiswa() || (!$user->isAdmin() && !$gtkId)) {
+            return $this->fail('Hanya GTK dan Administrator yang dapat menambah materi belajar.', 403);
+        }
+
+        $v = $request->validate([
+            'judul' => 'required|string|max:255',
+            'mata_pelajaran_id' => 'required|integer|min:1',
+            'kelas_target' => 'nullable|string|max:40',
+            'semester' => 'nullable|in:Ganjil,Genap',
+            'link_url' => 'nullable|string|max:500',
+            'deskripsi' => 'required|string|max:8000',
+        ]);
+
+        $activeYear = TahunAjaran::current();
+        $semester = $v['semester'] ?? (str_contains(strtolower((string) ($activeYear->semester ?? '')), 'genap') ? 'Genap' : 'Ganjil');
+        $rawTarget = trim((string) ($v['kelas_target'] ?? ''));
+
+        $basePayload = [
+            'gtk_id' => $gtkId ?: null,
+            'mata_pelajaran_id' => (int) $v['mata_pelajaran_id'],
+            'judul' => trim($v['judul']),
+            'deskripsi' => trim($v['deskripsi']),
+            'tipe' => !empty($v['link_url']) ? 'link' : 'teks',
+            'file_path' => null,
+            'link_url' => !empty($v['link_url']) ? trim($v['link_url']) : null,
+            'is_active' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+        if (Schema::hasColumn('materi_belajar', 'semester')) {
+            $basePayload['semester'] = $semester;
+        }
+        if ($activeYear && Schema::hasColumn('materi_belajar', 'tahun_ajaran_id')) {
+            $basePayload['tahun_ajaran_id'] = (int) $activeYear->id;
+        }
+
+        $createdCount = 0;
+        if (str_starts_with($rawTarget, 'tingkat:')) {
+            $tingkat = strtoupper(trim(substr($rawTarget, 8)));
+            $aliases = ['X' => ['X', '10'], 'XI' => ['XI', '11'], 'XII' => ['XII', '12']][$tingkat] ?? [$tingkat];
+            $kelasQuery = DB::table('kelas')
+                ->when($activeYear && Schema::hasColumn('kelas', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+                ->where(function ($q) use ($aliases, $tingkat) {
+                    $q->whereIn(DB::raw("UPPER(TRIM(COALESCE(tingkat, '')))"), $aliases)
+                        ->orWhere('nama', 'like', $tingkat . ' %');
+                });
+            if (!$user->isAdmin() && $gtkId > 0) {
+                $taughtIds = DB::table('guru_mapel')
+                    ->where('gtk_id', $gtkId)
+                    ->where('mata_pelajaran_id', (int) $v['mata_pelajaran_id'])
+                    ->when($activeYear && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('tahun_ajaran_id', $activeYear->id))
+                    ->pluck('kelas_id')->all();
+                if (!empty($taughtIds)) {
+                    $kelasQuery->whereIn('id', $taughtIds);
+                }
+            }
+            $kelasIds = $kelasQuery->pluck('id');
+            foreach ($kelasIds as $kid) {
+                $row = $basePayload;
+                $row['kelas_id'] = (int) $kid;
+                DB::table('materi_belajar')->insert($row);
+                $createdCount++;
+            }
+        } else {
+            $row = $basePayload;
+            $row['kelas_id'] = is_numeric($rawTarget) ? (int) $rawTarget : null;
+            DB::table('materi_belajar')->insert($row);
+            $createdCount = 1;
+        }
+
+        ActivityLogService::log('tambah_materi_mobile_v2', 'Menambah materi belajar: ' . Str::limit($v['judul'], 60), $user, $request);
+
+        return $this->ok(['created' => $createdCount], "Materi belajar berhasil dipublikasikan ({$createdCount} target kelas).", [], 201);
+    }
+
+    /**
+     * GET /api/v2/remedial — Remedial & Pengayaan list + eligible assessments for GTK.
+     */
+    public function remedialIndex(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $gtkId = (int) ($user->getGtkId() ?? 0);
+        if (!$gtkId && !$user->isAdmin()) {
+            return $this->fail('Fitur Remedial & Pengayaan hanya untuk akun GTK.', 403);
+        }
+
+        if (!Schema::hasTable('remedial_pengayaan') || !Schema::hasTable('penilaian_siswa')) {
+            return $this->ok(['items' => [], 'penilaian_options' => []]);
+        }
+
+        $rows = DB::table('remedial_pengayaan as rp')
+            ->join('penilaian_siswa as ps', 'ps.id', '=', 'rp.penilaian_siswa_id')
+            ->leftJoin('siswa', 'siswa.id', '=', 'ps.siswa_id')
+            ->leftJoin('guru_mapel as gm', 'gm.id', '=', 'ps.guru_mapel_id')
+            ->leftJoin('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
+            ->leftJoin('kelas', 'kelas.id', '=', 'gm.kelas_id')
+            ->when($gtkId > 0 && !$user->isAdmin(), fn ($q) => $q->where('ps.gtk_id', $gtkId))
+            ->orderByDesc('rp.id')
+            ->limit(60)
+            ->get([
+                'rp.id', 'rp.jenis', 'rp.bentuk_kegiatan', 'rp.nilai_hasil', 'rp.created_at',
+                'siswa.nama as nama_siswa', 'mp.nama as mapel', 'kelas.nama as kelas',
+                'ps.judul_asesmen', 'ps.jenis_nilai', 'ps.nilai as nilai_awal',
+            ]);
+
+        $options = DB::table('penilaian_siswa as ps')
+            ->leftJoin('siswa', 'siswa.id', '=', 'ps.siswa_id')
+            ->leftJoin('guru_mapel as gm', 'gm.id', '=', 'ps.guru_mapel_id')
+            ->leftJoin('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
+            ->leftJoin('kelas', 'kelas.id', '=', 'gm.kelas_id')
+            ->when($gtkId > 0 && !$user->isAdmin(), fn ($q) => $q->where('ps.gtk_id', $gtkId))
+            ->whereNotNull('ps.nilai')
+            ->orderBy('siswa.nama')
+            ->orderByDesc('ps.id')
+            ->limit(100)
+            ->get(['ps.id', 'siswa.nama as nama_siswa', 'kelas.nama as kelas', 'mp.nama as mapel', 'ps.nilai', 'ps.judul_asesmen', 'ps.jenis_nilai'])
+            ->map(fn ($p) => [
+                'id' => (int) $p->id,
+                'label' => trim("{$p->nama_siswa} ({$p->kelas}) • {$p->mapel} • Nilai: {$p->nilai}"),
+            ])->values()->all();
+
+        return $this->ok([
+            'items' => $rows->map(fn ($r) => [
+                'id' => (int) $r->id,
+                'siswa' => (string) ($r->nama_siswa ?? '-'),
+                'kelas' => (string) ($r->kelas ?? '-'),
+                'mapel' => (string) ($r->mapel ?? '-'),
+                'jenis' => (string) ($r->jenis ?? 'Remedial'),
+                'bentuk_kegiatan' => (string) ($r->bentuk_kegiatan ?? ''),
+                'nilai_awal' => $r->nilai_awal !== null ? (float) $r->nilai_awal : null,
+                'nilai_hasil' => $r->nilai_hasil !== null ? (float) $r->nilai_hasil : null,
+                'tanggal' => substr((string) ($r->created_at ?? ''), 0, 10),
+            ])->values()->all(),
+            'penilaian_options' => $options,
+        ]);
+    }
+
+    /**
+     * POST /api/v2/remedial — Store new Remedial/Pengayaan record.
+     */
+    public function remedialStore(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $gtkId = (int) ($user->getGtkId() ?? 0);
+        if (!$gtkId && !$user->isAdmin()) {
+            return $this->fail('Akses ditolak.', 403);
+        }
+
+        $v = $request->validate([
+            'penilaian_siswa_id' => 'required|integer|min:1',
+            'jenis' => 'required|in:Remedial,Pengayaan',
+            'bentuk_kegiatan' => 'required|string|max:255',
+            'nilai_hasil' => 'required|numeric|min:0|max:100',
+            'tanggal_pelaksanaan' => 'nullable|date',
+        ]);
+
+        $penilaian = DB::table('penilaian_siswa')->where('id', (int) $v['penilaian_siswa_id'])->first();
+        if (!$penilaian || (!$user->isAdmin() && (int) $penilaian->gtk_id !== $gtkId)) {
+            return $this->fail('Data penilaian tidak ditemukan atau bukan milik Anda.', 403);
+        }
+
+        $payload = [
+            'penilaian_siswa_id' => (int) $v['penilaian_siswa_id'],
+            'jenis' => $v['jenis'],
+            'bentuk_kegiatan' => trim($v['bentuk_kegiatan']),
+            'nilai_hasil' => (float) $v['nilai_hasil'],
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+        if (Schema::hasColumn('remedial_pengayaan', 'tanggal_pelaksanaan')) {
+            $payload['tanggal_pelaksanaan'] = $v['tanggal_pelaksanaan'] ?: now()->toDateString();
+        }
+
+        $id = DB::table('remedial_pengayaan')->insertGetId($payload);
+
+        // Sinkronkan nilai remedial ke penilaian_siswa & e-Rapor (sama seperti portal web)
+        try {
+            if ($penilaian->nilai !== null && class_exists(\App\Services\KurikulumMerdekaGradingService::class)) {
+                $bestRemedial = DB::table('remedial_pengayaan')
+                    ->where('penilaian_siswa_id', (int) $penilaian->id)
+                    ->where('jenis', 'Remedial')
+                    ->max('nilai_hasil');
+                $skema = Schema::hasTable('penilaian_skema')
+                    ? DB::table('penilaian_skema')->where('guru_mapel_id', $penilaian->guru_mapel_id)->orderByDesc('id')->first()
+                    : null;
+                $gm = DB::table('guru_mapel')->where('id', $penilaian->guru_mapel_id)->first(['kkm']);
+                $kktp = (int) ($skema->kktp ?? $gm->kkm ?? 75);
+                $policy = (string) ($skema->remedial_policy ?? 'terbaik');
+                $remScore = $bestRemedial !== null ? (float) $bestRemedial : null;
+                $finalScore = app(\App\Services\KurikulumMerdekaGradingService::class)
+                    ->resolveEffectiveScore((float) $penilaian->nilai, $remScore, $kktp, $policy);
+
+                if (Schema::hasColumn('penilaian_siswa', 'nilai_remedial') && Schema::hasColumn('penilaian_siswa', 'nilai_final')) {
+                    DB::table('penilaian_siswa')->where('id', (int) $penilaian->id)->update([
+                        'nilai_remedial' => $remScore,
+                        'nilai_final' => $finalScore,
+                        'updated_at' => now(),
+                    ]);
+                }
+                if (!empty($penilaian->guru_mapel_id) && method_exists(\App\Http\Controllers\EraporPenilaianController::class, 'recalculateForGuruMapelId')) {
+                    app(\App\Http\Controllers\EraporPenilaianController::class)
+                        ->recalculateForGuruMapelId((int) $penilaian->guru_mapel_id);
+                }
+            }
+        } catch (\Throwable $e) {
+            // Jangan gagalkan simpan utama apabila sinkronisasi e-Rapor opsional terkendala
+        }
+
+        ActivityLogService::log('tambah_remedial_mobile_v2', "Menambah data {$v['jenis']} via Mobile 2.0", $user, $request);
+
+        return $this->ok(['id' => $id], "Data {$v['jenis']} berhasil disimpan & nilai e-Rapor disinkronkan.", [], 201);
+    }
+
+    /**
+     * GET /api/v2/perangkat — Perangkat Pembelajaran & Dokumen Pendukung for GTK.
+     */
+    public function perangkatIndex(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $gtkId = (int) ($user->getGtkId() ?? 0);
+        if (!$gtkId && !$user->isAdmin()) {
+            return $this->fail('Fitur Perangkat Pembelajaran hanya untuk akun GTK.', 403);
+        }
+
+        $activeYear = TahunAjaran::current();
+        $perangkat = Schema::hasTable('perangkat_pembelajaran')
+            ? DB::table('perangkat_pembelajaran')
+                ->when($gtkId > 0 && !$user->isAdmin(), fn ($q) => $q->where('gtk_id', $gtkId))
+                ->when($activeYear && Schema::hasColumn('perangkat_pembelajaran', 'tahun_ajaran_id'), fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id)->orWhereNull('tahun_ajaran_id')))
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get()
+                ->map(fn ($p) => [
+                    'id' => (int) $p->id,
+                    'jenis_perangkat' => (string) ($p->jenis_perangkat ?? 'Perangkat Ajar'),
+                    'status' => (string) ($p->status ?? 'Pending'),
+                    'catatan_verifikasi' => (string) ($p->catatan_verifikasi ?? $p->catatan ?? ''),
+                    'link_url' => !empty($p->link_drive) ? (string) $p->link_drive : (!empty($p->file_path) ? url(ltrim((string) $p->file_path, '/')) : null),
+                    'tanggal' => substr((string) ($p->created_at ?? ''), 0, 10),
+                ])->values()->all()
+            : [];
+
+        $pendukung = Schema::hasTable('perangkat_pendukung')
+            ? DB::table('perangkat_pendukung')
+                ->when($gtkId > 0 && !$user->isAdmin(), fn ($q) => $q->where('gtk_id', $gtkId))
+                ->when($activeYear && Schema::hasColumn('perangkat_pendukung', 'tahun_ajaran_id'), fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id)->orWhereNull('tahun_ajaran_id')))
+                ->orderByDesc('id')
+                ->limit(40)
+                ->get()
+                ->map(fn ($d) => [
+                    'id' => (int) $d->id,
+                    'jenis' => (string) ($d->jenis ?? 'Pendukung'),
+                    'nama' => (string) ($d->nama ?? ''),
+                    'link_url' => !empty($d->link_url) ? (string) $d->link_url : (!empty($d->file_path) ? url(ltrim((string) $d->file_path, '/')) : null),
+                    'tanggal' => substr((string) ($d->created_at ?? ''), 0, 10),
+                ])->values()->all()
+            : [];
+
+        return $this->ok([
+            'perangkat' => $perangkat,
+            'pendukung' => $pendukung,
+            'standard_types' => [
+                'ATP / Alur Tujuan Pembelajaran',
+                'Modul Ajar / RPP',
+                'Program Tahunan (Prota)',
+                'Program Semester (Promes)',
+                'KKTP / Kriteria Ketercapaian',
+                'Bahan Ajar',
+                'Instrumen Asesmen',
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/v2/perangkat — Submit new Perangkat Pembelajaran via Google Drive / URL link.
+     */
+    public function perangkatStore(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $gtkId = (int) ($user->getGtkId() ?? 0);
+        if (!$gtkId) {
+            return $this->fail('Akun Anda tidak terhubung dengan profil GTK.', 403);
+        }
+
+        $v = $request->validate([
+            'jenis_perangkat' => 'required|string|max:150',
+            'link_drive' => 'required|url|max:500',
+        ], [
+            'link_drive.url' => 'Tautan harus berupa URL valid (mis. https://drive.google.com/...).',
+        ]);
+
+        $activeYear = TahunAjaran::current();
+        $id = DB::table('perangkat_pembelajaran')->insertGetId([
+            'gtk_id' => $gtkId,
+            'tahun_ajaran_id' => $activeYear?->id,
+            'jenis_perangkat' => trim($v['jenis_perangkat']),
+            'link_drive' => trim($v['link_drive']),
+            'file_path' => null,
+            'status' => 'Pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        ActivityLogService::log('upload_perangkat_mobile_v2', 'Mengajukan perangkat pembelajaran: ' . $v['jenis_perangkat'], $user, $request);
+
+        return $this->ok(['id' => $id], 'Perangkat pembelajaran berhasil diajukan untuk verifikasi.', [], 201);
+    }
+
+    /**
      * GET /api/v2/nilai — Student Grades & Assessments summary + detail rows.
      */
     public function nilai(Request $request): JsonResponse
@@ -358,6 +881,12 @@ class PortalModulesApiController extends Controller
             ]);
         }
 
+        $jenisCol = Schema::hasColumn('penilaian_siswa', 'jenis_nilai')
+            ? 'ps.jenis_nilai'
+            : (Schema::hasColumn('penilaian_siswa', 'jenis_asesmen') ? 'ps.jenis_asesmen' : null);
+        $statusCol = Schema::hasColumn('penilaian_siswa', 'status_ikut') ? 'ps.status_ikut' : null;
+        $tglCol = Schema::hasColumn('penilaian_siswa', 'tanggal_asesmen') ? 'ps.tanggal_asesmen' : 'ps.created_at';
+
         $rows = DB::table('penilaian_siswa as ps')
             ->leftJoin('guru_mapel as gm', 'gm.id', '=', 'ps.guru_mapel_id')
             ->leftJoin('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
@@ -367,14 +896,16 @@ class PortalModulesApiController extends Controller
             ->when($activeYear, fn ($q) => $q->where(function ($w) use ($activeYear) {
                 $w->where('gm.tahun_ajaran_id', $activeYear->id)->orWhereNull('gm.tahun_ajaran_id');
             }))
-            ->orderByDesc('ps.tanggal_asesmen')
+            ->orderByDesc($tglCol)
             ->orderByDesc('ps.id')
             ->limit(80)
-            ->get([
-                'ps.id', 'ps.judul_asesmen', 'ps.jenis_asesmen', 'ps.nilai', 'ps.status_ikut',
-                'ps.tanggal_asesmen', 'ps.catatan',
+            ->get(array_filter([
+                'ps.id', 'ps.judul_asesmen', 'ps.nilai', 'ps.catatan',
+                $jenisCol ? "{$jenisCol} as jenis_label" : null,
+                $statusCol ? "{$statusCol} as status_ikut" : null,
+                "{$tglCol} as tanggal_asesmen",
                 'mp.nama as mapel', 'gtk.nama as guru', 'tp.kode_tp',
-            ]);
+            ]));
 
         $scores = [];
         $remedial = 0;
@@ -386,14 +917,15 @@ class PortalModulesApiController extends Controller
                     $remedial++;
                 }
             }
+            $jenisLabel = (string) ($r->jenis_label ?? 'Formatif');
             return [
                 'id' => (int) $r->id,
                 'mapel' => (string) ($r->mapel ?? 'Mata Pelajaran'),
-                'judul' => (string) ($r->judul_asesmen ?? $r->jenis_asesmen ?? 'Asesmen'),
-                'jenis' => (string) ($r->jenis_asesmen ?? 'Formatif'),
+                'judul' => (string) ($r->judul_asesmen ?? $jenisLabel ?: 'Asesmen'),
+                'jenis' => $jenisLabel,
                 'nilai' => $nilai,
                 'status' => (string) ($r->status_ikut ?? ($nilai !== null ? 'Sudah Dinilai' : 'Menunggu')),
-                'tanggal' => (string) ($r->tanggal_asesmen ?? ''),
+                'tanggal' => substr((string) ($r->tanggal_asesmen ?? ''), 0, 10),
                 'guru' => (string) ($r->guru ?? ''),
                 'kode_tp' => (string) ($r->kode_tp ?? ''),
             ];

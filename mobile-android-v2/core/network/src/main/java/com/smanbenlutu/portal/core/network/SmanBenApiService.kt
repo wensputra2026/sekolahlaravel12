@@ -97,6 +97,7 @@ interface SmanBenApiService {
     @GET("activity")
     suspend fun activityLogs(
         @Query("category") category: String = "",
+        @Query("scope") scope: String = "",
         @Query("q") query: String = "",
     ): ApiEnvelope<ActivityLogResponseDto>
 
@@ -111,6 +112,21 @@ interface SmanBenApiService {
 
     @GET("materi")
     suspend fun materiList(@Query("q") query: String = ""): ApiEnvelope<MateriResponseDto>
+
+    @POST("materi")
+    suspend fun materiStore(@Body request: StoreMateriRequest): ApiEnvelope<Map<String, Int>>
+
+    @GET("remedial")
+    suspend fun remedialList(): ApiEnvelope<RemedialResponseDto>
+
+    @POST("remedial")
+    suspend fun remedialStore(@Body request: StoreRemedialRequest): ApiEnvelope<Map<String, Long>>
+
+    @GET("perangkat")
+    suspend fun perangkatList(): ApiEnvelope<PerangkatResponseDto>
+
+    @POST("perangkat")
+    suspend fun perangkatStore(@Body request: StorePerangkatRequest): ApiEnvelope<Map<String, Long>>
 
     @GET("nilai")
     suspend fun nilaiList(): ApiEnvelope<NilaiResponseDto>

@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
@@ -278,6 +280,7 @@ fun GuruWaliScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GuruWaliDetailScreen(
     siswaId: Long,
@@ -417,60 +420,189 @@ fun GuruWaliDetailScreen(
     }
 
     if (showAddDialog) {
+        val tugasLabels = remember {
+            listOf(
+                1 to "1. Akademik",
+                2 to "2. Karakter",
+                3 to "3. Minat & Bakat",
+                4 to "4. Sosial Emosional",
+                5 to "5. Kehadiran",
+                6 to "6. Disiplin",
+                7 to "7. Kolaborasi",
+                8 to "8. Orang Tua",
+            )
+        }
+        val metodeOptions = remember {
+            listOf(
+                "tatap_muka" to "Tatap Muka",
+                "whatsapp" to "WhatsApp",
+                "telepon" to "Telepon",
+                "home_visit" to "Home Visit",
+            )
+        }
+        val statusOptions = remember {
+            listOf(
+                "selesai" to "Selesai",
+                "dipantau" to "Dipantau",
+                "terbuka" to "Terbuka",
+            )
+        }
+
         var topik by remember { mutableStateOf("") }
         var tugasKe by remember { mutableIntStateOf(1) }
+        var metode by remember { mutableStateOf("tatap_muka") }
+        var statusTl by remember { mutableStateOf("selesai") }
+        var visibleToSiswa by remember { mutableStateOf(true) }
         var masalah by remember { mutableStateOf("") }
         var solusi by remember { mutableStateOf("") }
         var topikError by remember { mutableStateOf(false) }
 
-        AlertDialog(
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
             onDismissRequest = { showAddDialog = false },
-            shape = RoundedCornerShape(SmanRadius.lg),
-            title = {
-                Text("Tambah Catatan Pendampingan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm)) {
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = SmanSpacing.lg)
+                    .padding(bottom = SmanSpacing.xl),
+                verticalArrangement = Arrangement.spacedBy(SmanSpacing.md),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Catat Pendampingan Siswa",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = siswaNama,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SmanBenColors.AccentBlue,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    IconButton(onClick = { showAddDialog = false }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Tutup")
+                    }
+                }
+
+                HorizontalDivider()
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Pilih Tugas Utama (1–8)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "Bidang Tugas Utama Guru Wali",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items((1..8).toList()) { num ->
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                        items(tugasLabels, key = { it.first }) { (num, label) ->
                             FilterChip(
                                 selected = tugasKe == num,
                                 onClick = { tugasKe = num },
-                                label = { Text("#$num") },
+                                label = { Text(label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = SmanBenColors.Navy900,
+                                    selectedLabelColor = Color.White,
+                                ),
                             )
                         }
                     }
-                    SmanTextField(
-                        value = topik,
-                        onValueChange = { topik = it; topikError = false },
-                        label = "Topik Pembahasan *",
-                        isError = topikError,
-                        supportingText = if (topikError) "Topik wajib diisi" else null,
-                    )
-                    SmanTextField(
-                        value = masalah,
-                        onValueChange = { masalah = it },
-                        label = "Identifikasi Kondisi / Masalah",
-                        singleLine = false,
-                        minLines = 2,
-                    )
-                    SmanTextField(
-                        value = solusi,
-                        onValueChange = { solusi = it },
-                        label = "Solusi & Tindak Lanjut",
-                        singleLine = false,
-                        minLines = 2,
-                    )
                 }
-            },
-            confirmButton = {
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Metode Pendampingan",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                        items(metodeOptions, key = { it.first }) { (key, label) ->
+                            FilterChip(
+                                selected = metode == key,
+                                onClick = { metode = key },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+
+                SmanTextField(
+                    value = topik,
+                    onValueChange = { topik = it; topikError = false },
+                    label = "Topik Pembahasan *",
+                    placeholder = "Contoh: Evaluasi kehadiran & kesiapan ujian",
+                    isError = topikError,
+                    supportingText = if (topikError) "Topik pembahasan wajib diisi" else null,
+                )
+
+                SmanTextField(
+                    value = masalah,
+                    onValueChange = { masalah = it },
+                    label = "Identifikasi Kondisi / Permasalahan",
+                    placeholder = "Ringkas kendala atau perkembangan siswa...",
+                    singleLine = false,
+                    minLines = 3,
+                )
+
+                SmanTextField(
+                    value = solusi,
+                    onValueChange = { solusi = it },
+                    label = "Arahan, Solusi & Tindak Lanjut",
+                    placeholder = "Tuliskan langkah pendampingan atau kesepakatan...",
+                    singleLine = false,
+                    minLines = 3,
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Status Tindak Lanjut",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                        statusOptions.forEach { (key, label) ->
+                            FilterChip(
+                                selected = statusTl == key,
+                                onClick = { statusTl = key },
+                                modifier = Modifier.weight(1f),
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+
+                SmanCard(modifier = Modifier.fillMaxWidth(), cornerRadius = SmanRadius.md) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = SmanSpacing.md, vertical = SmanSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Tampilkan ke Portal Siswa", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Siswa & orang tua dapat membaca arahan ini di menu Bimbingan.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = visibleToSiswa, onCheckedChange = { visibleToSiswa = it })
+                    }
+                }
+
                 SmanPrimaryButton(
-                    text = "Simpan",
+                    text = if (state.isSubmitting) "Menyimpan..." else "Simpan Catatan Pendampingan",
+                    icon = Icons.Rounded.CheckCircle,
                     isLoading = state.isSubmitting,
                     onClick = {
                         if (topik.isBlank()) {
@@ -482,16 +614,17 @@ fun GuruWaliDetailScreen(
                             tanggal = java.time.LocalDate.now().toString(),
                             topik = topik,
                             tugasKe = tugasKe,
+                            metode = metode,
                             permasalahan = masalah,
                             solusi = solusi,
+                            statusTindakLanjut = statusTl,
+                            visibilitasSiswa = visibleToSiswa,
                         )
                         showAddDialog = false
                     },
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text("Batal") }
-            },
-        )
+            }
+        }
     }
 }

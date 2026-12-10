@@ -531,8 +531,11 @@ class GuruWaliRepositoryImpl @Inject constructor(
         tanggal: String,
         topik: String,
         tugasKe: Int,
+        metode: String,
         permasalahan: String?,
         solusiTindakan: String?,
+        statusTindakLanjut: String,
+        visibilitasSiswa: Boolean,
     ): AppResult<Long> {
         return runCatching {
             val res = api.storeGuruWaliCatatan(
@@ -541,8 +544,11 @@ class GuruWaliRepositoryImpl @Inject constructor(
                     tanggal = tanggal,
                     topik = topik.trim(),
                     tugasKe = tugasKe.coerceIn(1, 8),
+                    metode = metode,
                     permasalahan = permasalahan?.trim()?.ifBlank { null },
                     solusiTindakan = solusiTindakan?.trim()?.ifBlank { null },
+                    statusTindakLanjut = statusTindakLanjut,
+                    visibilitasSiswa = visibilitasSiswa,
                 )
             )
             res.data?.get("id") ?: 0L
@@ -774,14 +780,15 @@ class PortalModulesRepositoryImpl @Inject constructor(
     private val api: SmanBenApiService,
 ) : PortalModulesRepository {
 
-    override suspend fun fetchActivityLogs(category: String, query: String): AppResult<ActivityLogFeed> {
+    override suspend fun fetchActivityLogs(category: String, scope: String, query: String): AppResult<ActivityLogFeed> {
         return runCatching {
-            val res = api.activityLogs(category = category, query = query.trim())
+            val res = api.activityLogs(category = category, scope = scope, query = query.trim())
             val d = res.data ?: ActivityLogResponseDto()
             ActivityLogFeed(
                 total = d.total,
                 today = d.today,
-                items = d.items.map { ActivityLogEntry(it.id, it.action, it.description, it.ipAddress, it.createdAt) },
+                isAdminScope = d.isAdminScope,
+                items = d.items.map { ActivityLogEntry(it.id, it.action, it.actorName, it.description, it.ipAddress, it.createdAt) },
             )
         }.fold(
             onSuccess = { AppResult.Success(it) },
@@ -806,9 +813,16 @@ class PortalModulesRepositoryImpl @Inject constructor(
             val d = res.data ?: JurnalIndexResponseDto()
             JurnalFeed(
                 items = d.items.map {
-                    JurnalEntry(it.id, it.tanggal, it.jamMulai, it.jamSelesai, it.tempatKegiatan, it.materi, it.metode, it.catatan, it.mapel, it.kelas, it.guru)
+                    JurnalEntry(it.id, it.tanggal, it.jamMulai, it.jamSelesai, it.tempatKegiatan, it.materi, it.metode, it.catatan, it.mapel, it.kelas, it.guru, it.tpKode, it.kehadiranSummary)
                 },
-                guruMapelOptions = d.guruMapelOptions.map { GuruMapelOption(it.id, it.label) },
+                guruMapelOptions = d.guruMapelOptions.map { gm ->
+                    GuruMapelOption(
+                        id = gm.id,
+                        label = gm.label,
+                        tps = gm.tps.map { SimpleOption(it.id, it.label) },
+                        students = gm.students.map { RosterStudent(it.id, it.nama) },
+                    )
+                },
             )
         }.fold(
             onSuccess = { AppResult.Success(it) },
@@ -817,7 +831,9 @@ class PortalModulesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun createJurnal(
+        mode: String,
         guruMapelId: Long?,
+        tujuanPembelajaranId: Long?,
         tanggal: String,
         jamMulai: String?,
         jamSelesai: String?,
@@ -825,11 +841,14 @@ class PortalModulesRepositoryImpl @Inject constructor(
         materi: String,
         metode: String?,
         catatan: String?,
+        kehadiran: Map<String, String>,
     ): AppResult<String> {
         return runCatching {
             val res = api.jurnalStore(
                 StoreJurnalRequest(
+                    mode = mode,
                     guruMapelId = guruMapelId,
+                    tujuanPembelajaranId = tujuanPembelajaranId,
                     tanggal = tanggal,
                     jamMulai = jamMulai?.trim()?.ifBlank { null },
                     jamSelesai = jamSelesai?.trim()?.ifBlank { null },
@@ -837,24 +856,121 @@ class PortalModulesRepositoryImpl @Inject constructor(
                     materi = materi.trim(),
                     metode = metode?.trim()?.ifBlank { null },
                     catatan = catatan?.trim()?.ifBlank { null },
+                    kehadiran = kehadiran,
                 )
             )
-            res.message.ifBlank { "Jurnal mengajar berhasil disimpan." }
+            res.message.ifBlank { "Jurnal berhasil disimpan." }
         }.fold(
             onSuccess = { AppResult.Success(it) },
-            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal menyimpan jurnal mengajar."), it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal menyimpan jurnal."), it) },
         )
     }
 
-    override suspend fun fetchMateri(query: String): AppResult<List<MateriItem>> {
+    override suspend fun fetchMateri(query: String): AppResult<MateriFeed> {
         return runCatching {
             val res = api.materiList(query.trim())
-            res.data?.items.orEmpty().map {
-                MateriItem(it.id, it.judul, it.mapel, it.guru, it.kelas, it.deskripsiText, it.fileUrl, it.linkUrl, it.dateLabel)
-            }
+            val d = res.data ?: MateriResponseDto()
+            MateriFeed(
+                canCreate = d.canCreate,
+                defaultSemester = d.defaultSemester,
+                mapelOptions = d.mapelOptions.map { SimpleOption(it.id, it.label) },
+                kelasOptions = d.kelasOptions.map { StringOption(it.value, it.label) },
+                items = d.items.map {
+                    MateriItem(it.id, it.judul, it.mapel, it.guru, it.kelas, it.deskripsiText, it.fileUrl, it.linkUrl, it.dateLabel)
+                },
+            )
         }.fold(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat materi belajar."), it) },
+        )
+    }
+
+    override suspend fun createMateri(
+        judul: String,
+        mataPelajaranId: Long,
+        kelasTarget: String,
+        semester: String,
+        linkUrl: String?,
+        deskripsi: String,
+    ): AppResult<String> {
+        return runCatching {
+            val res = api.materiStore(
+                StoreMateriRequest(
+                    judul = judul.trim(),
+                    mataPelajaranId = mataPelajaranId,
+                    kelasTarget = kelasTarget.trim(),
+                    semester = semester,
+                    linkUrl = linkUrl?.trim()?.ifBlank { null },
+                    deskripsi = deskripsi.trim(),
+                )
+            )
+            res.message.ifBlank { "Materi belajar berhasil ditambahkan." }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal menambah materi belajar."), it) },
+        )
+    }
+
+    override suspend fun fetchRemedial(): AppResult<RemedialFeed> {
+        return runCatching {
+            val res = api.remedialList()
+            val d = res.data ?: RemedialResponseDto()
+            RemedialFeed(
+                items = d.items.map { RemedialItem(it.id, it.siswa, it.kelas, it.mapel, it.jenis, it.bentukKegiatan, it.nilaiAwal, it.nilaiHasil, it.tanggal) },
+                penilaianOptions = d.penilaianOptions.map { SimpleOption(it.id, it.label) },
+            )
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat data remedial & pengayaan."), it) },
+        )
+    }
+
+    override suspend fun createRemedial(
+        penilaianSiswaId: Long,
+        jenis: String,
+        bentukKegiatan: String,
+        nilaiHasil: Double,
+        tanggalPelaksanaan: String?,
+    ): AppResult<String> {
+        return runCatching {
+            val res = api.remedialStore(
+                StoreRemedialRequest(
+                    penilaianSiswaId = penilaianSiswaId,
+                    jenis = jenis,
+                    bentukKegiatan = bentukKegiatan.trim(),
+                    nilaiHasil = nilaiHasil,
+                    tanggalPelaksanaan = tanggalPelaksanaan,
+                )
+            )
+            res.message.ifBlank { "Data $jenis berhasil disimpan." }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal menyimpan remedial/pengayaan."), it) },
+        )
+    }
+
+    override suspend fun fetchPerangkat(): AppResult<PerangkatFeed> {
+        return runCatching {
+            val res = api.perangkatList()
+            val d = res.data ?: PerangkatResponseDto()
+            PerangkatFeed(
+                perangkat = d.perangkat.map { PerangkatItem(it.id, it.jenisPerangkat, it.status, it.catatanVerifikasi, it.linkUrl, it.tanggal) },
+                pendukung = d.pendukung.map { PendukungItem(it.id, it.jenis, it.nama, it.linkUrl, it.tanggal) },
+                standardTypes = d.standardTypes,
+            )
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat perangkat pembelajaran."), it) },
+        )
+    }
+
+    override suspend fun createPerangkat(jenisPerangkat: String, linkDrive: String): AppResult<String> {
+        return runCatching {
+            val res = api.perangkatStore(StorePerangkatRequest(jenisPerangkat.trim(), linkDrive.trim()))
+            res.message.ifBlank { "Perangkat pembelajaran berhasil diajukan." }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mengajukan perangkat pembelajaran."), it) },
         )
     }
 
