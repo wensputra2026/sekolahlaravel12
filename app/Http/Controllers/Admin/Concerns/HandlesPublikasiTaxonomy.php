@@ -464,17 +464,32 @@ trait HandlesPublikasiTaxonomy
             'link_image' => 'nullable|image|max:4096',
         ]);
 
+        $linkType = $v['link_type'] ?? 'link';
+        $normInput = rtrim(strtolower(preg_replace('#^https?://#i', '', trim($v['link_url'])) ?? ''), '/');
+        $dup = DB::table('links')
+            ->where('link_type', $linkType)
+            ->get(['id', 'link_url', 'link_title'])
+            ->first(function ($r) use ($normInput, $v) {
+                $u = rtrim(strtolower(preg_replace('#^https?://#i', '', trim((string) ($r->link_url ?? ''))) ?? ''), '/');
+                return $u !== '' && $u === $normInput;
+            });
+        if ($dup) {
+            return redirect()->back()
+                ->withInput()
+                ->withErrors(['link_url' => 'URL tautan ini sudah terdaftar dengan judul "' . ($dup->link_title ?? '-') . '".']);
+        }
+
         $image = $this->uploadImage($request, 'link_image', 'links');
 
         DB::table('links')->insert([
-            'link_title' => $v['link_title'],
-            'link_url' => $v['link_url'],
+            'link_title' => trim($v['link_title']),
+            'link_url' => trim($v['link_url']),
             'link_target' => $v['link_target'] ?? '_blank',
-            'link_type' => $v['link_type'] ?? 'link',
+            'link_type' => $linkType,
             'link_image' => $image,
             'order_index' => $v['order_index'] ?? 0,
             'status' => 'Active',
-            'is_deleted' => 0,
+            'is_deleted' => 'false',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -493,11 +508,27 @@ trait HandlesPublikasiTaxonomy
             'link_image' => 'nullable|image|max:4096',
         ]);
 
+        $linkType = $v['link_type'] ?? 'link';
+        $normInput = rtrim(strtolower(preg_replace('#^https?://#i', '', trim($v['link_url'])) ?? ''), '/');
+        $dup = DB::table('links')
+            ->where('id', '!=', (int) $id)
+            ->where('link_type', $linkType)
+            ->get(['id', 'link_url', 'link_title'])
+            ->first(function ($r) use ($normInput) {
+                $u = rtrim(strtolower(preg_replace('#^https?://#i', '', trim((string) ($r->link_url ?? ''))) ?? ''), '/');
+                return $u !== '' && $u === $normInput;
+            });
+        if ($dup) {
+            return redirect()->back()
+                ->withInput()
+                ->withErrors(['link_url' => 'URL tautan ini sudah digunakan oleh "' . ($dup->link_title ?? '-') . '".']);
+        }
+
         $payload = [
-            'link_title' => $v['link_title'],
-            'link_url' => $v['link_url'],
+            'link_title' => trim($v['link_title']),
+            'link_url' => trim($v['link_url']),
             'link_target' => $v['link_target'] ?? '_blank',
-            'link_type' => $v['link_type'] ?? 'link',
+            'link_type' => $linkType,
             'order_index' => $v['order_index'] ?? 0,
             'updated_at' => now(),
         ];
