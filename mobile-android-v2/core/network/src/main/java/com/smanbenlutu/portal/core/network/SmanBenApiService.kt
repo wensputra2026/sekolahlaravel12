@@ -1,9 +1,13 @@
 package com.smanbenlutu.portal.core.network
 
 import com.smanbenlutu.portal.core.network.dto.*
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -62,6 +66,18 @@ interface SmanBenApiService {
     @GET("absensi/rekap")
     suspend fun absensiRekap(@Query("bulan") bulan: String): ApiEnvelope<AttendanceRekapResponseDto>
 
+    @GET("absensi/face-status")
+    suspend fun faceStatus(
+        @Query("tab") tab: String = "",
+        @Query("q") query: String = "",
+    ): ApiEnvelope<FaceStatusResponseDto>
+
+    @POST("absensi/face-enroll")
+    suspend fun faceEnroll(@Body request: FaceEnrollRequest): ApiEnvelope<FaceEnrollResponseDto>
+
+    @POST("absensi/face-reset")
+    suspend fun faceReset(@Body request: FaceResetRequest): ApiEnvelope<Unit?>
+
     @POST("absensi/submit")
     suspend fun absensiSubmit(@Body request: AbsensiSubmitRequest): ApiEnvelope<AbsensiSubmitResponseDto>
 
@@ -91,6 +107,14 @@ interface SmanBenApiService {
     suspend fun chatSend(
         @Path("conversationId") conversationId: Long,
         @Body request: ChatSendRequest,
+    ): ApiEnvelope<ChatSendResponseDto>
+
+    @Multipart
+    @POST("chat/{conversationId}/send")
+    suspend fun chatSendMultipart(
+        @Path("conversationId") conversationId: Long,
+        @Part("body") body: RequestBody?,
+        @Part attachment: MultipartBody.Part?,
     ): ApiEnvelope<ChatSendResponseDto>
 
     // Native Daily Modules v2
@@ -127,6 +151,12 @@ interface SmanBenApiService {
 
     @POST("perangkat")
     suspend fun perangkatStore(@Body request: StorePerangkatRequest): ApiEnvelope<Map<String, Long>>
+
+    @GET("asesmen")
+    suspend fun asesmenList(@Query("guru_mapel_id") guruMapelId: Long? = null): ApiEnvelope<AsesmenResponseDto>
+
+    @POST("asesmen")
+    suspend fun asesmenStore(@Body request: StoreAsesmenRequest): ApiEnvelope<Map<String, Int>>
 
     @GET("nilai")
     suspend fun nilaiList(): ApiEnvelope<NilaiResponseDto>

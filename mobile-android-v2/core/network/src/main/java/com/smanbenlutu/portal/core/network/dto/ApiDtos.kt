@@ -784,3 +784,95 @@ data class DirectoryResponseDto(
     val total: Int = 0,
     val items: List<DirectoryItemDto> = emptyList(),
 )
+
+// Native Face Enrollment v2
+@Serializable
+data class FaceStatsDto(
+    @SerialName("total_gtk") val totalGtk: Int = 0,
+    @SerialName("enrolled_gtk") val enrolledGtk: Int = 0,
+    @SerialName("total_siswa") val totalSiswa: Int = 0,
+    @SerialName("enrolled_siswa") val enrolledSiswa: Int = 0,
+)
+
+@Serializable
+data class FaceDirectoryItemDto(
+    val id: Long = 0,
+    @SerialName("target_type") val targetType: String = "siswa",
+    val nama: String = "",
+    val sub: String = "",
+    val enrolled: Boolean = false,
+    @SerialName("enrolled_at") val enrolledAt: String = "",
+)
+
+@Serializable
+data class FaceStatusResponseDto(
+    @SerialName("face_enabled") val faceEnabled: Boolean = true,
+    @SerialName("liveness_enabled") val livenessEnabled: Boolean = true,
+    @SerialName("self_enrolled") val selfEnrolled: Boolean = false,
+    @SerialName("self_enrolled_at") val selfEnrolledAt: String = "",
+    @SerialName("self_enrolled_by") val selfEnrolledBy: String = "",
+    @SerialName("can_self_enroll") val canSelfEnroll: Boolean = false,
+    @SerialName("can_manage") val canManage: Boolean = false,
+    @SerialName("is_admin") val isAdmin: Boolean = false,
+    val stats: FaceStatsDto = FaceStatsDto(),
+    val directory: List<FaceDirectoryItemDto> = emptyList(),
+)
+
+@Serializable
+data class FaceEnrollRequest(
+    @SerialName("foto_base64") val fotoBase64: String,
+    @SerialName("native_face_verified") val nativeFaceVerified: Int = 1,
+    @SerialName("liveness_verified") val livenessVerified: Int = 1,
+)
+
+@Serializable
+data class FaceEnrollResponseDto(
+    val enrolled: Boolean = true,
+    @SerialName("enrolled_at") val enrolledAt: String = "",
+)
+
+@Serializable
+data class FaceResetRequest(
+    @SerialName("target_type") val targetType: String,
+    @SerialName("target_id") val targetId: Long,
+)
+
+// Native GTK Asesmen & Nilai v2
+@Serializable
+data class AsesmenItemDto(
+    val id: Long = 0,
+    val siswa: String = "",
+    val kelas: String = "",
+    val mapel: String = "",
+    val judul: String = "",
+    val jenis: String = "",
+    val nilai: Double? = null,
+    val kkm: Int = 75,
+    val tanggal: String = "",
+)
+
+@Serializable
+data class AsesmenResponseDto(
+    @SerialName("total_nilai") val totalNilai: Int = 0,
+    @SerialName("rata_rata") val rataRata: Double = 0.0,
+    @SerialName("di_bawah_kktp") val diBawahKktp: Int = 0,
+    @SerialName("jenis_options") val jenisOptions: List<String> = emptyList(),
+    @SerialName("guru_mapel_options") val guruMapelOptions: List<GuruMapelOptionDto> = emptyList(),
+    val items: List<AsesmenItemDto> = emptyList(),
+)
+
+@Serializable
+data class AsesmenScoreEntryDto(
+    @SerialName("siswa_id") val siswaId: Long,
+    val nilai: Double,
+)
+
+@Serializable
+data class StoreAsesmenRequest(
+    @SerialName("guru_mapel_id") val guruMapelId: Long,
+    @SerialName("tujuan_pembelajaran_id") val tujuanPembelajaranId: Long? = null,
+    @SerialName("judul_asesmen") val judulAsesmen: String,
+    @SerialName("jenis_nilai") val jenisNilai: String,
+    @SerialName("tanggal_asesmen") val tanggalAsesmen: String? = null,
+    val scores: List<AsesmenScoreEntryDto>,
+)

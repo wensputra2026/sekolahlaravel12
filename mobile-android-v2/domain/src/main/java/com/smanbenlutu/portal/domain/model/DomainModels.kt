@@ -470,3 +470,49 @@ data class DirectoryFeed(
     val total: Int,
     val items: List<DirectoryItem>,
 )
+
+data class FaceDirectoryItem(
+    val id: Long,
+    val targetType: String,
+    val nama: String,
+    val sub: String,
+    val enrolled: Boolean,
+    val enrolledAt: String,
+)
+
+data class FaceStatusFeed(
+    val faceEnabled: Boolean,
+    val livenessEnabled: Boolean,
+    val selfEnrolled: Boolean,
+    val selfEnrolledAt: String,
+    val selfEnrolledBy: String,
+    val canSelfEnroll: Boolean,
+    val canManage: Boolean,
+    val isAdmin: Boolean,
+    val totalGtk: Int,
+    val enrolledGtk: Int,
+    val totalSiswa: Int,
+    val enrolledSiswa: Int,
+    val directory: List<FaceDirectoryItem>,
+)
+
+data class AsesmenItem(
+    val id: Long,
+    val siswa: String,
+    val kelas: String,
+    val mapel: String,
+    val judul: String,
+    val jenis: String,
+    val nilai: Double?,
+    val kkm: Int,
+    val tanggal: String,
+)
+
+data class AsesmenFeed(
+    val totalNilai: Int,
+    val rataRata: Double,
+    val diBawahKktp: Int,
+    val jenisOptions: List<String>,
+    val guruMapelOptions: List<GuruMapelOption>,
+    val items: List<AsesmenItem>,
+)

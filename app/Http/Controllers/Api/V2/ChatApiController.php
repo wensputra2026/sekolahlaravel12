@@ -104,7 +104,7 @@ class ChatApiController extends Controller
         $v = $request->validate([
             'body' => 'nullable|string|max:4000',
             'reply_to_id' => 'nullable|integer|min:1',
-            'attachment' => 'nullable|file|max:5120|mimes:jpg,jpeg,png,webp,gif,pdf,doc,docx,xls,xlsx',
+            'attachment' => 'nullable|file|max:10240|mimes:jpg,jpeg,png,webp,gif,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,zip',
         ]);
 
         $replyToId = (int) ($v['reply_to_id'] ?? 0);

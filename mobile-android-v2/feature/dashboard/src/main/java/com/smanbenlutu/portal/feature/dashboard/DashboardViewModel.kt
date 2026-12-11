@@ -1,9 +1,11 @@
 package com.smanbenlutu.portal.feature.dashboard
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smanbenlutu.portal.core.common.AppResult
 import com.smanbenlutu.portal.core.common.AppThemeMode
+import com.smanbenlutu.portal.core.common.PortalMemoryCache
 import com.smanbenlutu.portal.domain.model.*
 import com.smanbenlutu.portal.domain.repository.AuthRepository
 import com.smanbenlutu.portal.domain.repository.DashboardRepository
@@ -24,6 +26,9 @@ data class DashboardUiState(
     val isLoadingInformasi: Boolean = false,
     val releaseStatus: AppReleaseStatus? = null,
     val isCheckingUpdate: Boolean = false,
+    val isDownloadingApk: Boolean = false,
+    val apkDownloadProgress: Float = 0f,
+    val apkDownloadStatus: String? = null,
     val settingsMessage: String? = null,
 )
 
@@ -45,6 +50,11 @@ class DashboardViewModel @Inject constructor(
     init {
         refreshDashboard()
         checkForUpdates(force = false)
+        viewModelScope.launch {
+            PortalMemoryCache.attendanceUpdated.collect {
+                refreshDashboard()
+            }
+        }
     }
 
     /**
@@ -166,6 +176,50 @@ class DashboardViewModel @Inject constructor(
                 }
                 AppResult.Loading -> Unit
             }
+        }
+    }
+
+    fun startInAppApkUpdate(context: Context, apkUrl: String, sha256: String? = null) {
+        if (_uiState.value.isDownloadingApk) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingApk = true,
+                    apkDownloadProgress = 0.02f,
+                    apkDownloadStatus = "Memulai unduhan pembaruan...",
+                    settingsMessage = null,
+                )
+            }
+            val result = InAppApkUpdater.downloadAndInstall(
+                context = context,
+                apkUrl = apkUrl,
+                expectedSha256 = sha256,
+                onProgress = { pct, label ->
+                    _uiState.update { it.copy(apkDownloadProgress = pct, apkDownloadStatus = label) }
+                },
+            )
+            result.fold(
+                onSuccess = { msg ->
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingApk = false,
+                            apkDownloadProgress = 1f,
+                            apkDownloadStatus = null,
+                            settingsMessage = msg,
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingApk = false,
+                            apkDownloadProgress = 0f,
+                            apkDownloadStatus = null,
+                            settingsMessage = err.message ?: "Gagal mengunduh pembaruan aplikasi.",
+                        )
+                    }
+                },
+            )
         }
     }
 

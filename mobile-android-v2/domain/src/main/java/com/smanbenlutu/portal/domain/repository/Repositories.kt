@@ -66,6 +66,12 @@ interface AttendanceRepository {
         manualStatus: String? = null,
         keterangan: String? = null,
     ): AppResult<String>
+    suspend fun fetchFaceStatus(tab: String = "", query: String = ""): AppResult<FaceStatusFeed> =
+        AppResult.Error("Fitur pendaftaran wajah belum tersedia.")
+    suspend fun enrollFace(fotoBase64: String, nativeFaceVerified: Boolean, livenessVerified: Boolean): AppResult<String> =
+        AppResult.Error("Fitur pendaftaran wajah belum tersedia.")
+    suspend fun resetFace(targetType: String, targetId: Long): AppResult<String> =
+        AppResult.Error("Fitur reset wajah belum tersedia.")
 }
 
 interface PerpustakaanRepository {
@@ -78,7 +84,13 @@ interface ChatRepository {
     suspend fun fetchContacts(query: String = ""): AppResult<List<ChatContact>>
     suspend fun startDirect(userId: Long): AppResult<Pair<Long, List<ChatMessage>>>
     suspend fun fetchMessages(conversationId: Long, afterId: Long = 0L): AppResult<List<ChatMessage>>
-    suspend fun sendMessage(conversationId: Long, body: String): AppResult<ChatMessage>
+    suspend fun sendMessage(
+        conversationId: Long,
+        body: String,
+        attachmentBytes: ByteArray? = null,
+        attachmentName: String? = null,
+        attachmentMime: String? = null,
+    ): AppResult<ChatMessage>
 }
 
 interface PortalModulesRepository {
@@ -117,6 +129,15 @@ interface PortalModulesRepository {
     ): AppResult<String>
     suspend fun fetchPerangkat(): AppResult<PerangkatFeed>
     suspend fun createPerangkat(jenisPerangkat: String, linkDrive: String): AppResult<String>
+    suspend fun fetchAsesmen(guruMapelId: Long? = null): AppResult<AsesmenFeed>
+    suspend fun storeAsesmen(
+        guruMapelId: Long,
+        tujuanPembelajaranId: Long?,
+        judulAsesmen: String,
+        jenisNilai: String,
+        tanggalAsesmen: String?,
+        scores: Map<Long, Double>,
+    ): AppResult<String>
     suspend fun fetchNilai(): AppResult<NilaiFeed>
     suspend fun fetchSiswaBimbingan(): AppResult<SiswaBimbinganFeed>
     suspend fun changePassword(currentPassword: String, newPassword: String, confirmPassword: String): AppResult<String>

@@ -17,13 +17,12 @@ class MobileMenuRegistry
             return [
                 ['label' => 'Log Absensi', 'href' => url('/admin/absensi/logs'), 'icon' => 'calendar-check', 'tone' => 'emerald'],
                 ['label' => 'Daftar Wajah', 'href' => url('/admin/absensi/wajah'), 'icon' => 'camera', 'tone' => 'sky'],
-                ['label' => 'Data GTK', 'href' => url('/admin/master/gtk'), 'icon' => 'users', 'tone' => 'navy'],
+                ['label' => 'Data GTK', 'href' => url('/admin/master/gtk'), 'icon' => 'users', 'tone' => 'indigo'],
                 ['label' => 'Data Siswa', 'href' => url('/admin/master/siswa'), 'icon' => 'user', 'tone' => 'blue'],
-                ['label' => 'Permintaan Data', 'href' => url('/admin/perubahan_data'), 'icon' => 'clipboard', 'tone' => 'amber'],
-                ['label' => 'Publikasi Blog', 'href' => url('/admin/post'), 'icon' => 'megaphone', 'tone' => 'rose'],
-                ['label' => 'PPDB Online', 'href' => url('/admin/ppdb'), 'icon' => 'user-plus', 'tone' => 'teal'],
-                ['label' => 'Utility & APK', 'href' => url('/admin/utility?tab=mobile'), 'icon' => 'settings', 'tone' => 'gold'],
-                ['label' => 'Semua Menu', 'href' => route('mobile.menu'), 'icon' => 'grid', 'tone' => 'brand'],
+                ['label' => 'Jurnal KBM', 'href' => url('/admin/jurnal'), 'icon' => 'book', 'tone' => 'teal'],
+                ['label' => 'Materi LMS', 'href' => url('/admin/materi'), 'icon' => 'layers', 'tone' => 'purple'],
+                ['label' => 'Riwayat Aktivitas', 'href' => url('/admin/activity'), 'icon' => 'history', 'tone' => 'amber'],
+                ['label' => 'Pesan Kontak', 'href' => url('/admin/kontak'), 'icon' => 'mail', 'tone' => 'rose'],
             ];
         }
 
@@ -36,6 +35,7 @@ class MobileMenuRegistry
                 ['label' => 'Materi Belajar', 'href' => route('siswa.materi'), 'icon' => 'layers', 'tone' => 'teal'],
                 ['label' => 'Bimbingan & BK', 'href' => route('siswa.bimbingan'), 'icon' => 'shield', 'tone' => 'rose'],
                 ['label' => 'Ekstrakurikuler', 'href' => route('siswa.ekstrakurikuler'), 'icon' => 'trophy', 'tone' => 'orange'],
+                ['label' => 'Riwayat Aktivitas', 'href' => route('siswa.activity_log'), 'icon' => 'history', 'tone' => 'amber'],
             ];
 
             if ($flags['kelulusan']) {
@@ -44,36 +44,23 @@ class MobileMenuRegistry
                 $items[] = ['label' => 'Wali Kelas', 'href' => route('siswa.wali_kelas'), 'icon' => 'users', 'tone' => 'indigo'];
             }
 
-            if ($flags['skl']) {
-                $items[] = ['label' => 'SKL', 'href' => route('siswa.skl'), 'icon' => 'document', 'tone' => 'navy'];
-            } elseif ($flags['e_ijazah']) {
-                $items[] = ['label' => 'e-Ijazah', 'href' => route('siswa.e_ijazah'), 'icon' => 'document', 'tone' => 'navy'];
-            } else {
-                $items[] = ['label' => 'Pengumuman', 'href' => route('mobile.informasi', ['tab' => 'pengumuman']), 'icon' => 'megaphone', 'tone' => 'amber'];
-            }
-
-            $items[] = ['label' => 'Menu Siswa', 'href' => route('mobile.menu'), 'icon' => 'grid', 'tone' => 'brand'];
-
-            return array_slice($items, 0, 9);
+            return array_slice($items, 0, 8);
         }
 
         $roleMenus = $this->roleSpecificItems($activeRole);
         if (!empty($roleMenus)) {
-            $top = array_slice($roleMenus, 0, 8);
-            $top[] = ['label' => 'Semua Menu', 'href' => route('mobile.menu'), 'icon' => 'grid', 'tone' => 'brand'];
-            return $top;
+            return array_slice($roleMenus, 0, 8);
         }
 
         return [
             ['label' => 'Absensi', 'href' => route('gtk.absensi'), 'icon' => 'calendar-check', 'tone' => 'emerald'],
-            ['label' => 'Jurnal / Harian', 'href' => route('gtk.jurnal'), 'icon' => 'book', 'tone' => 'navy'],
+            ['label' => 'Jurnal / Harian', 'href' => route('gtk.jurnal'), 'icon' => 'book', 'tone' => 'blue'],
             ['label' => 'Asesmen & Nilai', 'href' => route('gtk.asesmen'), 'icon' => 'grade', 'tone' => 'rose'],
             ['label' => 'Perangkat Ajar', 'href' => route('gtk.perangkat'), 'icon' => 'document', 'tone' => 'sky'],
             ['label' => 'Jadwal', 'href' => route('gtk.jadwal'), 'icon' => 'calendar', 'tone' => 'gold'],
             ['label' => 'Materi LMS', 'href' => route('gtk.materi'), 'icon' => 'layers', 'tone' => 'teal'],
             ['label' => 'Remedial', 'href' => route('gtk.remedial'), 'icon' => 'clipboard', 'tone' => 'orange'],
-            ['label' => 'Guru Wali', 'href' => route('gtk.guru_wali'), 'icon' => 'users', 'tone' => 'indigo'],
-            ['label' => 'Semua Menu', 'href' => route('mobile.menu'), 'icon' => 'grid', 'tone' => 'brand'],
+            ['label' => 'Guru Wali', 'href' => route('gtk.guru_wali'), 'icon' => 'users', 'tone' => 'purple'],
         ];
     }
 
@@ -87,9 +74,8 @@ class MobileMenuRegistry
                 [
                     'heading' => 'Absensi & Operasional Harian',
                     'items' => [
-                        ['label' => 'Panel Web Admin', 'href' => url('/admin/dashboard'), 'icon' => 'chart', 'tone' => 'navy'],
                         ['label' => 'Log Absensi', 'href' => url('/admin/absensi/logs'), 'icon' => 'calendar-check', 'tone' => 'emerald'],
-                        ['label' => 'Pendaftaran Wajah', 'href' => url('/admin/absensi/wajah'), 'icon' => 'camera', 'tone' => 'sky'],
+                        ['label' => 'Daftar Wajah', 'href' => url('/admin/absensi/wajah'), 'icon' => 'camera', 'tone' => 'sky'],
                         ['label' => 'Lokasi Absensi', 'href' => url('/admin/absensi/settings'), 'icon' => 'settings', 'tone' => 'amber'],
                         ['label' => 'Permintaan Data', 'href' => url('/admin/perubahan_data'), 'icon' => 'clipboard', 'tone' => 'orange'],
                         ['label' => 'Pesan Kontak', 'href' => url('/admin/kontak'), 'icon' => 'mail', 'tone' => 'rose'],
@@ -166,15 +152,13 @@ class MobileMenuRegistry
             }
 
             $sections[] = [
-                'heading' => 'Publikasi & Layanan Sekolah',
+                'heading' => 'Publikasi & Aktivitas',
                 'items' => [
                     ['label' => 'Blog Siswa', 'href' => url('/siswa/blog'), 'icon' => 'book', 'tone' => 'sky'],
                     ['label' => 'Agenda Saya', 'href' => url('/siswa/agenda'), 'icon' => 'calendar', 'tone' => 'amber'],
                     ['label' => 'Komentar', 'href' => url('/siswa/komentar'), 'icon' => 'mail', 'tone' => 'indigo'],
                     ['label' => 'Pusat Unduhan', 'href' => route('public.downloads'), 'icon' => 'document', 'tone' => 'emerald'],
-                    ['label' => 'Pengumuman', 'href' => route('mobile.informasi', ['tab' => 'pengumuman']), 'icon' => 'megaphone', 'tone' => 'rose'],
                     ['label' => 'Riwayat Aktivitas', 'href' => route('siswa.activity_log'), 'icon' => 'history', 'tone' => 'purple'],
-                    ['label' => 'Profil Saya', 'href' => route('mobile.profil'), 'icon' => 'user', 'tone' => 'navy'],
                 ],
             ];
 
@@ -184,31 +168,42 @@ class MobileMenuRegistry
         $sections = [];
 
         $roleMenus = $this->roleSpecificItems($activeRole);
+        $usedHrefs = [];
         if (!empty($roleMenus)) {
+            foreach ($roleMenus as $rm) {
+                $usedHrefs[strtolower((string) parse_url((string) ($rm['href'] ?? ''), PHP_URL_PATH))] = true;
+            }
             $sections[] = [
                 'heading' => 'Menu Peran Aktif: ' . $this->roleLabel($activeRole),
                 'items' => $roleMenus,
             ];
         }
 
-        $sections[] = [
-            'heading' => 'Layanan Utama Guru / GTK',
-            'items' => [
-                ['label' => 'Absensi Saya', 'href' => route('gtk.absensi'), 'icon' => 'calendar-check', 'tone' => 'emerald'],
-                ['label' => 'Rekap Absensi', 'href' => route('gtk.absensi.rekap'), 'icon' => 'check-circle', 'tone' => 'teal'],
-                ['label' => 'Daftar Wajah', 'href' => route('gtk.wajah_mandiri'), 'icon' => 'camera', 'tone' => 'sky'],
-                ['label' => 'Jadwal Mengajar', 'href' => route('gtk.jadwal'), 'icon' => 'calendar', 'tone' => 'gold'],
-                ['label' => 'Jurnal Mengajar / Harian', 'href' => route('gtk.jurnal'), 'icon' => 'book', 'tone' => 'navy'],
-                ['label' => 'Asesmen & Nilai', 'href' => route('gtk.asesmen'), 'icon' => 'grade', 'tone' => 'rose'],
-                ['label' => 'Perangkat Ajar', 'href' => route('gtk.perangkat'), 'icon' => 'document', 'tone' => 'indigo'],
-                ['label' => 'Materi LMS', 'href' => route('gtk.materi'), 'icon' => 'layers', 'tone' => 'blue'],
-                ['label' => 'Remedial', 'href' => route('gtk.remedial'), 'icon' => 'clipboard', 'tone' => 'orange'],
-                ['label' => 'Guru Wali', 'href' => route('gtk.guru_wali'), 'icon' => 'users', 'tone' => 'purple'],
-                ['label' => 'Publikasi Blog', 'href' => route('gtk.blog'), 'icon' => 'megaphone', 'tone' => 'sky'],
-                ['label' => 'Riwayat Aktivitas', 'href' => route('gtk.activity_log'), 'icon' => 'history', 'tone' => 'purple'],
-                ['label' => 'Pusat Unduhan', 'href' => route('public.downloads'), 'icon' => 'document', 'tone' => 'emerald'],
-            ],
+        $coreGtkItems = [
+            ['label' => 'Absensi Saya', 'href' => route('gtk.absensi'), 'icon' => 'calendar-check', 'tone' => 'emerald'],
+            ['label' => 'Rekap Absensi', 'href' => route('gtk.absensi.rekap'), 'icon' => 'check-circle', 'tone' => 'teal'],
+            ['label' => 'Daftar Wajah', 'href' => route('gtk.wajah_mandiri'), 'icon' => 'camera', 'tone' => 'sky'],
+            ['label' => 'Jadwal Mengajar', 'href' => route('gtk.jadwal'), 'icon' => 'calendar', 'tone' => 'gold'],
+            ['label' => 'Jurnal Mengajar', 'href' => route('gtk.jurnal'), 'icon' => 'book', 'tone' => 'blue'],
+            ['label' => 'Asesmen & Nilai', 'href' => route('gtk.asesmen'), 'icon' => 'grade', 'tone' => 'rose'],
+            ['label' => 'Perangkat Ajar', 'href' => route('gtk.perangkat'), 'icon' => 'document', 'tone' => 'indigo'],
+            ['label' => 'Materi LMS', 'href' => route('gtk.materi'), 'icon' => 'layers', 'tone' => 'purple'],
+            ['label' => 'Remedial', 'href' => route('gtk.remedial'), 'icon' => 'clipboard', 'tone' => 'orange'],
+            ['label' => 'Guru Wali', 'href' => route('gtk.guru_wali'), 'icon' => 'users', 'tone' => 'teal'],
+            ['label' => 'Riwayat Aktivitas', 'href' => route('gtk.activity_log'), 'icon' => 'history', 'tone' => 'amber'],
         ];
+
+        $dedupCore = array_values(array_filter($coreGtkItems, static function (array $it) use ($usedHrefs): bool {
+            $path = strtolower((string) parse_url((string) ($it['href'] ?? ''), PHP_URL_PATH));
+            return !isset($usedHrefs[$path]);
+        }));
+
+        if (!empty($dedupCore)) {
+            $sections[] = [
+                'heading' => 'Layanan Utama Guru / GTK',
+                'items' => $dedupCore,
+            ];
+        }
 
         return $sections;
     }

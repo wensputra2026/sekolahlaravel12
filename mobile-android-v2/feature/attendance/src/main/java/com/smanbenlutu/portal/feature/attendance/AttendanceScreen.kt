@@ -263,8 +263,8 @@ class AttendanceViewModel @Inject constructor(
 @Composable
 fun AttendanceScreen(
     initialTab: Int = 0,
-    onOpenFullRekap: (path: String) -> Unit,
     onBack: () -> Unit,
+    onHome: (() -> Unit)? = null,
     viewModel: AttendanceViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -301,14 +301,14 @@ fun AttendanceScreen(
 
     LaunchedEffect(state.status?.todayLogs) {
         val logs = state.status?.todayLogs.orEmpty()
-        val hasMasuk = logs.any { it.jenis.equals("Masuk", true) }
-        val hasPulang = logs.any { it.jenis.equals("Pulang", true) }
+        val hasMasuk = logs.any { !it.jenis.contains("Pulang", true) && !it.jenis.contains("Keluar", true) }
+        val hasPulang = logs.any { it.jenis.contains("Pulang", true) || it.jenis.contains("Keluar", true) }
         if (hasMasuk && !hasPulang) jenis = "Pulang"
     }
 
     val statusInfo = state.status
-    val hasMasuk = statusInfo?.todayLogs?.any { it.jenis.equals("Masuk", true) } == true
-    val hasPulang = statusInfo?.todayLogs?.any { it.jenis.equals("Pulang", true) } == true
+    val hasMasuk = statusInfo?.todayLogs?.any { !it.jenis.contains("Pulang", true) && !it.jenis.contains("Keluar", true) } == true
+    val hasPulang = statusInfo?.todayLogs?.any { it.jenis.contains("Pulang", true) || it.jenis.contains("Keluar", true) } == true
 
     val monthFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale("id", "ID")) }
 
@@ -318,6 +318,7 @@ fun AttendanceScreen(
                 title = "Presensi Digital",
                 subtitle = if (statusInfo != null) "${statusInfo.serverDate} • ${statusInfo.serverTime.take(5)} WITA" else "GPS & Verifikasi Wajah",
                 onBack = onBack,
+                onHome = onHome,
                 actions = {
                     IconButton(onClick = { viewModel.refresh(); gpsTrigger++ }) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Segarkan", tint = Color.White)
@@ -743,15 +744,6 @@ fun AttendanceScreen(
                             }
                         }
                     }
-                }
-
-                item {
-                    SmanSecondaryButton(
-                        text = "Buka Rekap Lengkap di Portal Web",
-                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                        onClick = { onOpenFullRekap(if (isSiswa) "/siswa/absensi" else "/gtk/absensi/rekap") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
         }

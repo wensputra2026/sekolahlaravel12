@@ -1,11 +1,16 @@
 package com.smanbenlutu.portal
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smanbenlutu.portal.core.common.AppThemeMode
@@ -26,11 +31,16 @@ class MainActivity : ComponentActivity() {
 
     private val incomingDeepLink = MutableStateFlow<Pair<String, String>?>(null)
 
+    private val notifPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* User responded to POST_NOTIFICATIONS */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         parseIntentTarget(intent)
+        requestNotificationPermissionIfNeeded()
 
         setContent {
             val themeMode by authRepository.themeMode.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
@@ -51,6 +61,18 @@ class MainActivity : ComponentActivity() {
                     deepLinkTarget = deepLink,
                     onConsumeDeepLink = { incomingDeepLink.value = null },
                 )
+            }
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                runCatching { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
             }
         }
     }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -38,41 +39,59 @@ import com.smanbenlutu.portal.designsystem.theme.SmanRadius
 import com.smanbenlutu.portal.designsystem.theme.SmanSpacing
 
 /**
- * Unified restrained tone mapper — avoids loud rainbow clashes while keeping clear visual grouping.
+ * Vibrant modern colorful tone mapper for intuitive visual grouping across modules.
  */
 fun mapToneColor(tone: String?): Color = when (tone?.lowercase()) {
-    "emerald", "green", "success" -> SmanBenColors.Success
+    "emerald", "green", "success" -> SmanBenColors.Emerald
     "blue", "brand" -> SmanBenColors.AccentBlue
-    "sky", "info" -> SmanBenColors.Info
+    "sky", "info" -> SmanBenColors.Cyan
     "teal" -> SmanBenColors.Teal
-    "indigo", "purple" -> SmanBenColors.Indigo
-    "gold", "amber", "orange", "warning" -> SmanBenColors.Warning
-    "rose", "red", "error" -> SmanBenColors.Error
-    else -> SmanBenColors.Navy800
+    "indigo" -> SmanBenColors.Indigo
+    "purple" -> SmanBenColors.Purple
+    "gold", "amber", "warning" -> SmanBenColors.WarningLight
+    "orange" -> SmanBenColors.Orange
+    "rose", "red", "error" -> SmanBenColors.Rose
+    else -> SmanBenColors.Navy700
+}
+
+fun mapToneGradient(tone: String?): List<Color> = when (tone?.lowercase()) {
+    "emerald", "green", "success" -> listOf(Color(0xFF10B981), Color(0xFF047857))
+    "blue", "brand" -> listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))
+    "sky", "info" -> listOf(Color(0xFF38BDF8), Color(0xFF0284C7))
+    "teal" -> listOf(Color(0xFF2DD4BF), Color(0xFF0F766E))
+    "indigo" -> listOf(Color(0xFF818CF8), Color(0xFF4338CA))
+    "purple" -> listOf(Color(0xFFA78BFA), Color(0xFF6D28D9))
+    "gold", "amber", "warning" -> listOf(Color(0xFFFBBF24), Color(0xFFD97706))
+    "orange" -> listOf(Color(0xFFFB923C), Color(0xFFEA580C))
+    "rose", "red", "error" -> listOf(Color(0xFFFB7185), Color(0xFFE11D48))
+    else -> listOf(Color(0xFF1E40AF), Color(0xFF0B1F3A))
 }
 
 fun mapMenuIcon(iconKey: String?): ImageVector = when (iconKey?.lowercase()) {
-    "calendar-check", "check-circle" -> Icons.Rounded.FactCheck
+    "calendar-check" -> Icons.Rounded.HowToReg
+    "check-circle" -> Icons.AutoMirrored.Rounded.FactCheck
     "calendar" -> Icons.Rounded.CalendarMonth
     "book" -> Icons.AutoMirrored.Rounded.MenuBook
-    "grade" -> Icons.Rounded.Grade
-    "document" -> Icons.Rounded.Description
+    "grade" -> Icons.Rounded.WorkspacePremium
+    "document" -> Icons.Rounded.FolderCopy
     "layers" -> Icons.Rounded.AutoStories
     "clipboard" -> Icons.AutoMirrored.Rounded.Assignment
     "users" -> Icons.Rounded.Groups
-    "user" -> Icons.Rounded.Person
+    "user" -> Icons.Rounded.Badge
     "user-plus" -> Icons.Rounded.PersonAdd
-    "camera" -> Icons.Rounded.PhotoCamera
+    "camera" -> Icons.Rounded.FaceRetouchingNatural
+    "scan" -> Icons.Rounded.QrCodeScanner
     "megaphone" -> Icons.Rounded.Campaign
-    "settings" -> Icons.Rounded.Settings
-    "shield" -> Icons.Rounded.Shield
+    "settings" -> Icons.Rounded.Tune
+    "shield" -> Icons.Rounded.VerifiedUser
     "trophy" -> Icons.Rounded.EmojiEvents
-    "chart" -> Icons.Rounded.BarChart
+    "chart" -> Icons.Rounded.Insights
     "mail" -> Icons.AutoMirrored.Rounded.Chat
     "building" -> Icons.Rounded.School
-    "money" -> Icons.Rounded.AccountBalanceWallet
-    "history" -> Icons.Rounded.History
-    else -> Icons.Rounded.GridView
+    "money", "wallet" -> Icons.Rounded.AccountBalanceWallet
+    "phone" -> Icons.Rounded.Devices
+    "history" -> Icons.Rounded.ManageHistory
+    else -> Icons.Rounded.Widgets
 }
 
 /**
@@ -83,6 +102,7 @@ fun SmanTopBar(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    onHome: (() -> Unit)? = null,
     darkHeader: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -140,6 +160,18 @@ fun SmanTopBar(
                     }
                 }
                 actions()
+                if (onHome != null) {
+                    IconButton(
+                        onClick = onHome,
+                        modifier = Modifier.size(SmanSpacing.touchMin),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Home,
+                            contentDescription = "Kembali ke Beranda",
+                            tint = titleColor,
+                        )
+                    }
+                }
             }
             if (!darkHeader) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
@@ -553,7 +585,7 @@ fun MenuGridTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accentColor = mapToneColor(toneKey)
+    val gradientColors = mapToneGradient(toneKey)
     val icon = mapMenuIcon(iconKey)
     Column(
         modifier = modifier
@@ -562,16 +594,22 @@ fun MenuGridTile(
             .padding(vertical = SmanSpacing.xs, horizontal = SmanSpacing.xxs),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(SmanRadius.md))
-                .background(accentColor.copy(alpha = 0.11f)),
-            contentAlignment = Alignment.Center,
+        Surface(
+            modifier = Modifier.size(50.dp),
+            shape = RoundedCornerShape(16.dp),
+            shadowElevation = 3.dp,
+            color = Color.Transparent,
         ) {
-            Icon(icon, contentDescription = title, tint = accentColor, modifier = Modifier.size(22.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.linearGradient(gradientColors)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = title, tint = Color.White, modifier = Modifier.size(25.dp))
+            }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(7.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.labelSmall,

@@ -1,7 +1,11 @@
 package com.smanbenlutu.portal.feature.dashboard
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -31,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -48,6 +53,7 @@ import java.util.Calendar
 @Composable
 fun DashboardScreen(
     onOpenAttendance: (initialTab: Int) -> Unit,
+    onOpenFaceEnroll: () -> Unit,
     onOpenGuruWali: () -> Unit,
     onOpenAcademic: () -> Unit,
     onOpenLibraryScan: () -> Unit,
@@ -61,6 +67,7 @@ fun DashboardScreen(
     onOpenMateri: () -> Unit,
     onOpenRemedial: () -> Unit,
     onOpenPerangkat: () -> Unit,
+    onOpenGtkAsesmen: () -> Unit,
     onOpenNilai: () -> Unit,
     onOpenSiswaBimbingan: () -> Unit,
     onOpenChangePassword: () -> Unit,
@@ -82,6 +89,11 @@ fun DashboardScreen(
     val isAdmin = activeRole.equals("admin", ignoreCase = true)
     val isSiswa = activeRole.equals("siswa", ignoreCase = true)
 
+    // Tombol kembali sistem pada tab selain Beranda langsung kembali ke Home
+    BackHandler(enabled = activeTab != "home") {
+        activeTab = "home"
+    }
+
     // Lazy-load Informasi only when user switches to Informasi tab
     LaunchedEffect(activeTab) {
         if (activeTab == "info") {
@@ -94,18 +106,20 @@ fun DashboardScreen(
         when {
             p.endsWith("/gtk/absensi") || p.endsWith("/siswa/absensi") -> onOpenAttendance(0)
             p.endsWith("/gtk/absensi/rekap") || p.endsWith("/siswa/absensi/rekap") -> onOpenAttendance(2)
+            p.endsWith("/gtk/wajah-mandiri") || p.endsWith("/admin/absensi/wajah") || p.endsWith("/gtk/wali-kelas/wajah") || p.contains("/wajah") -> onOpenFaceEnroll()
             p.endsWith("/gtk/jadwal") || p.endsWith("/siswa/jadwal") -> onOpenAcademic()
-            p.endsWith("/gtk/guru-wali") -> onOpenGuruWali()
+            p.endsWith("/gtk/guru-wali") || p.endsWith("/gtk/guru_wali") -> onOpenGuruWali()
             p.endsWith("/siswa/bimbingan") || p.endsWith("/siswa/bk") -> onOpenSiswaBimbingan()
             p.endsWith("/gtk/jurnal") || p.endsWith("/admin/jurnal") -> onOpenJurnal()
             p.endsWith("/gtk/materi") || p.endsWith("/siswa/materi") || p.endsWith("/admin/materi") -> onOpenMateri()
-            p.endsWith("/gtk/remedial") -> onOpenRemedial()
-            p.endsWith("/gtk/perangkat") -> onOpenPerangkat()
+            p.endsWith("/gtk/remedial") || p.endsWith("/gtk/tata-usaha/remedial") -> onOpenRemedial()
+            p.endsWith("/gtk/perangkat") || p.endsWith("/gtk/perangkat-ajar") || p.endsWith("/gtk/perangkat_ajar") -> onOpenPerangkat()
+            p.endsWith("/gtk/asesmen") || p.contains("/erapor-nilai") || p.endsWith("/gtk/tata-usaha/asesmen") -> onOpenGtkAsesmen()
             p.endsWith("/siswa/nilai") -> onOpenNilai()
-            p.endsWith("/admin/activity") || p.endsWith("/gtk/aktivitas") || p.endsWith("/siswa/aktivitas") || p.endsWith("/app/aktivitas") -> onOpenActivityLog()
-            p.endsWith("/admin/absensi/logs") || p.endsWith("/gtk/kepala-sekolah/monitoring-absensi") || p.endsWith("/gtk/tata-usaha/rekap-absen-gtk") || p.endsWith("/gtk/wali-kelas/rekap-harian") -> onOpenMonitoringAbsensi()
-            p.endsWith("/admin/master/gtk") -> onOpenDirectory("gtk")
-            p.endsWith("/admin/master/siswa") -> onOpenDirectory("siswa")
+            p.endsWith("/admin/activity") || p.endsWith("/gtk/activity_log") || p.endsWith("/siswa/activity_log") || p.endsWith("/gtk/aktivitas") || p.endsWith("/siswa/aktivitas") || p.endsWith("/app/aktivitas") -> onOpenActivityLog()
+            p.endsWith("/admin/absensi/logs") || p.endsWith("/gtk/kepala-sekolah/monitoring-absensi") || p.endsWith("/gtk/tata-usaha/rekap-absen-gtk") || p.endsWith("/gtk/tata-usaha/rekap-absen-siswa") || p.endsWith("/gtk/wali-kelas/rekap-harian") || p.endsWith("/gtk/wali-kelas/rekap_harian") -> onOpenMonitoringAbsensi()
+            p.endsWith("/admin/master/gtk") || p.endsWith("/gtk/tata-usaha/gtk") -> onOpenDirectory("gtk")
+            p.endsWith("/admin/master/siswa") || p.endsWith("/gtk/tata-usaha/siswa") -> onOpenDirectory("siswa")
             p.contains("/perpustakaan/scan") || p.endsWith("/gtk/perpustakaan/pinjam") -> onOpenLibraryScan()
             p.endsWith("/app/menu") -> activeTab = "menu"
             p.endsWith("/app/informasi") -> activeTab = "info"
@@ -157,9 +171,7 @@ fun DashboardScreen(
                     onOpenServices = onOpenServices,
                     onDispatchRoute = dispatchRoute,
                     onOpenUpdateUrl = { url ->
-                        if (UrlSecurityValidator.isTrustedApkDownloadUrl(url)) {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                        }
+                        viewModel.startInAppApkUpdate(context, url, state.releaseStatus?.sha256)
                     },
                 )
 
@@ -427,8 +439,32 @@ private fun HomeTab(
                                 )
                             }
                             Spacer(Modifier.width(SmanSpacing.xs))
-                            TextButton(onClick = { onOpenUpdateUrl(rel.apkUrl!!) }) {
-                                Text("Perbarui", fontWeight = FontWeight.Bold, color = SmanBenColors.AccentBlue)
+                            if (state.isDownloadingApk) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = SmanBenColors.AccentBlue)
+                            } else {
+                                TextButton(onClick = { onOpenUpdateUrl(rel.apkUrl!!) }) {
+                                    Text("Perbarui", fontWeight = FontWeight.Bold, color = SmanBenColors.AccentBlue)
+                                }
+                            }
+                        }
+                        if (state.isDownloadingApk) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = SmanSpacing.md)
+                                    .padding(bottom = SmanSpacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                LinearProgressIndicator(
+                                    progress = { state.apkDownloadProgress.coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = SmanBenColors.AccentBlue,
+                                )
+                                Text(
+                                    text = state.apkDownloadStatus ?: "Mengunduh pembaruan...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SmanBenColors.AccentBlue,
+                                )
                             }
                         }
                     }
@@ -553,8 +589,6 @@ private fun HomeTab(
                     ) {
                         SmanSectionHeader(
                             title = "Akses Cepat",
-                            actionText = "Layanan",
-                            onAction = onOpenServices,
                         )
                         SmanCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -669,6 +703,7 @@ private fun HomeTab(
     }
 }
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun VideoGuideDashboardCard(
     videos: List<VideoGuideItem>,
@@ -677,6 +712,7 @@ private fun VideoGuideDashboardCard(
     val context = LocalContext.current
     var activeIndex by rememberSaveable(videos.size) { mutableIntStateOf(0) }
     var collapsed by rememberSaveable { mutableStateOf(false) }
+    var isPlayingInline by rememberSaveable { mutableStateOf(false) }
     val current = videos.getOrNull(activeIndex) ?: videos.first()
 
     SmanCard(
@@ -697,7 +733,7 @@ private fun VideoGuideDashboardCard(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(SmanRadius.sm))
-                        .background(SmanBenColors.Error),
+                        .background(SmanBenColors.Rose),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -724,7 +760,10 @@ private fun VideoGuideDashboardCard(
                     )
                 }
                 TextButton(
-                    onClick = { collapsed = !collapsed },
+                    onClick = {
+                        collapsed = !collapsed
+                        if (collapsed) isPlayingInline = false
+                    },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 ) {
                     Text(
@@ -742,91 +781,139 @@ private fun VideoGuideDashboardCard(
                         .padding(SmanSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
                 ) {
-                    // 16:9 Interactive Thumbnail
+                    // 16:9 Inline Video Player (Direct in APK!) or Thumbnail Preview
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
                             .clip(RoundedCornerShape(SmanRadius.md))
-                            .background(SmanBenColors.Navy950)
-                            .clickable {
-                                if (current.watchUrl.isNotBlank()) {
+                            .background(SmanBenColors.Navy950),
+                    ) {
+                        if (isPlayingInline && current.ytId.isNotBlank()) {
+                            val embedHtml = remember(current.ytId) {
+                                """
+                                <!DOCTYPE html>
+                                <html>
+                                <head>
+                                  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+                                  <style>html,body{margin:0;padding:0;width:100%;height:100%;background:#071426;overflow:hidden;}iframe{width:100%;height:100%;border:0;}</style>
+                                </head>
+                                <body>
+                                  <iframe
+                                    src="https://www.youtube-nocookie.com/embed/${current.ytId}?autoplay=1&playsinline=1&rel=0&modestbranding=1"
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                    allowfullscreen>
+                                  </iframe>
+                                </body>
+                                </html>
+                                """.trimIndent()
+                            }
+                            val webViewHolder = remember { arrayOfNulls<WebView>(1) }
+                            DisposableEffect(current.ytId) {
+                                onDispose {
                                     runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current.watchUrl)))
+                                        webViewHolder[0]?.stopLoading()
+                                        webViewHolder[0]?.loadUrl("about:blank")
+                                        webViewHolder[0]?.destroy()
+                                        webViewHolder[0] = null
                                     }
                                 }
-                            },
-                    ) {
-                        if (current.thumbUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = current.thumbUrl,
-                                contentDescription = current.title,
-                                contentScale = ContentScale.Crop,
+                            }
+                            AndroidView(
+                                factory = { ctx ->
+                                    WebView(ctx).apply {
+                                        webViewHolder[0] = this
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        settings.mediaPlaybackRequiresUserGesture = false
+                                        webChromeClient = WebChromeClient()
+                                        loadDataWithBaseURL("https://www.youtube-nocookie.com", embedHtml, "text/html", "utf-8", null)
+                                    }
+                                },
+                                update = { wv ->
+                                    if (wv.tag != current.ytId) {
+                                        wv.tag = current.ytId
+                                        wv.loadDataWithBaseURL("https://www.youtube-nocookie.com", embedHtml, "text/html", "utf-8", null)
+                                    }
+                                },
                                 modifier = Modifier.fillMaxSize(),
                             )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Black.copy(alpha = 0.15f),
-                                            Color.Black.copy(alpha = 0.35f),
-                                            Color.Black.copy(alpha = 0.85f),
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable { isPlayingInline = true },
+                            ) {
+                                if (current.thumbUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = current.thumbUrl,
+                                        contentDescription = current.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Black.copy(alpha = 0.15f),
+                                                    Color.Black.copy(alpha = 0.35f),
+                                                    Color.Black.copy(alpha = 0.85f),
+                                                ),
+                                            ),
                                         ),
-                                    ),
-                                ),
-                        )
-                        // Center Play Button
-                        Surface(
-                            shape = CircleShape,
-                            color = SmanBenColors.Error,
-                            border = BorderStroke(3.dp, Color.White.copy(alpha = 0.45f)),
-                            shadowElevation = 6.dp,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .align(Alignment.Center),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = "Putar Video Panduan",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(32.dp),
                                 )
-                            }
-                        }
-                        // Bottom Caption
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .padding(SmanSpacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (current.badge.isNotBlank()) {
                                 Surface(
-                                    color = SmanBenColors.Warning,
-                                    shape = RoundedCornerShape(50),
+                                    shape = CircleShape,
+                                    color = SmanBenColors.Rose,
+                                    border = BorderStroke(3.dp, Color.White.copy(alpha = 0.5f)),
+                                    shadowElevation = 6.dp,
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .align(Alignment.Center),
                                 ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = "Putar Video di Aplikasi",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(32.dp),
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .fillMaxWidth()
+                                        .padding(SmanSpacing.sm),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    if (current.badge.isNotBlank()) {
+                                        Surface(
+                                            color = SmanBenColors.WarningLight,
+                                            shape = RoundedCornerShape(50),
+                                        ) {
+                                            Text(
+                                                text = current.badge.uppercase(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = SmanBenColors.Navy950,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
                                     Text(
-                                        text = current.badge.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = SmanBenColors.Navy950,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        text = current.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
-                            Text(
-                                text = current.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
                     }
 
@@ -858,7 +945,10 @@ private fun VideoGuideDashboardCard(
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { activeIndex = idx },
+                                        .clickable {
+                                            activeIndex = idx
+                                            isPlayingInline = true
+                                        },
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -883,7 +973,7 @@ private fun VideoGuideDashboardCard(
                                             )
                                         }
                                         StatusPill(
-                                            text = if (selected) "Aktif" else "Pilih",
+                                            text = if (selected) "Aktif" else "Putar",
                                             containerColor = if (selected) SmanBenColors.AccentBlue else MaterialTheme.colorScheme.surface,
                                             contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -893,14 +983,21 @@ private fun VideoGuideDashboardCard(
                         }
                     }
 
-                    // Action Buttons
+                    // Action Buttons: Play Inline in APK + Explicit YouTube Button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs),
                     ) {
                         SmanPrimaryButton(
-                            text = "Putar di YouTube",
-                            icon = Icons.Rounded.PlayArrow,
+                            text = if (isPlayingInline) "Tutup Pemutar" else "Putar di Aplikasi",
+                            icon = if (isPlayingInline) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                            containerColor = if (isPlayingInline) SmanBenColors.Navy800 else SmanBenColors.AccentBlue,
+                            onClick = { isPlayingInline = !isPlayingInline },
+                            modifier = Modifier.weight(1f),
+                        )
+                        SmanSecondaryButton(
+                            text = "YouTube",
+                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
                             onClick = {
                                 if (current.watchUrl.isNotBlank()) {
                                     runCatching {
@@ -908,19 +1005,7 @@ private fun VideoGuideDashboardCard(
                                     }
                                 }
                             },
-                            modifier = Modifier.weight(1f),
                         )
-                        if (!guidePageUrl.isNullOrBlank()) {
-                            SmanSecondaryButton(
-                                text = "Panduan",
-                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                                onClick = {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(guidePageUrl)))
-                                    }
-                                },
-                            )
-                        }
                     }
                 }
             }
@@ -1062,28 +1147,6 @@ private fun MenuTab(
                         }
                     } else null,
                 )
-            }
-
-            // Native Core Modules Strip
-            if (q.isEmpty()) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
-                        SmanSectionHeader(title = "Modul Native Cepat")
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
-                            if (!isAdmin) {
-                                NativeShortcutChip("Presensi", Icons.Rounded.FactCheck, onOpenAttendance, Modifier.weight(1f))
-                                NativeShortcutChip("Jadwal", Icons.Rounded.CalendarMonth, onOpenAcademic, Modifier.weight(1f))
-                            }
-                            if (!isSiswa && !isAdmin) {
-                                NativeShortcutChip("Guru Wali", Icons.Rounded.Groups, onOpenGuruWali, Modifier.weight(1f))
-                            }
-                            if (!isSiswa) {
-                                NativeShortcutChip("Perpus", Icons.Rounded.QrCodeScanner, onOpenLibraryScan, Modifier.weight(1f))
-                            }
-                            NativeShortcutChip("Layanan", Icons.Rounded.Public, onOpenServices, Modifier.weight(1f))
-                        }
-                    }
-                }
             }
 
             if (filteredSections.isEmpty()) {
@@ -1379,15 +1442,8 @@ private fun ProfileTab(
                         ProfileRowItem(
                             icon = Icons.Rounded.Settings,
                             title = "Pengaturan Aplikasi",
-                            subtitle = "Tema Gelap/Terang, Notifikasi, Pembaruan & Cache",
+                            subtitle = "Tema Gelap/Terang, Notifikasi Bersuara, Pembaruan & Cache",
                             onClick = onOpenSettings,
-                        )
-                        HorizontalDivider()
-                        ProfileRowItem(
-                            icon = Icons.Rounded.Public,
-                            title = "Layanan Publik Sekolah",
-                            subtitle = "Website, PPDB, CBT, Unduhan & Galeri",
-                            onClick = onOpenServices,
                         )
                     }
                 }

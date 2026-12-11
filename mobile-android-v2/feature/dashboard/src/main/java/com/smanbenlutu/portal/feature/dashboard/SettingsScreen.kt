@@ -108,7 +108,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Pengingat Presensi & Jadwal", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Sinkronisasi latar belakang hemat baterai setiap 30 menit saat perangkat terhubung internet.",
+                            "Notifikasi bersuara & bergetar setiap 15 menit saat perangkat terhubung internet.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -166,13 +166,24 @@ fun SettingsScreen(
                             )
                         }
                         if (rel.isTrustedDownload && UrlSecurityValidator.isTrustedApkDownloadUrl(rel.apkUrl)) {
+                            if (state.isDownloadingApk) {
+                                LinearProgressIndicator(
+                                    progress = { state.apkDownloadProgress.coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = SmanBenColors.AccentBlue,
+                                )
+                                Text(
+                                    text = state.apkDownloadStatus ?: "Mengunduh pembaruan...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SmanBenColors.AccentBlue,
+                                )
+                            }
                             SmanPrimaryButton(
-                                text = "Unduh Pembaruan Resmi${rel.fileSizeHuman?.let { " ($it)" } ?: ""}",
+                                text = if (state.isDownloadingApk) "Mengunduh Pembaruan..." else "Perbarui Langsung di Aplikasi${rel.fileSizeHuman?.let { " ($it)" } ?: ""}",
                                 icon = Icons.Rounded.SystemUpdate,
+                                isLoading = state.isDownloadingApk,
                                 onClick = {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rel.apkUrl)))
-                                    }
+                                    viewModel.startInAppApkUpdate(context, rel.apkUrl!!, rel.sha256)
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             )

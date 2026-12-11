@@ -39,6 +39,9 @@ Route::prefix('v2')->group(function () {
 
         Route::get('/absensi/status', [AbsensiApiController::class, 'status']);
         Route::get('/absensi/rekap', [AbsensiApiController::class, 'rekap']);
+        Route::get('/absensi/face-status', [AbsensiApiController::class, 'faceStatus']);
+        Route::post('/absensi/face-enroll', [AbsensiApiController::class, 'faceEnroll'])->middleware('throttle:15,1');
+        Route::post('/absensi/face-reset', [AbsensiApiController::class, 'faceReset'])->middleware('throttle:20,1');
         Route::post('/absensi/submit', [AbsensiApiController::class, 'submit'])->middleware('throttle:10,1');
 
         Route::post('/perpustakaan/lookup', [PerpustakaanApiController::class, 'lookup'])->middleware('throttle:60,1');
@@ -80,6 +83,8 @@ Route::prefix('v2')->group(function () {
         Route::post('/remedial', [PortalModulesApiController::class, 'remedialStore'])->middleware('throttle:30,1');
         Route::get('/perangkat', [PortalModulesApiController::class, 'perangkatIndex']);
         Route::post('/perangkat', [PortalModulesApiController::class, 'perangkatStore'])->middleware('throttle:30,1');
+        Route::get('/asesmen', [PortalModulesApiController::class, 'asesmenIndex']);
+        Route::post('/asesmen', [PortalModulesApiController::class, 'asesmenStore'])->middleware('throttle:30,1');
         Route::get('/nilai', [PortalModulesApiController::class, 'nilai']);
         Route::post('/profile/password', [PortalModulesApiController::class, 'changePassword'])->middleware('throttle:10,1');
         Route::get('/monitoring/absensi', [PortalModulesApiController::class, 'monitoringAbsensi']);

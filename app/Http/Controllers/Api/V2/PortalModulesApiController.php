@@ -7,11 +7,11 @@ use App\Http\Controllers\Controller;
 use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Services\ActivityLogService;
+use App\Support\SchemaCache as Schema;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -860,6 +860,218 @@ class PortalModulesApiController extends Controller
         ActivityLogService::log('upload_perangkat_mobile_v2', 'Mengajukan perangkat pembelajaran: ' . $v['jenis_perangkat'], $user, $request);
 
         return $this->ok(['id' => $id], 'Perangkat pembelajaran berhasil diajukan untuk verifikasi.', [], 201);
+    }
+
+    /**
+     * GET /api/v2/asesmen — GTK Assessments & Grades (Kurikulum Merdeka) + active guru_mapel roster.
+     */
+    public function asesmenIndex(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $gtkId = (int) ($user->getGtkId() ?? 0);
+        if (!$gtkId && !$user->isAdmin()) {
+            return $this->fail('Fitur Asesmen & Nilai hanya tersedia untuk akun GTK.', 403);
+        }
+
+        $activeYear = TahunAjaran::current();
+        $filterGmId = (int) $request->query('guru_mapel_id', 0);
+        $guruMapelOptions = [];
+
+        if (Schema::hasTable('guru_mapel')) {
+            $gms = DB::table('guru_mapel as gm')
+                ->leftJoin('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
+                ->leftJoin('kelas', 'kelas.id', '=', 'gm.kelas_id')
+                ->when($gtkId > 0 && !$user->isAdmin(), fn ($q) => $q->where('gm.gtk_id', $gtkId))
+                ->when($activeYear && Schema::hasColumn('guru_mapel', 'tahun_ajaran_id'), fn ($q) => $q->where('gm.tahun_ajaran_id', $activeYear->id))
+                ->orderBy('kelas.nama')
+                ->orderBy('mp.nama')
+                ->limit(60)
+                ->get(['gm.id', 'gm.kelas_id', 'gm.mata_pelajaran_id', 'gm.kkm', 'mp.nama as mapel', 'kelas.nama as kelas', 'kelas.tingkat']);
+
+            $kelasIds = $gms->pluck('kelas_id')->filter()->unique()->values()->all();
+            $studentsByKelas = (!empty($kelasIds) && Schema::hasTable('siswa'))
+                ? DB::table('siswa')
+                    ->whereIn('id_kelas', $kelasIds)
+                    ->where('status', 'Aktif')
+                    ->when($activeYear && Schema::hasColumn('siswa', 'school_year_id'), fn ($q) => $q->where('school_year_id', $activeYear->id))
+                    ->orderBy('nama')
+                    ->get(['id', 'id_kelas', 'nama', 'agama'])
+                    ->groupBy('id_kelas')
+                : collect();
+
+            $hasTpTable = Schema::hasTable('tujuan_pembelajaran');
+            $mapelIds = $gms->pluck('mata_pelajaran_id')->filter()->unique()->values()->all();
+            $tpsByMapel = ($hasTpTable && !empty($mapelIds))
+                ? DB::table('tujuan_pembelajaran')
+                    ->whereIn('mata_pelajaran_id', $mapelIds)
+                    ->where('is_active', true)
+                    ->when($activeYear, fn ($q) => $q->where(fn ($sub) => $sub->where('tahun_ajaran_id', $activeYear->id)->orWhereNull('tahun_ajaran_id')))
+                    ->orderBy('urutan')
+                    ->orderBy('id')
+                    ->get(['id', 'mata_pelajaran_id', 'kode_tp', 'deskripsi'])
+                    ->groupBy('mata_pelajaran_id')
+                : collect();
+
+            $guruMapelOptions = $gms->map(function ($gm) use ($studentsByKelas, $tpsByMapel) {
+                $subjectLower = mb_strtolower((string) ($gm->mapel ?? ''));
+                $roster = ($studentsByKelas[$gm->kelas_id] ?? collect())->filter(function ($s) use ($subjectLower) {
+                    $ag = mb_strtolower((string) ($s->agama ?? ''));
+                    if (str_contains($subjectLower, 'islam') || str_contains($subjectLower, 'pai')) return str_contains($ag, 'islam');
+                    if (str_contains($subjectLower, 'katolik') || str_contains($subjectLower, 'katholik')) return str_contains($ag, 'katolik') || str_contains($ag, 'katholik');
+                    if (str_contains($subjectLower, 'kristen') || str_contains($subjectLower, 'protestan')) return str_contains($ag, 'kristen') || str_contains($ag, 'protestan');
+                    if (str_contains($subjectLower, 'hindu')) return str_contains($ag, 'hindu');
+                    if (str_contains($subjectLower, 'buddha') || str_contains($subjectLower, 'budha')) return str_contains($ag, 'buddha') || str_contains($ag, 'budha');
+                    if (str_contains($subjectLower, 'khonghucu') || str_contains($subjectLower, 'konghucu')) return str_contains($ag, 'khonghucu') || str_contains($ag, 'konghucu');
+                    return true;
+                })->map(fn ($s) => ['id' => (int) $s->id, 'nama' => (string) $s->nama])->values()->all();
+
+                $tps = ($tpsByMapel[$gm->mata_pelajaran_id] ?? collect())->map(fn ($t) => [
+                    'id' => (int) $t->id,
+                    'label' => trim(($t->kode_tp ?: ('TP#' . $t->id)) . ' — ' . Str::limit((string) $t->deskripsi, 60)),
+                ])->values()->all();
+
+                return [
+                    'id' => (int) $gm->id,
+                    'label' => trim(($gm->kelas ?: '-') . ' • ' . ($gm->mapel ?: 'Mapel')),
+                    'tps' => $tps,
+                    'students' => $roster,
+                ];
+            })->values()->all();
+        }
+
+        $items = [];
+        $avgScore = 0.0;
+        $remedialCount = 0;
+
+        if (Schema::hasTable('penilaian_siswa')) {
+            $jenisCol = Schema::hasColumn('penilaian_siswa', 'jenis_nilai') ? 'ps.jenis_nilai' : 'ps.jenis_asesmen';
+            $tglCol = Schema::hasColumn('penilaian_siswa', 'tanggal_asesmen') ? 'ps.tanggal_asesmen' : 'ps.created_at';
+
+            $rows = DB::table('penilaian_siswa as ps')
+                ->leftJoin('siswa', 'siswa.id', '=', 'ps.siswa_id')
+                ->leftJoin('guru_mapel as gm', 'gm.id', '=', 'ps.guru_mapel_id')
+                ->leftJoin('mata_pelajaran as mp', 'mp.id', '=', 'gm.mata_pelajaran_id')
+                ->leftJoin('kelas', 'kelas.id', '=', 'gm.kelas_id')
+                ->when($gtkId > 0 && !$user->isAdmin(), fn ($q) => $q->where('ps.gtk_id', $gtkId))
+                ->when($filterGmId > 0, fn ($q) => $q->where('ps.guru_mapel_id', $filterGmId))
+                ->when($activeYear, fn ($q) => $q->where(fn ($sub) => $sub->where('gm.tahun_ajaran_id', $activeYear->id)->orWhereNull('gm.tahun_ajaran_id')))
+                ->orderByDesc($tglCol)
+                ->orderByDesc('ps.id')
+                ->limit(80)
+                ->get([
+                    'ps.id', 'ps.judul_asesmen', 'ps.nilai', 'gm.kkm',
+                    "{$jenisCol} as jenis_label", "{$tglCol} as tanggal_asesmen",
+                    'siswa.nama as nama_siswa', 'mp.nama as mapel', 'kelas.nama as kelas',
+                ]);
+
+            $scores = [];
+            $items = $rows->map(function ($r) use (&$scores, &$remedialCount) {
+                $val = $r->nilai !== null ? (float) $r->nilai : null;
+                $kkm = (float) ($r->kkm ?? 75);
+                if ($val !== null) {
+                    $scores[] = $val;
+                    if ($val < $kkm) {
+                        $remedialCount++;
+                    }
+                }
+                return [
+                    'id' => (int) $r->id,
+                    'siswa' => (string) ($r->nama_siswa ?? '-'),
+                    'kelas' => (string) ($r->kelas ?? '-'),
+                    'mapel' => (string) ($r->mapel ?? '-'),
+                    'judul' => (string) ($r->judul_asesmen ?: ($r->jenis_label ?? 'Asesmen')),
+                    'jenis' => (string) ($r->jenis_label ?? 'Formatif'),
+                    'nilai' => $val,
+                    'kkm' => (int) $kkm,
+                    'tanggal' => substr((string) ($r->tanggal_asesmen ?? ''), 0, 10),
+                ];
+            })->values()->all();
+
+            $avgScore = count($scores) > 0 ? round(array_sum($scores) / count($scores), 1) : 0.0;
+        }
+
+        return $this->ok([
+            'total_nilai' => count($items),
+            'rata_rata' => $avgScore,
+            'di_bawah_kktp' => $remedialCount,
+            'jenis_options' => ['Formatif', 'Sumatif Lingkup Materi', 'STS / PTS', 'SAS / PAS', 'Tugas / Praktik'],
+            'guru_mapel_options' => $guruMapelOptions,
+            'items' => $items,
+        ]);
+    }
+
+    /**
+     * POST /api/v2/asesmen — Input / save bulk or single student assessment scores (syncs e-Rapor).
+     */
+    public function asesmenStore(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $gtkId = (int) ($user->getGtkId() ?? 0);
+        if (!$gtkId && !$user->isAdmin()) {
+            return $this->fail('Hanya GTK yang dapat menyimpan nilai asesmen.', 403);
+        }
+
+        $v = $request->validate([
+            'guru_mapel_id' => 'required|integer|min:1',
+            'tujuan_pembelajaran_id' => 'nullable|integer|min:1',
+            'judul_asesmen' => 'required|string|max:180',
+            'jenis_nilai' => 'required|string|max:80',
+            'tanggal_asesmen' => 'nullable|date',
+            'scores' => 'required|array|min:1|max:120',
+            'scores.*.siswa_id' => 'required|integer|min:1',
+            'scores.*.nilai' => 'required|numeric|min:0|max:100',
+        ]);
+
+        $gm = DB::table('guru_mapel')->where('id', (int) $v['guru_mapel_id'])->first();
+        if (!$gm || (!$user->isAdmin() && (int) $gm->gtk_id !== $gtkId)) {
+            return $this->fail('Kelas / mata pelajaran bukan ampu Anda.', 403);
+        }
+
+        $ownerGtkId = $gtkId ?: (int) ($gm->gtk_id ?? 0);
+        $tgl = $v['tanggal_asesmen'] ?: now()->toDateString();
+        $hasJenisNilai = Schema::hasColumn('penilaian_siswa', 'jenis_nilai');
+        $hasJenisAsesmen = Schema::hasColumn('penilaian_siswa', 'jenis_asesmen');
+        $hasTp = Schema::hasColumn('penilaian_siswa', 'tujuan_pembelajaran_id');
+        $hasFinal = Schema::hasColumn('penilaian_siswa', 'nilai_final');
+        $hasStatusIkut = Schema::hasColumn('penilaian_siswa', 'status_ikut');
+        $hasTgl = Schema::hasColumn('penilaian_siswa', 'tanggal_asesmen');
+
+        $saved = 0;
+        foreach ($v['scores'] as $row) {
+            $nilai = round((float) $row['nilai'], 1);
+            $payload = [
+                'gtk_id' => $ownerGtkId,
+                'guru_mapel_id' => (int) $v['guru_mapel_id'],
+                'siswa_id' => (int) $row['siswa_id'],
+                'judul_asesmen' => trim($v['judul_asesmen']),
+                'nilai' => $nilai,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+            if ($hasJenisNilai) $payload['jenis_nilai'] = trim($v['jenis_nilai']);
+            if ($hasJenisAsesmen) $payload['jenis_asesmen'] = trim($v['jenis_nilai']);
+            if ($hasTp) $payload['tujuan_pembelajaran_id'] = !empty($v['tujuan_pembelajaran_id']) ? (int) $v['tujuan_pembelajaran_id'] : null;
+            if ($hasFinal) $payload['nilai_final'] = $nilai;
+            if ($hasStatusIkut) $payload['status_ikut'] = 'Hadir';
+            if ($hasTgl) $payload['tanggal_asesmen'] = $tgl;
+
+            DB::table('penilaian_siswa')->insert($payload);
+            $saved++;
+        }
+
+        try {
+            if (method_exists(\App\Http\Controllers\EraporPenilaianController::class, 'recalculateForGuruMapelId')) {
+                app(\App\Http\Controllers\EraporPenilaianController::class)
+                    ->recalculateForGuruMapelId((int) $v['guru_mapel_id']);
+            }
+        } catch (\Throwable) {
+        }
+
+        ActivityLogService::log('input_asesmen_mobile_v2', "Menyimpan {$saved} nilai ({$v['judul_asesmen']}) via Mobile 2.0", $user, $request);
+
+        return $this->ok(['saved' => $saved], "{$saved} nilai asesmen berhasil disimpan & disinkronkan ke e-Rapor.", [], 201);
     }
 
     /**

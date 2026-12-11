@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import coil.compose.AsyncImage
 import com.smanbenlutu.portal.core.common.AppResult
+import com.smanbenlutu.portal.core.common.PortalMemoryCache
 import com.smanbenlutu.portal.designsystem.components.*
 import com.smanbenlutu.portal.designsystem.theme.SmanBenColors
 import com.smanbenlutu.portal.designsystem.theme.SmanRadius
@@ -63,6 +64,7 @@ data class NativeModulesUiState(
     val materiFeed: MateriFeed? = null,
     val remedialFeed: RemedialFeed? = null,
     val perangkatFeed: PerangkatFeed? = null,
+    val asesmenFeed: AsesmenFeed? = null,
     val nilaiFeed: NilaiFeed? = null,
     val bimbinganFeed: SiswaBimbinganFeed? = null,
     val monitoringFeed: MonitoringAbsensiFeed? = null,
@@ -248,6 +250,49 @@ class NativeModulesViewModel @Inject constructor(
                 is AppResult.Success -> {
                     _uiState.update { it.copy(isSubmitting = false, feedback = res.data) }
                     loadPerangkat()
+                }
+                is AppResult.Error -> _uiState.update { it.copy(isSubmitting = false, error = res.message) }
+                AppResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun loadAsesmen(guruMapelId: Long? = null, force: Boolean = false) {
+        if (force) PortalMemoryCache.invalidate("asesmen_feed")
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            when (val res = repo.fetchAsesmen(guruMapelId)) {
+                is AppResult.Success -> _uiState.update { it.copy(isLoading = false, asesmenFeed = res.data) }
+                is AppResult.Error -> _uiState.update { it.copy(isLoading = false, error = res.message) }
+                AppResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun submitAsesmen(
+        guruMapelId: Long,
+        tujuanPembelajaranId: Long?,
+        judulAsesmen: String,
+        jenisNilai: String,
+        tanggalAsesmen: String?,
+        scores: Map<Long, Double>,
+        activeFilterGmId: Long?,
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, error = null, feedback = null) }
+            when (
+                val res = repo.storeAsesmen(
+                    guruMapelId = guruMapelId,
+                    tujuanPembelajaranId = tujuanPembelajaranId,
+                    judulAsesmen = judulAsesmen,
+                    jenisNilai = jenisNilai,
+                    tanggalAsesmen = tanggalAsesmen,
+                    scores = scores,
+                )
+            ) {
+                is AppResult.Success -> {
+                    _uiState.update { it.copy(isSubmitting = false, feedback = res.data) }
+                    loadAsesmen(activeFilterGmId, force = true)
                 }
                 is AppResult.Error -> _uiState.update { it.copy(isSubmitting = false, error = res.message) }
                 AppResult.Loading -> Unit
@@ -519,14 +564,6 @@ fun ArticleReaderScreen(
                             text = art.contentText.ifBlank { "Tidak ada konten teks." },
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.padding(SmanSpacing.md),
-                        )
-                    }
-                    if (art.url.isNotBlank()) {
-                        SmanSecondaryButton(
-                            text = "Buka di Browser Web Sekolah",
-                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                            onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(art.url))) } },
-                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
@@ -2273,6 +2310,330 @@ fun DirectoryScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 12. NATIVE GTK ASESMEN & NILAI SCREEN (Input Nilai Kurikulum Merdeka -> e-Rapor)
+// ============================================================================
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GtkAsesmenScreen(
+    onBack: () -> Unit,
+    onHome: (() -> Unit)? = null,
+    viewModel: NativeModulesViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var filterGmId by remember { mutableStateOf<Long?>(null) }
+    var showInputSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(filterGmId) { viewModel.loadAsesmen(filterGmId) }
+
+    val feed = state.asesmenFeed
+    val gmOptions = feed?.guruMapelOptions.orEmpty()
+    val items = feed?.items.orEmpty()
+
+    Scaffold(
+        topBar = {
+            SmanTopBar(
+                title = "Asesmen & Nilai",
+                subtitle = "Penilaian Kurikulum Merdeka & Sinkron e-Rapor",
+                onBack = onBack,
+                onHome = onHome,
+                actions = {
+                    IconButton(onClick = { viewModel.loadAsesmen(filterGmId, force = true) }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Segarkan", tint = Color.White)
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { showInputSheet = true },
+                containerColor = SmanBenColors.AccentBlue,
+                contentColor = Color.White,
+                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                text = { Text("Input Nilai") },
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(SmanSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(SmanSpacing.sm),
+        ) {
+            state.feedback?.let { msg ->
+                item {
+                    Surface(color = SmanBenColors.SuccessSoft, shape = RoundedCornerShape(SmanRadius.md), modifier = Modifier.fillMaxWidth()) {
+                        Text(msg, color = SmanBenColors.Success, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.padding(SmanSpacing.sm))
+                    }
+                }
+            }
+            if (feed != null) {
+                item {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                        StatMetricTile("${feed.totalNilai}", "Nilai", Icons.Rounded.WorkspacePremium, SmanBenColors.Indigo, modifier = Modifier.weight(1f))
+                        StatMetricTile("${feed.rataRata}", "Rata-Rata", Icons.Rounded.TrendingUp, SmanBenColors.Emerald, modifier = Modifier.weight(1f))
+                        StatMetricTile("${feed.diBawahKktp}", "< KKTP", Icons.Rounded.Warning, SmanBenColors.Orange, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            if (gmOptions.isNotEmpty()) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                        item {
+                            FilterChip(
+                                selected = filterGmId == null,
+                                onClick = { filterGmId = null },
+                                label = { Text("Semua Kelas") },
+                            )
+                        }
+                        items(gmOptions, key = { it.id }) { gm ->
+                            FilterChip(
+                                selected = filterGmId == gm.id,
+                                onClick = { filterGmId = gm.id },
+                                label = { Text(gm.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = SmanBenColors.Navy900,
+                                    selectedLabelColor = Color.White,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (state.isLoading && feed == null) {
+                item { SmanLoadingState("Memuat data asesmen & nilai...") }
+            } else if (state.error != null && feed == null) {
+                item { SmanErrorState(state.error!!, onRetry = { viewModel.loadAsesmen(filterGmId, force = true) }) }
+            } else if (items.isEmpty()) {
+                item {
+                    SmanEmptyState(
+                        icon = Icons.Rounded.WorkspacePremium,
+                        title = "Belum Ada Nilai Asesmen",
+                        subtitle = "Ketuk tombol Input Nilai untuk mencatat hasil formatif, sumatif, atau tugas siswa.",
+                        actionLabel = "Input Nilai Sekarang",
+                        onAction = { showInputSheet = true },
+                    )
+                }
+            } else {
+                items(items, key = { it.id }) { row ->
+                    val scoreVal = row.nilai
+                    val below = scoreVal != null && scoreVal < row.kkm
+                    SmanCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(SmanSpacing.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(row.siswa, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("${row.kelas} • ${row.mapel}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    text = "${row.judul} (${row.jenis}) • ${row.tanggal}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SmanBenColors.AccentBlue,
+                                )
+                            }
+                            Spacer(Modifier.width(SmanSpacing.sm))
+                            StatusPill(
+                                text = scoreVal?.let { String.format(Locale.US, "%.0f", it) } ?: "-",
+                                containerColor = if (below) SmanBenColors.WarningSoft else SmanBenColors.SuccessSoft,
+                                contentColor = if (below) SmanBenColors.Warning else SmanBenColors.Success,
+                            )
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(76.dp)) }
+        }
+    }
+
+    if (showInputSheet && feed != null) {
+        val options = feed.guruMapelOptions
+        val jenisOpts = feed.jenisOptions.ifEmpty { listOf("Formatif", "Sumatif Lingkup Materi", "STS / PTS", "SAS / PAS", "Tugas / Praktik") }
+        var selectedGmId by remember { mutableStateOf<Long?>(filterGmId ?: options.firstOrNull()?.id) }
+        val selectedGm = remember(options, selectedGmId) { options.firstOrNull { it.id == selectedGmId } }
+        var selectedTpId by remember { mutableStateOf<Long?>(null) }
+        var selectedJenis by remember { mutableStateOf(jenisOpts.first()) }
+        var judul by remember { mutableStateOf("") }
+        val scoreInputs = remember { mutableStateMapOf<Long, String>() }
+        var errMsg by remember { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(selectedGm?.id) {
+            selectedTpId = null
+            scoreInputs.clear()
+        }
+
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showInputSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = SmanSpacing.lg)
+                    .padding(bottom = SmanSpacing.xl),
+                verticalArrangement = Arrangement.spacedBy(SmanSpacing.md),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Input Nilai Asesmen Kelas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Otomatis terhubung ke olah nilai e-Rapor", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { showInputSheet = false }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Tutup")
+                    }
+                }
+
+                HorizontalDivider()
+
+                if (!errMsg.isNullOrBlank()) {
+                    Surface(color = SmanBenColors.ErrorSoft, shape = RoundedCornerShape(SmanRadius.md), modifier = Modifier.fillMaxWidth()) {
+                        Text(errMsg!!, color = SmanBenColors.Error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(SmanSpacing.sm))
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Kelas & Mata Pelajaran *", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                        items(options, key = { it.id }) { opt ->
+                            FilterChip(
+                                selected = selectedGmId == opt.id,
+                                onClick = { selectedGmId = opt.id; errMsg = null },
+                                label = { Text(opt.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = SmanBenColors.Navy900,
+                                    selectedLabelColor = Color.White,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Jenis Asesmen", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                        items(jenisOpts) { j ->
+                            FilterChip(
+                                selected = selectedJenis == j,
+                                onClick = { selectedJenis = j },
+                                label = { Text(j) },
+                            )
+                        }
+                    }
+                }
+
+                val tps = selectedGm?.tps.orEmpty()
+                if (tps.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Tujuan Pembelajaran (TP)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(SmanSpacing.xs)) {
+                            item {
+                                FilterChip(selected = selectedTpId == null, onClick = { selectedTpId = null }, label = { Text("Umum") })
+                            }
+                            items(tps, key = { it.id }) { tp ->
+                                FilterChip(
+                                    selected = selectedTpId == tp.id,
+                                    onClick = { selectedTpId = tp.id },
+                                    label = { Text(tp.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SmanTextField(
+                    value = judul,
+                    onValueChange = { judul = it; errMsg = null },
+                    label = "Judul Asesmen / Tugas *",
+                    placeholder = "Contoh: Sumatif Bab 1 / Tugas Praktik",
+                )
+
+                val students = selectedGm?.students.orEmpty()
+                if (students.isNotEmpty()) {
+                    Text(
+                        text = "Nilai Siswa (${students.size} siswa • kosongkan yang belum dinilai)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        students.forEachIndexed { idx, st ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "${idx + 1}. ${st.nama}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                OutlinedTextField(
+                                    value = scoreInputs[st.id].orEmpty(),
+                                    onValueChange = { raw ->
+                                        scoreInputs[st.id] = raw.filter { it.isDigit() || it == '.' }.take(5)
+                                    },
+                                    placeholder = { Text("0-100") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.width(96.dp),
+                                    shape = RoundedCornerShape(SmanRadius.sm),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SmanPrimaryButton(
+                    text = if (state.isSubmitting) "Menyimpan..." else "Simpan & Sinkronkan e-Rapor",
+                    icon = Icons.Rounded.CheckCircle,
+                    isLoading = state.isSubmitting,
+                    onClick = {
+                        val gmId = selectedGmId
+                        if (gmId == null) {
+                            errMsg = "Pilih kelas & mata pelajaran terlebih dahulu."
+                            return@SmanPrimaryButton
+                        }
+                        if (judul.isBlank()) {
+                            errMsg = "Judul asesmen wajib diisi."
+                            return@SmanPrimaryButton
+                        }
+                        val validScores = scoreInputs.mapNotNull { (sid, txt) ->
+                            val v = txt.toDoubleOrNull()
+                            if (v != null && v in 0.0..100.0) sid to v else null
+                        }.toMap()
+                        if (validScores.isEmpty()) {
+                            errMsg = "Isi minimal 1 nilai siswa (0–100)."
+                            return@SmanPrimaryButton
+                        }
+                        viewModel.submitAsesmen(
+                            guruMapelId = gmId,
+                            tujuanPembelajaranId = selectedTpId,
+                            judulAsesmen = judul.trim(),
+                            jenisNilai = selectedJenis,
+                            tanggalAsesmen = java.time.LocalDate.now().toString(),
+                            scores = validScores,
+                            activeFilterGmId = filterGmId,
+                        )
+                        showInputSheet = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

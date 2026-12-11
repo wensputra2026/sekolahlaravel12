@@ -1,18 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Vibrant modern diagonal gradient background -->
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:angle="135"
-                android:startColor="#071B4D"
-                android:centerColor="#0B3D91"
-                android:endColor="#1554BE" />
+                android:startColor="#0A1E46"
+                android:centerColor="#1D4ED8"
+                android:endColor="#0EA5E9" />
         </shape>
     </item>
-    <item android:left="14dp" android:right="14dp" android:top="14dp" android:bottom="14dp">
+    <!-- Soft luminous top-left glow -->
+    <item android:left="-18dp" android:top="-18dp" android:right="36dp" android:bottom="36dp">
         <shape android:shape="oval">
-            <solid android:color="#16FFFFFF" />
-            <stroke android:width="2dp" android:color="#D4AF37" />
+            <solid android:color="#2638BDF8" />
+        </shape>
+    </item>
+    <!-- Crisp white medallion behind emblem with golden accent ring -->
+    <item android:left="18dp" android:right="18dp" android:top="18dp" android:bottom="18dp">
+        <shape android:shape="oval">
+            <solid android:color="#FFFFFF" />
+            <stroke android:width="2.5dp" android:color="#FBBF24" />
         </shape>
     </item>
 </layer-list>

@@ -9,6 +9,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.smanbenlutu.portal.feature.academic.AcademicOverviewScreen
 import com.smanbenlutu.portal.feature.attendance.AttendanceScreen
+import com.smanbenlutu.portal.feature.attendance.FaceEnrollScreen
 import com.smanbenlutu.portal.feature.auth.LoginScreen
 import com.smanbenlutu.portal.feature.auth.RoleSelectionScreen
 import com.smanbenlutu.portal.feature.auth.SplashScreen
@@ -18,6 +19,7 @@ import com.smanbenlutu.portal.feature.dashboard.ChangePasswordScreen
 import com.smanbenlutu.portal.feature.dashboard.ChatThreadScreen
 import com.smanbenlutu.portal.feature.dashboard.DashboardScreen
 import com.smanbenlutu.portal.feature.dashboard.DirectoryScreen
+import com.smanbenlutu.portal.feature.dashboard.GtkAsesmenScreen
 import com.smanbenlutu.portal.feature.dashboard.JurnalScreen
 import com.smanbenlutu.portal.feature.dashboard.MateriScreen
 import com.smanbenlutu.portal.feature.dashboard.MonitoringAbsensiScreen
@@ -40,6 +42,7 @@ import kotlinx.serialization.Serializable
 @Serializable object RouteRoleSelection
 @Serializable object RouteDashboard
 @Serializable data class RouteAttendance(val initialTab: Int = 0)
+@Serializable object RouteFaceEnroll
 @Serializable object RouteAcademic
 @Serializable object RouteGuruWali
 @Serializable data class RouteGuruWaliDetail(val siswaId: Long, val siswaNama: String)
@@ -53,6 +56,7 @@ import kotlinx.serialization.Serializable
 @Serializable object RouteMateri
 @Serializable object RouteRemedial
 @Serializable object RoutePerangkat
+@Serializable object RouteGtkAsesmen
 @Serializable object RouteNilai
 @Serializable object RouteSiswaBimbingan
 @Serializable object RouteChangePassword
@@ -86,6 +90,7 @@ fun SmanBenNavHost(
         val p = rawPath.lowercase()
         when {
             p.contains("absensi/rekap") -> navController.navigate(RouteAttendance(initialTab = 2))
+            p.contains("wajah") -> navController.navigate(RouteFaceEnroll)
             p.contains("absensi") -> navController.navigate(RouteAttendance(initialTab = 0))
             p.contains("jadwal") -> navController.navigate(RouteAcademic)
             p.contains("guru-wali") -> navController.navigate(RouteGuruWali)
@@ -94,11 +99,16 @@ fun SmanBenNavHost(
             p.contains("materi") -> navController.navigate(RouteMateri)
             p.contains("remedial") -> navController.navigate(RouteRemedial)
             p.contains("perangkat") -> navController.navigate(RoutePerangkat)
+            p.contains("asesmen") || p.contains("erapor-nilai") -> navController.navigate(RouteGtkAsesmen)
             p.contains("nilai") -> navController.navigate(RouteNilai)
             p.contains("aktivitas") || p.contains("activity") -> navController.navigate(RouteActivityLog)
             p.contains("perpustakaan") -> navController.navigate(RouteLibraryScan)
             p.isNotBlank() && p != "/app" -> navController.navigate(RoutePortalWeb(title.ifBlank { "Portal Sekolah" }, rawPath))
         }
+    }
+
+    val goHome: () -> Unit = {
+        navController.popBackStack(RouteDashboard, inclusive = false)
     }
 
     NavHost(
@@ -166,6 +176,7 @@ fun SmanBenNavHost(
         composable<RouteDashboard> {
             DashboardScreen(
                 onOpenAttendance = { tab -> navController.navigate(RouteAttendance(initialTab = tab)) },
+                onOpenFaceEnroll = { navController.navigate(RouteFaceEnroll) },
                 onOpenGuruWali = { navController.navigate(RouteGuruWali) },
                 onOpenAcademic = { navController.navigate(RouteAcademic) },
                 onOpenLibraryScan = { navController.navigate(RouteLibraryScan) },
@@ -179,6 +190,7 @@ fun SmanBenNavHost(
                 onOpenMateri = { navController.navigate(RouteMateri) },
                 onOpenRemedial = { navController.navigate(RouteRemedial) },
                 onOpenPerangkat = { navController.navigate(RoutePerangkat) },
+                onOpenGtkAsesmen = { navController.navigate(RouteGtkAsesmen) },
                 onOpenNilai = { navController.navigate(RouteNilai) },
                 onOpenSiswaBimbingan = { navController.navigate(RouteSiswaBimbingan) },
                 onOpenChangePassword = { navController.navigate(RouteChangePassword) },
@@ -197,8 +209,15 @@ fun SmanBenNavHost(
             val args = entry.toRoute<RouteAttendance>()
             AttendanceScreen(
                 initialTab = args.initialTab,
-                onOpenFullRekap = { path -> navController.navigate(RoutePortalWeb("Rekap Presensi", path)) },
                 onBack = { navController.popBackStack() },
+                onHome = goHome,
+            )
+        }
+
+        composable<RouteFaceEnroll> {
+            FaceEnrollScreen(
+                onBack = { navController.popBackStack() },
+                onHome = goHome,
             )
         }
 
@@ -249,6 +268,7 @@ fun SmanBenNavHost(
                 conversationId = args.conversationId,
                 title = args.title,
                 onBack = { navController.popBackStack() },
+                onHome = goHome,
             )
         }
 
@@ -283,6 +303,13 @@ fun SmanBenNavHost(
 
         composable<RoutePerangkat> {
             PerangkatScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<RouteGtkAsesmen> {
+            GtkAsesmenScreen(
+                onBack = { navController.popBackStack() },
+                onHome = goHome,
+            )
         }
 
         composable<RouteNilai> {

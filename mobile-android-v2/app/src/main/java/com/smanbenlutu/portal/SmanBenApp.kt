@@ -1,8 +1,11 @@
 package com.smanbenlutu.portal
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.BackoffPolicy
@@ -10,6 +13,7 @@ import androidx.work.Configuration
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import coil.ImageLoader
@@ -50,7 +54,7 @@ class SmanBenApp : Application(), Configuration.Provider, ImageLoaderFactory {
             .diskCache {
                 DiskCache.Builder()
                     .directory(File(cacheDir, "smanben_image_cache"))
-                    .maxSizeBytes(30L * 1024L * 1024L) // 30 MB bounded disk image cache
+                    .maxSizeBytes(30L * 1024L * 1024L)
                     .build()
             }
             .crossfade(true)
@@ -61,13 +65,22 @@ class SmanBenApp : Application(), Configuration.Provider, ImageLoaderFactory {
     private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java) ?: return
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val audioAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
             val alertsChannel = NotificationChannel(
                 NotificationSyncWorker.CHANNEL_ALERTS,
-                "Pengingat Akademik & Presensi",
+                "Pengingat Akademik & Presensi (Bersuara)",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Notifikasi absensi masuk/pulang, jadwal mengajar/pelajaran, dan pengumuman penting sekolah."
+                description = "Notifikasi bersuara untuk pengingat absensi masuk/pulang, jadwal mengajar/pelajaran, pesan, dan pengumuman penting."
+                setSound(soundUri, audioAttrs)
                 enableVibration(true)
+                vibrationPattern = longArrayOf(0L, 280L, 140L, 280L)
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             nm.createNotificationChannel(alertsChannel)
         }
@@ -77,18 +90,25 @@ class SmanBenApp : Application(), Configuration.Provider, ImageLoaderFactory {
         runCatching {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
-                .setRequiresBatteryNotLow(true)
                 .build()
 
-            val request = PeriodicWorkRequestBuilder<NotificationSyncWorker>(30, TimeUnit.MINUTES)
+            val request = PeriodicWorkRequestBuilder<NotificationSyncWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(constraints)
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES)
                 .build()
 
-            WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            val wm = WorkManager.getInstance(this)
+            wm.enqueueUniquePeriodicWork(
                 NotificationSyncWorker.UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request,
+            )
+
+            // Trigger an immediate notification check when app launches
+            wm.enqueue(
+                OneTimeWorkRequestBuilder<NotificationSyncWorker>()
+                    .setConstraints(constraints)
+                    .build()
             )
         }
     }

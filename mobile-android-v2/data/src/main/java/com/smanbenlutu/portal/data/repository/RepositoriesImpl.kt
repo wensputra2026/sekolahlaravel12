@@ -4,6 +4,7 @@ import android.webkit.CookieManager
 import android.webkit.WebStorage
 import com.smanbenlutu.portal.core.common.AppResult
 import com.smanbenlutu.portal.core.common.AppThemeMode
+import com.smanbenlutu.portal.core.common.PortalMemoryCache
 import com.smanbenlutu.portal.core.common.SchoolConfig
 import com.smanbenlutu.portal.core.common.UrlSecurityValidator
 import com.smanbenlutu.portal.core.database.CatatanEntity
@@ -24,6 +25,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Cache
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -179,6 +183,7 @@ class AuthRepositoryImpl @Inject constructor(
             val data = res.data ?: error(res.message)
             val finalRole = data.activeRole.ifBlank { roleSlug }
             storage.setActiveRole(finalRole)
+            PortalMemoryCache.clearAll()
             val user = data.user?.toDomain() ?: (fetchMe() as? AppResult.Success)?.data?.user
                 ?: error("Gagal menyegarkan profil peran.")
             SessionInfo(
@@ -232,6 +237,7 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun clearLocalCaches() {
+        PortalMemoryCache.clearAll()
         runCatching { dao.clearSchedules() }
         runCatching { dao.clearMentees() }
         runCatching { dao.clearAllCatatan() }
@@ -665,10 +671,72 @@ class AttendanceRepositoryImpl @Inject constructor(
             if (!res.success) {
                 error(res.message.ifBlank { "Gagal menyimpan presensi." })
             }
+            PortalMemoryCache.notifyAttendanceChanged()
             res.message.ifBlank { "Presensi berhasil dicatat." }
         }.fold(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mengirim presensi."), it) },
+        )
+    }
+
+    override suspend fun fetchFaceStatus(tab: String, query: String): AppResult<FaceStatusFeed> {
+        return runCatching {
+            val res = api.faceStatus(tab = tab, query = query.trim())
+            val d = res.data ?: FaceStatusResponseDto()
+            FaceStatusFeed(
+                faceEnabled = d.faceEnabled,
+                livenessEnabled = d.livenessEnabled,
+                selfEnrolled = d.selfEnrolled,
+                selfEnrolledAt = d.selfEnrolledAt,
+                selfEnrolledBy = d.selfEnrolledBy,
+                canSelfEnroll = d.canSelfEnroll,
+                canManage = d.canManage,
+                isAdmin = d.isAdmin,
+                totalGtk = d.stats.totalGtk,
+                enrolledGtk = d.stats.enrolledGtk,
+                totalSiswa = d.stats.totalSiswa,
+                enrolledSiswa = d.stats.enrolledSiswa,
+                directory = d.directory.map {
+                    FaceDirectoryItem(it.id, it.targetType, it.nama, it.sub, it.enrolled, it.enrolledAt)
+                },
+            )
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat status pendaftaran wajah."), it) },
+        )
+    }
+
+    override suspend fun enrollFace(
+        fotoBase64: String,
+        nativeFaceVerified: Boolean,
+        livenessVerified: Boolean,
+    ): AppResult<String> {
+        return runCatching {
+            val res = api.faceEnroll(
+                FaceEnrollRequest(
+                    fotoBase64 = fotoBase64,
+                    nativeFaceVerified = if (nativeFaceVerified) 1 else 0,
+                    livenessVerified = if (livenessVerified) 1 else 0,
+                )
+            )
+            if (!res.success) error(res.message.ifBlank { "Pendaftaran wajah gagal." })
+            PortalMemoryCache.invalidate("dashboard")
+            PortalMemoryCache.invalidate("absensi")
+            res.message.ifBlank { "Wajah berhasil didaftarkan." }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mendaftarkan wajah."), it) },
+        )
+    }
+
+    override suspend fun resetFace(targetType: String, targetId: Long): AppResult<String> {
+        return runCatching {
+            val res = api.faceReset(FaceResetRequest(targetType, targetId))
+            if (!res.success) error(res.message.ifBlank { "Gagal mereset data wajah." })
+            res.message.ifBlank { "Data wajah berhasil direset." }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal mereset data wajah."), it) },
         )
     }
 }
@@ -777,10 +845,31 @@ class ChatRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun sendMessage(conversationId: Long, body: String): AppResult<ChatMessage> {
+    override suspend fun sendMessage(
+        conversationId: Long,
+        body: String,
+        attachmentBytes: ByteArray?,
+        attachmentName: String?,
+        attachmentMime: String?,
+    ): AppResult<ChatMessage> {
         return runCatching {
-            val res = api.chatSend(conversationId, ChatSendRequest(body = body.trim()))
+            val cleanBody = body.trim()
+            val res = if (attachmentBytes != null && attachmentBytes.isNotEmpty()) {
+                val safeName = (attachmentName?.takeIf { it.isNotBlank() } ?: "lampiran.bin")
+                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val mime = (attachmentMime?.takeIf { it.isNotBlank() } ?: "application/octet-stream").toMediaTypeOrNull()
+                val filePart = MultipartBody.Part.createFormData(
+                    name = "attachment",
+                    filename = safeName,
+                    body = attachmentBytes.toRequestBody(mime),
+                )
+                val bodyPart = cleanBody.takeIf { it.isNotBlank() }?.toRequestBody("text/plain".toMediaTypeOrNull())
+                api.chatSendMultipart(conversationId, bodyPart, filePart)
+            } else {
+                api.chatSend(conversationId, ChatSendRequest(body = cleanBody))
+            }
             val msg = res.data?.message ?: error(res.message.ifBlank { "Pesan gagal dikirim." })
+            PortalMemoryCache.invalidate("chat_conversations")
             msg.toDomain()
         }.fold(
             onSuccess = { AppResult.Success(it) },
@@ -822,6 +911,7 @@ class PortalModulesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun fetchJurnal(): AppResult<JurnalFeed> {
+        PortalMemoryCache.get<JurnalFeed>("jurnal_feed")?.let { return AppResult.Success(it) }
         return runCatching {
             val res = api.jurnalList()
             val d = res.data ?: JurnalIndexResponseDto()
@@ -837,7 +927,7 @@ class PortalModulesRepositoryImpl @Inject constructor(
                         students = gm.students.map { RosterStudent(it.id, it.nama) },
                     )
                 },
-            )
+            ).also { PortalMemoryCache.put("jurnal_feed", it) }
         }.fold(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat jurnal mengajar."), it) },
@@ -873,6 +963,8 @@ class PortalModulesRepositoryImpl @Inject constructor(
                     kehadiran = kehadiran,
                 )
             )
+            PortalMemoryCache.invalidate("jurnal_feed")
+            PortalMemoryCache.invalidate("activity")
             res.message.ifBlank { "Jurnal berhasil disimpan." }
         }.fold(
             onSuccess = { AppResult.Success(it) },
@@ -881,8 +973,13 @@ class PortalModulesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun fetchMateri(query: String): AppResult<MateriFeed> {
+        val cleanQ = query.trim()
+        val cacheKey = "materi_feed:$cleanQ"
+        if (cleanQ.isEmpty()) {
+            PortalMemoryCache.get<MateriFeed>(cacheKey)?.let { return AppResult.Success(it) }
+        }
         return runCatching {
-            val res = api.materiList(query.trim())
+            val res = api.materiList(cleanQ)
             val d = res.data ?: MateriResponseDto()
             MateriFeed(
                 canCreate = d.canCreate,
@@ -892,7 +989,7 @@ class PortalModulesRepositoryImpl @Inject constructor(
                 items = d.items.map {
                     MateriItem(it.id, it.judul, it.mapel, it.guru, it.kelas, it.deskripsiText, it.fileUrl, it.linkUrl, it.dateLabel)
                 },
-            )
+            ).also { if (cleanQ.isEmpty()) PortalMemoryCache.put(cacheKey, it) }
         }.fold(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat materi belajar."), it) },
@@ -918,6 +1015,8 @@ class PortalModulesRepositoryImpl @Inject constructor(
                     deskripsi = deskripsi.trim(),
                 )
             )
+            PortalMemoryCache.invalidate("materi_feed")
+            PortalMemoryCache.invalidate("activity")
             res.message.ifBlank { "Materi belajar berhasil ditambahkan." }
         }.fold(
             onSuccess = { AppResult.Success(it) },
@@ -926,13 +1025,14 @@ class PortalModulesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun fetchRemedial(): AppResult<RemedialFeed> {
+        PortalMemoryCache.get<RemedialFeed>("remedial_feed")?.let { return AppResult.Success(it) }
         return runCatching {
             val res = api.remedialList()
             val d = res.data ?: RemedialResponseDto()
             RemedialFeed(
                 items = d.items.map { RemedialItem(it.id, it.siswa, it.kelas, it.mapel, it.jenis, it.bentukKegiatan, it.nilaiAwal, it.nilaiHasil, it.tanggal) },
                 penilaianOptions = d.penilaianOptions.map { SimpleOption(it.id, it.label) },
-            )
+            ).also { PortalMemoryCache.put("remedial_feed", it) }
         }.fold(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat data remedial & pengayaan."), it) },
@@ -956,6 +1056,8 @@ class PortalModulesRepositoryImpl @Inject constructor(
                     tanggalPelaksanaan = tanggalPelaksanaan,
                 )
             )
+            PortalMemoryCache.invalidate("remedial_feed")
+            PortalMemoryCache.invalidate("asesmen_feed")
             res.message.ifBlank { "Data $jenis berhasil disimpan." }
         }.fold(
             onSuccess = { AppResult.Success(it) },
@@ -964,6 +1066,7 @@ class PortalModulesRepositoryImpl @Inject constructor(
     }
 
     override suspend fun fetchPerangkat(): AppResult<PerangkatFeed> {
+        PortalMemoryCache.get<PerangkatFeed>("perangkat_feed")?.let { return AppResult.Success(it) }
         return runCatching {
             val res = api.perangkatList()
             val d = res.data ?: PerangkatResponseDto()
@@ -971,7 +1074,7 @@ class PortalModulesRepositoryImpl @Inject constructor(
                 perangkat = d.perangkat.map { PerangkatItem(it.id, it.jenisPerangkat, it.status, it.catatanVerifikasi, it.linkUrl, it.tanggal) },
                 pendukung = d.pendukung.map { PendukungItem(it.id, it.jenis, it.nama, it.linkUrl, it.tanggal) },
                 standardTypes = d.standardTypes,
-            )
+            ).also { PortalMemoryCache.put("perangkat_feed", it) }
         }.fold(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat perangkat pembelajaran."), it) },
@@ -981,6 +1084,7 @@ class PortalModulesRepositoryImpl @Inject constructor(
     override suspend fun createPerangkat(jenisPerangkat: String, linkDrive: String): AppResult<String> {
         return runCatching {
             val res = api.perangkatStore(StorePerangkatRequest(jenisPerangkat.trim(), linkDrive.trim()))
+            PortalMemoryCache.invalidate("perangkat_feed")
             res.message.ifBlank { "Perangkat pembelajaran berhasil diajukan." }
         }.fold(
             onSuccess = { AppResult.Success(it) },
@@ -988,7 +1092,65 @@ class PortalModulesRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun fetchAsesmen(guruMapelId: Long?): AppResult<AsesmenFeed> {
+        val cacheKey = "asesmen_feed:${guruMapelId ?: 0L}"
+        PortalMemoryCache.get<AsesmenFeed>(cacheKey)?.let { return AppResult.Success(it) }
+        return runCatching {
+            val res = api.asesmenList(guruMapelId)
+            val d = res.data ?: AsesmenResponseDto()
+            AsesmenFeed(
+                totalNilai = d.totalNilai,
+                rataRata = d.rataRata,
+                diBawahKktp = d.diBawahKktp,
+                jenisOptions = d.jenisOptions,
+                guruMapelOptions = d.guruMapelOptions.map { gm ->
+                    GuruMapelOption(
+                        id = gm.id,
+                        label = gm.label,
+                        tps = gm.tps.map { SimpleOption(it.id, it.label) },
+                        students = gm.students.map { RosterStudent(it.id, it.nama) },
+                    )
+                },
+                items = d.items.map {
+                    AsesmenItem(it.id, it.siswa, it.kelas, it.mapel, it.judul, it.jenis, it.nilai, it.kkm, it.tanggal)
+                },
+            ).also { PortalMemoryCache.put(cacheKey, it) }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat data asesmen & nilai."), it) },
+        )
+    }
+
+    override suspend fun storeAsesmen(
+        guruMapelId: Long,
+        tujuanPembelajaranId: Long?,
+        judulAsesmen: String,
+        jenisNilai: String,
+        tanggalAsesmen: String?,
+        scores: Map<Long, Double>,
+    ): AppResult<String> {
+        return runCatching {
+            val res = api.asesmenStore(
+                StoreAsesmenRequest(
+                    guruMapelId = guruMapelId,
+                    tujuanPembelajaranId = tujuanPembelajaranId,
+                    judulAsesmen = judulAsesmen.trim(),
+                    jenisNilai = jenisNilai.trim(),
+                    tanggalAsesmen = tanggalAsesmen,
+                    scores = scores.map { (sid, sc) -> AsesmenScoreEntryDto(siswaId = sid, nilai = sc) },
+                )
+            )
+            PortalMemoryCache.invalidate("asesmen_feed")
+            PortalMemoryCache.invalidate("remedial_feed")
+            res.message.ifBlank { "Nilai asesmen berhasil disimpan." }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal menyimpan nilai asesmen."), it) },
+        )
+    }
+
     override suspend fun fetchNilai(): AppResult<NilaiFeed> {
+        PortalMemoryCache.get<NilaiFeed>("nilai_feed")?.let { return AppResult.Success(it) }
         return runCatching {
             val res = api.nilaiList()
             val d = res.data ?: NilaiResponseDto()
@@ -997,7 +1159,7 @@ class PortalModulesRepositoryImpl @Inject constructor(
                 rataRata = d.rataRata,
                 remedialCount = d.remedialCount,
                 items = d.items.map { NilaiItem(it.id, it.mapel, it.judul, it.jenis, it.nilai, it.status, it.tanggal, it.guru, it.kodeTp) },
-            )
+            ).also { PortalMemoryCache.put("nilai_feed", it) }
         }.fold(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(extractFriendlyError(it, "Gagal memuat nilai asesmen."), it) },

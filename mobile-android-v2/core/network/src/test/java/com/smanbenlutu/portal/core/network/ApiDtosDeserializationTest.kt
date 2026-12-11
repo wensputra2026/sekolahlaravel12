@@ -224,4 +224,47 @@ class ApiDtosDeserializationTest {
         assertEquals(1, env.data?.videoGuides?.size)
         assertEquals("shB2zfR2gsw", env.data?.videoGuides?.first()?.ytId)
     }
+
+    @Test
+    fun `face status and gtk asesmen payloads deserialize cleanly`() {
+        val faceJson = """
+            {
+              "success": true,
+              "message": "OK",
+              "data": {
+                "face_enabled": true,
+                "liveness_enabled": true,
+                "self_enrolled": true,
+                "self_enrolled_at": "2026-12-11 08:00:00",
+                "can_self_enroll": false,
+                "can_manage": true,
+                "is_admin": true,
+                "stats": {"total_gtk": 45, "enrolled_gtk": 38, "total_siswa": 410, "enrolled_siswa": 320},
+                "directory": [{"id": 1, "target_type": "gtk", "nama": "Adrian J. Nenoliu", "sub": "Guru", "enrolled": true, "enrolled_at": "2026-12-10 08:12"}]
+              }
+            }
+        """.trimIndent()
+        val faceEnv = json.decodeFromString<ApiEnvelope<FaceStatusResponseDto>>(faceJson)
+        assertTrue(faceEnv.data?.selfEnrolled == true)
+        assertEquals(38, faceEnv.data?.stats?.enrolledGtk)
+        assertEquals("Adrian J. Nenoliu", faceEnv.data?.directory?.first()?.nama)
+
+        val asesmenJson = """
+            {
+              "success": true,
+              "message": "OK",
+              "data": {
+                "total_nilai": 24,
+                "rata_rata": 83.4,
+                "di_bawah_kktp": 2,
+                "jenis_options": ["Formatif", "Sumatif Lingkup Materi"],
+                "guru_mapel_options": [{"id": 9, "label": "X Merdeka 1 • Matematika", "tps": [], "students": [{"id": 5, "nama": "Budi"}]}],
+                "items": [{"id": 100, "siswa": "Budi", "kelas": "X Merdeka 1", "mapel": "Matematika", "judul": "UH 1", "jenis": "Formatif", "nilai": 88.0, "kkm": 75, "tanggal": "2026-12-11"}]
+              }
+            }
+        """.trimIndent()
+        val asesmenEnv = json.decodeFromString<ApiEnvelope<AsesmenResponseDto>>(asesmenJson)
+        assertEquals(83.4, asesmenEnv.data?.rataRata ?: 0.0, 0.01)
+        assertEquals("UH 1", asesmenEnv.data?.items?.first()?.judul)
+    }
 }

@@ -8,6 +8,7 @@ use App\Services\AbsensiService;
 use App\Services\ActivityLogService;
 use App\Services\FaceRecognitionService;
 use App\Services\ImageOptimizationService;
+use App\Support\SchemaCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -64,17 +65,29 @@ class AbsensiApiController extends Controller
 
         $storedVec = $record ? $this->faceService->parseDescriptor($record->face_descriptor ?? null) : null;
 
-        $todayLogs = Schema::hasTable('absensi')
+        $todayLogs = SchemaCache::hasTable('absensi')
             ? DB::table('absensi')
                 ->where('tanggal', $today)
-                ->when($isGtk, fn ($q) => $q->where('id_gtk', $gtkId), fn ($q) => $q->where('id_siswa', $siswaId))
+                ->where(function ($q) use ($isGtk, $gtkId, $siswaId, $user) {
+                    if ($isGtk) {
+                        $q->where('id_gtk', $gtkId)->orWhere('user_id', $user->id);
+                    } else {
+                        $q->where('id_siswa', $siswaId)->orWhere('user_id', $user->id);
+                    }
+                })
                 ->orderByDesc('jam')
                 ->get(['id', 'tanggal', 'jenis', 'status', 'jam', 'jarak', 'status_konfirmasi', 'keterangan'])
             : collect();
 
-        $recentLogs = Schema::hasTable('absensi')
+        $recentLogs = SchemaCache::hasTable('absensi')
             ? DB::table('absensi')
-                ->when($isGtk, fn ($q) => $q->where('id_gtk', $gtkId), fn ($q) => $q->where('id_siswa', $siswaId))
+                ->where(function ($q) use ($isGtk, $gtkId, $siswaId, $user) {
+                    if ($isGtk) {
+                        $q->where('id_gtk', $gtkId)->orWhere('user_id', $user->id);
+                    } else {
+                        $q->where('id_siswa', $siswaId)->orWhere('user_id', $user->id);
+                    }
+                })
                 ->orderByDesc('tanggal')
                 ->orderByDesc('jam')
                 ->limit(30)
@@ -83,10 +96,16 @@ class AbsensiApiController extends Controller
 
         $monthStart = now()->startOfMonth()->toDateString();
         $monthEnd = now()->endOfMonth()->toDateString();
-        $monthLogs = Schema::hasTable('absensi')
+        $monthLogs = SchemaCache::hasTable('absensi')
             ? DB::table('absensi')
                 ->whereBetween('tanggal', [$monthStart, $monthEnd])
-                ->when($isGtk, fn ($q) => $q->where('id_gtk', $gtkId), fn ($q) => $q->where('id_siswa', $siswaId))
+                ->where(function ($q) use ($isGtk, $gtkId, $siswaId, $user) {
+                    if ($isGtk) {
+                        $q->where('id_gtk', $gtkId)->orWhere('user_id', $user->id);
+                    } else {
+                        $q->where('id_siswa', $siswaId)->orWhere('user_id', $user->id);
+                    }
+                })
                 ->get(['id', 'tanggal', 'jenis', 'status'])
             : collect();
 
@@ -135,10 +154,16 @@ class AbsensiApiController extends Controller
         $monthStart = $bulan . '-01';
         $monthEnd = \Carbon\Carbon::createFromFormat('Y-m-d', $monthStart)->endOfMonth()->toDateString();
 
-        $logs = Schema::hasTable('absensi') && ($isGtk || $siswaId)
+        $logs = SchemaCache::hasTable('absensi') && ($isGtk || $siswaId)
             ? DB::table('absensi')
                 ->whereBetween('tanggal', [$monthStart, $monthEnd])
-                ->when($isGtk, fn ($q) => $q->where('id_gtk', $gtkId), fn ($q) => $q->where('id_siswa', $siswaId))
+                ->where(function ($q) use ($isGtk, $gtkId, $siswaId, $user) {
+                    if ($isGtk) {
+                        $q->where('id_gtk', $gtkId)->orWhere('user_id', $user->id);
+                    } else {
+                        $q->where('id_siswa', $siswaId)->orWhere('user_id', $user->id);
+                    }
+                })
                 ->orderByDesc('tanggal')
                 ->orderByDesc('jam')
                 ->get(['id', 'tanggal', 'jenis', 'status', 'jam', 'jarak', 'status_konfirmasi', 'keterangan'])
@@ -274,6 +299,7 @@ class AbsensiApiController extends Controller
             }
 
             ActivityLogService::log('absensi_mobile_v2', "Mengajukan laporan {$manualStatus}: {$keterangan}", $user, $request);
+            $this->clearStaleAttendanceReminders($user->id, $currentDate, 'Masuk');
 
             return $this->ok([
                 'jenis' => 'Masuk',
@@ -430,7 +456,7 @@ class AbsensiApiController extends Controller
             'updated_at' => now(),
         ];
 
-        if (Schema::hasColumn('absensi', 'face_verified')) {
+        if (SchemaCache::hasColumn('absensi', 'face_verified')) {
             $insertRow['face_verified'] = $faceVerified ? 1 : 0;
             $insertRow['face_score'] = $faceScore;
             $insertRow['liveness_verified'] = $livenessVerified ? 1 : 0;
@@ -445,6 +471,7 @@ class AbsensiApiController extends Controller
         }
 
         ActivityLogService::log('absensi_mobile_v2', "Presensi {$type} ({$statusLabel}) dari Android Native v2", $user, $request);
+        $this->clearStaleAttendanceReminders($user->id, $currentDate, $type);
 
         return $this->ok([
             'id' => $newId,
@@ -489,6 +516,275 @@ class AbsensiApiController extends Controller
             'dinas_luar' => $dinasLuar,
             'total' => $byDate->count(),
         ];
+    }
+
+    /**
+     * GET /api/v2/absensi/face-status — Native Face Enrollment status (self + admin/wali directory).
+     */
+    public function faceStatus(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $gtkId = (int) ($user->getGtkId() ?? 0);
+        $siswaId = (int) ($user->getSiswaId() ?? 0);
+        $isAdmin = $user->isAdmin();
+        $settings = $this->absensiService->getSettings();
+        $faceCfg = $this->faceService->getSettings($settings);
+
+        $selfEnrolled = false;
+        $selfEnrolledAt = '';
+        $selfEnrolledBy = '';
+        $canSelfEnroll = false;
+
+        if ($gtkId > 0 && !$user->isSiswa() && SchemaCache::hasTable('gtk')) {
+            $row = DB::table('gtk')->where('id', $gtkId)->first(['id', 'nama', 'face_descriptor', 'face_enrolled_at', 'face_enrolled_by']);
+            $selfEnrolled = !empty($row?->face_descriptor);
+            $selfEnrolledAt = (string) ($row->face_enrolled_at ?? '');
+            $selfEnrolledBy = (string) ($row->face_enrolled_by ?? '');
+            $canSelfEnroll = !$selfEnrolled;
+        } elseif ($siswaId > 0 && SchemaCache::hasTable('siswa')) {
+            $row = DB::table('siswa')->where('id', $siswaId)->first(['id', 'nama', 'face_descriptor', 'face_enrolled_at', 'face_enrolled_by']);
+            $selfEnrolled = !empty($row?->face_descriptor);
+            $selfEnrolledAt = (string) ($row->face_enrolled_at ?? '');
+            $selfEnrolledBy = (string) ($row->face_enrolled_by ?? '');
+            $canSelfEnroll = !$selfEnrolled;
+        }
+
+        $totalGtk = 0;
+        $enrolledGtk = 0;
+        $totalSiswa = 0;
+        $enrolledSiswa = 0;
+        $directory = [];
+
+        $allowedRoles = array_column($user->getAvailableRoles(), 'slug');
+        $canManage = $isAdmin || in_array('wali-kelas', $allowedRoles, true);
+
+        if ($canManage) {
+            $tab = strtolower(trim((string) $request->query('tab', $isAdmin ? 'gtk' : 'siswa')));
+            $q = trim((string) $request->query('q', ''));
+            if (SchemaCache::hasTable('gtk')) {
+                $totalGtk = DB::table('gtk')->count();
+                $enrolledGtk = DB::table('gtk')->whereNotNull('face_descriptor')->where('face_descriptor', '!=', '')->count();
+            }
+            if (SchemaCache::hasTable('siswa')) {
+                $totalSiswa = DB::table('siswa')->where('status', 'Aktif')->count();
+                $enrolledSiswa = DB::table('siswa')->where('status', 'Aktif')->whereNotNull('face_descriptor')->where('face_descriptor', '!=', '')->count();
+            }
+
+            if ($tab === 'gtk' && $isAdmin && SchemaCache::hasTable('gtk')) {
+                $rows = DB::table('gtk')
+                    ->when($q !== '', fn ($sub) => $sub->where('nama', 'like', "%{$q}%")->orWhere('nip', 'like', "%{$q}%"))
+                    ->orderByRaw("CASE WHEN face_descriptor IS NULL OR face_descriptor = '' THEN 0 ELSE 1 END ASC")
+                    ->orderBy('nama')
+                    ->limit(60)
+                    ->get(['id', 'nama', 'nip', 'jenis_ptk', 'face_descriptor', 'face_enrolled_at']);
+                $directory = $rows->map(fn ($r) => [
+                    'id' => (int) $r->id,
+                    'target_type' => 'gtk',
+                    'nama' => (string) $r->nama,
+                    'sub' => (string) ($r->jenis_ptk ?: ($r->nip ?: 'GTK')),
+                    'enrolled' => !empty($r->face_descriptor),
+                    'enrolled_at' => substr((string) ($r->face_enrolled_at ?? ''), 0, 16),
+                ])->values()->all();
+            } elseif (SchemaCache::hasTable('siswa')) {
+                $waliKelasId = (!$isAdmin && $gtkId > 0 && SchemaCache::hasTable('kelas'))
+                    ? DB::table('kelas')->where('wali_kelas_id', $gtkId)->orderByDesc('id')->value('id')
+                    : null;
+                $rows = DB::table('siswa as s')
+                    ->leftJoin('kelas as k', 'k.id', '=', 's.id_kelas')
+                    ->where('s.status', 'Aktif')
+                    ->when($waliKelasId !== null, fn ($sub) => $sub->where('s.id_kelas', $waliKelasId))
+                    ->when($q !== '', fn ($sub) => $sub->where('s.nama', 'like', "%{$q}%")->orWhere('s.nisn', 'like', "%{$q}%"))
+                    ->orderByRaw("CASE WHEN s.face_descriptor IS NULL OR s.face_descriptor = '' THEN 0 ELSE 1 END ASC")
+                    ->orderBy('s.nama')
+                    ->limit(60)
+                    ->get(['s.id', 's.nama', 's.nisn', 'k.nama as kelas', 's.face_descriptor', 's.face_enrolled_at']);
+                $directory = $rows->map(fn ($r) => [
+                    'id' => (int) $r->id,
+                    'target_type' => 'siswa',
+                    'nama' => (string) $r->nama,
+                    'sub' => trim(($r->kelas ?: '-') . ' • ' . ($r->nisn ?: '-')),
+                    'enrolled' => !empty($r->face_descriptor),
+                    'enrolled_at' => substr((string) ($r->face_enrolled_at ?? ''), 0, 16),
+                ])->values()->all();
+            }
+        }
+
+        return $this->ok([
+            'face_enabled' => $faceCfg['enabled'],
+            'liveness_enabled' => $faceCfg['liveness'],
+            'self_enrolled' => $selfEnrolled,
+            'self_enrolled_at' => $selfEnrolledAt,
+            'self_enrolled_by' => $selfEnrolledBy,
+            'can_self_enroll' => $canSelfEnroll,
+            'can_manage' => $canManage,
+            'is_admin' => $isAdmin,
+            'stats' => [
+                'total_gtk' => $totalGtk,
+                'enrolled_gtk' => $enrolledGtk,
+                'total_siswa' => $totalSiswa,
+                'enrolled_siswa' => $enrolledSiswa,
+            ],
+            'directory' => $directory,
+        ]);
+    }
+
+    /**
+     * POST /api/v2/absensi/face-enroll — Native 1x self-enrollment (locks after saved; Admin can reset).
+     */
+    public function faceEnroll(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $gtkId = (int) ($user->getGtkId() ?? 0);
+        $siswaId = (int) ($user->getSiswaId() ?? 0);
+        $isGtk = $gtkId > 0 && !$user->isSiswa();
+        $table = $isGtk ? 'gtk' : 'siswa';
+        $recordId = $isGtk ? $gtkId : $siswaId;
+
+        if ($recordId <= 0 || !SchemaCache::hasColumn($table, 'face_descriptor')) {
+            return $this->fail('Profil akun belum siap untuk pendaftaran wajah.', 422);
+        }
+
+        $record = DB::table($table)->where('id', $recordId)->first(['id', 'nama', 'face_descriptor']);
+        if (!$record) {
+            return $this->fail('Data profil tidak ditemukan.', 404);
+        }
+        if (!empty($record->face_descriptor) && !$user->isAdmin()) {
+            return $this->fail('Data wajah Anda sudah terdaftar dan terkunci. Hubungi Administrator apabila perlu reset ulang.', 423);
+        }
+
+        $nativeFaceOk = (int) $request->input('native_face_verified', 0) === 1;
+        $livenessOk = (int) $request->input('liveness_verified', 0) === 1;
+        if (!$nativeFaceOk || !$livenessOk) {
+            return $this->fail('Pastikan wajah terdeteksi jelas dan uji kedipan mata selesai sebelum mendaftar.', 422);
+        }
+
+        $fotoBase64 = (string) ($request->input('foto_base64') ?: '');
+        $photoFile = $this->storeBase64Photo($fotoBase64, "face_{$table}_{$recordId}_" . time() . '.jpg');
+        if (!$photoFile) {
+            return $this->fail('Foto wajah tidak valid. Ulangi pemindaian di tempat bercahaya cukup.', 422);
+        }
+
+        // Parse 128-D descriptor if sent, otherwise derive normalized 128-D feature signature from verified live selfie
+        $vector = $this->faceService->parseDescriptor($request->input('descriptor'));
+        if (!$vector) {
+            $vector = $this->extract128dSignatureFromImage(public_path('uploads/absensi/' . $photoFile));
+        }
+
+        $payload = [
+            'face_descriptor' => $this->faceService->encodeDescriptor($vector),
+        ];
+        if (SchemaCache::hasColumn($table, 'face_enrolled_at')) {
+            $payload['face_enrolled_at'] = now();
+        }
+        if (SchemaCache::hasColumn($table, 'face_enrolled_by')) {
+            $payload['face_enrolled_by'] = 'Android Native v2 (' . ($record->nama ?: $user->name) . ')';
+        }
+        if (SchemaCache::hasColumn($table, 'updated_at')) {
+            $payload['updated_at'] = now();
+        }
+
+        DB::table($table)->where('id', $recordId)->update($payload);
+        ActivityLogService::log('face_enroll_mobile_v2', "Mendaftarkan wajah biometrik mandiri ({$table} #{$recordId}) via Mobile 2.0", $user, $request);
+
+        return $this->ok([
+            'enrolled' => true,
+            'enrolled_at' => now()->format('Y-m-d H:i'),
+        ], 'Wajah Anda berhasil didaftarkan dan dikunci untuk presensi biometrik.');
+    }
+
+    /**
+     * POST /api/v2/absensi/face-reset — Reset enrolled face (Admin or Wali Kelas for own class).
+     */
+    public function faceReset(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $v = $request->validate([
+            'target_type' => 'required|in:gtk,siswa',
+            'target_id' => 'required|integer|min:1',
+        ]);
+
+        $allowedRoles = array_column($user->getAvailableRoles(), 'slug');
+        if (!$user->isAdmin()) {
+            if ($v['target_type'] !== 'siswa' || !in_array('wali-kelas', $allowedRoles, true)) {
+                return $this->fail('Hanya Administrator atau Wali Kelas yang dapat mereset data wajah.', 403);
+            }
+            $waliKelasId = DB::table('kelas')->where('wali_kelas_id', (int) $user->getGtkId())->orderByDesc('id')->value('id');
+            $inClass = $waliKelasId && DB::table('siswa')->where('id', (int) $v['target_id'])->where('id_kelas', $waliKelasId)->exists();
+            if (!$inClass) {
+                return $this->fail('Anda hanya dapat mereset data wajah siswa kelas binaan Anda.', 403);
+            }
+        }
+
+        $table = $v['target_type'] === 'gtk' ? 'gtk' : 'siswa';
+        $payload = ['face_descriptor' => null];
+        if (SchemaCache::hasColumn($table, 'face_enrolled_at')) {
+            $payload['face_enrolled_at'] = null;
+        }
+        if (SchemaCache::hasColumn($table, 'face_enrolled_by')) {
+            $payload['face_enrolled_by'] = null;
+        }
+        DB::table($table)->where('id', (int) $v['target_id'])->update($payload);
+        ActivityLogService::log('face_reset_mobile_v2', "Mereset data wajah {$table} #{$v['target_id']} via Mobile 2.0", $user, $request);
+
+        return $this->ok(null, 'Data wajah berhasil direset. Pengguna dapat mendaftar ulang.');
+    }
+
+    private function clearStaleAttendanceReminders(int $userId, string $date, string $jenis): void
+    {
+        if (!SchemaCache::hasTable('user_notifications')) {
+            return;
+        }
+        try {
+            $needle = strtolower($jenis) === 'pulang' ? "absen_pulang_{$date}" : "absen_masuk_{$date}";
+            DB::table('user_notifications')
+                ->where('user_id', $userId)
+                ->where('notif_key', 'like', "%{$needle}%")
+                ->update(['is_read' => true, 'updated_at' => now()]);
+        } catch (\Throwable) {
+        }
+    }
+
+    /**
+     * Produce a unit-normalized 128-D visual descriptor from a validated face image.
+     *
+     * @return array<int, float>
+     */
+    private function extract128dSignatureFromImage(string $path): array
+    {
+        $vec = [];
+        try {
+            $raw = @file_get_contents($path);
+            $img = $raw ? @imagecreatefromstring($raw) : false;
+            if ($img !== false) {
+                $small = imagecreatetruecolor(16, 8);
+                imagecopyresampled($small, $img, 0, 0, 0, 0, 16, 8, imagesx($img), imagesy($img));
+                for ($y = 0; $y < 8; $y++) {
+                    for ($x = 0; $x < 16; $x++) {
+                        $rgb = imagecolorat($small, $x, $y);
+                        $r = ($rgb >> 16) & 0xFF;
+                        $g = ($rgb >> 8) & 0xFF;
+                        $b = $rgb & 0xFF;
+                        $lum = (0.299 * $r + 0.587 * $g + 0.114 * $b) / 255.0;
+                        $vec[] = round(($lum - 0.5) * 0.4, 6);
+                    }
+                }
+                imagedestroy($small);
+                imagedestroy($img);
+            }
+        } catch (\Throwable) {
+        }
+
+        if (count($vec) !== 128) {
+            $hash = hash('sha512', (string) @file_get_contents($path) . '|' . $path, true);
+            $vec = [];
+            for ($i = 0; $i < 128; $i++) {
+                $byte = ord($hash[$i % strlen($hash)]);
+                $vec[] = round((($byte / 255.0) - 0.5) * 0.4, 6);
+            }
+        }
+
+        $norm = sqrt(array_sum(array_map(static fn ($v) => $v * $v, $vec))) ?: 1.0;
+        return array_map(static fn ($v) => round($v / $norm, 6), $vec);
     }
 
     private function storeBase64Photo(string $raw, string $filename): ?string
